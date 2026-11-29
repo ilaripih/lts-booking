@@ -65,8 +65,8 @@ test.describe("Admin Management Views", () => {
     await page.goto("/customization");
     await expect(page.getByLabel("Järjestelmän nimi")).toBeVisible();
     await page.getByLabel("Järjestelmän nimi").fill("LTS ajanvaraus");
-    await page.getByLabel("Pääväri").fill("#0055aa");
-    await page.getByLabel("Toissijainen väri").fill("#228833");
+    await page.getByLabel("Pääväri", { exact: true }).fill("#0055aa");
+    await page.getByLabel("Toissijainen väri", { exact: true }).fill("#228833");
     await page.getByRole("button", { name: "Tallenna" }).click();
     await expect(page.getByText("Mukautukset tallennettiin onnistuneesti")).toBeVisible();
     await expect(page).toHaveTitle("LTS ajanvaraus");
