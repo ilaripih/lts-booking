@@ -78,7 +78,8 @@ Upgrade the `lts-booking` Go backend and development stack to MongoDB 9 and Go 1
     - `govulncheck` vulnerability check.
   - Update `README.md` with backend stack, testing, linting, and MongoDB 9 upgrade notes.
 
-- [ ] **7. Full End-to-End Verification**
-  - Run Go tests (`-race` + coverage check >= 80%), `golangci-lint`, and `govulncheck`.
-  - Run `docker compose up --build` (MongoDB 9 + seeding + Go 1.27.4 backend + Vite frontend) and verify full Playwright E2E suite and frontend checks pass cleanly.
+- [x] **7. Full End-to-End Verification**
+  - Run Go tests (`-race` + coverage check >= 80%, `84.8%`), `golangci-lint` (`0 issues`), and `govulncheck` (`No vulnerabilities found`).
+  - Verify both prod (`Dockerfile`) and dev (`Dockerfile.dev`) images build cleanly on `golang:1.27.4-trixie`.
+  - Run `docker compose up --build` (MongoDB 9 + seeding + Go 1.27.4 backend + Vite frontend) and verify full Playwright E2E suite (7/7 passed) and frontend checks (Oxfmt, Oxlint, TypeScript, Vitest 30/30, Vite build) pass cleanly.
   - Push all commits and verify GitHub Actions CI passes on the branch.
