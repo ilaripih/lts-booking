@@ -142,6 +142,21 @@
     "begin_date": "Alkupäivä",
     "end_date": "Loppupäivä",
     "results": "tulosta",
-    "extra_info": "Lisätiedot"
+    "extra_info": "Lisätiedot",
+    "all_groups": "Kaikki kategoriat",
+    "mobilepay": "MobilePay",
+    "page_not_found": "Sivua ei löytynyt",
+    "back_to_home": "Palaa kalenteriin",
+    "confirm": "Vahvista",
+    "no_bookings": "Ei varauksia",
+    "no_courts": "Ei kohteita",
+    "no_groups": "Ei kategorioita",
+    "no_fields": "Ei lisäkenttiä",
+    "invalid_time_format": "Virheellinen kellonaika (muoto HH:MM)",
+    "invalid_number": "Virheellinen numero",
+    "fields": "Kentät",
+    "add_group": "Lisää kategoria",
+    "previous_day": "Edellinen päivä",
+    "next_day": "Seuraava päivä"
   }
 }

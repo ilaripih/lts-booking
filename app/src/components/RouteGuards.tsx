@@ -1,0 +1,41 @@
+import { Box, CircularProgress } from "@mui/material";
+import type { ReactNode } from "react";
+import { Navigate, useLocation } from "react-router";
+import { useApp } from "../context/AppContext";
+
+function CenteredLoader() {
+  return (
+    <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+      <CircularProgress />
+    </Box>
+  );
+}
+
+export function RequireAuth({ children }: { children: ReactNode }) {
+  const { user, sessionLoading } = useApp();
+  const location = useLocation();
+
+  if (sessionLoading) {
+    return <CenteredLoader />;
+  }
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+  return <>{children}</>;
+}
+
+export function RequireAdmin({ children }: { children: ReactNode }) {
+  const { user, isAdmin, sessionLoading } = useApp();
+  const location = useLocation();
+
+  if (sessionLoading) {
+    return <CenteredLoader />;
+  }
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+  if (!isAdmin) {
+    return <Navigate to="/calendar" replace />;
+  }
+  return <>{children}</>;
+}

@@ -24,7 +24,7 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
   - Add `app/Dockerfile.dev` and wire the `frontend` Vite dev service into `docker-compose.yml` on `http://localhost:8080` with `/api` proxying and HMR.
   - Configure Oxc React Compiler (`@vitejs/plugin-react` `{ compiler: true }` + `oxc-transform-react`), Oxlint (`.oxlintrc.json` with `oxlint-tsgolint` type-aware & React Compiler rules), and Oxfmt (`.oxfmtrc.json`).
   - Verify `npm run lint`, `npm run format:check`, and `npm run build` pass cleanly.
-- [ ] **3. Core Foundation: API Client, Localization, Date/Time Utils, Auth & App Shell**
+- [x] **3. Core Foundation: API Client, Localization, Date/Time Utils, Auth & App Shell**
   - Typed API client for all Go backend endpoints (handling exact `Content-Type: application/json`, Go `null` slices, and plain-text error keys).
   - Localization context/hook preserving all Finnish strings from `locales.json`, plus MUI/MUI X Finnish localization.
   - Timezone-safe (`Europe/Helsinki`) date/time/duration helpers fixing legacy UTC date-parsing bugs.

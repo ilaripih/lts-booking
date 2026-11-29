@@ -1,14 +1,152 @@
-import { CssBaseline, Container, Typography } from "@mui/material";
+import { Card, CardContent, CssBaseline, ThemeProvider, Typography } from "@mui/material";
+import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { AppShell } from "./components/AppShell";
+import { RequireAdmin, RequireAuth } from "./components/RouteGuards";
+import { AppProvider } from "./context/AppContext";
+import { LogoutPage } from "./pages/LogoutPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
+import { theme } from "./theme";
+import { FI_LOCALE_NAME } from "./utils/dateTime";
+
+function PlaceholderPage({ title }: { title: string }) {
+  return (
+    <Card>
+      <CardContent>
+        <Typography variant="h1">{title}</Typography>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function App() {
   return (
-    <>
+    <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Container maxWidth="md" sx={{ py: 4 }}>
-        <Typography variant="h4" component="h1">
-          Ajanvaraus
-        </Typography>
-      </Container>
-    </>
+      <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
+        <AppProvider>
+          <BrowserRouter>
+            <AppShell>
+              <Routes>
+                <Route path="/" element={<Navigate to="/calendar" replace />} />
+                <Route path="/calendar" element={<PlaceholderPage title="Kalenteri" />} />
+                <Route path="/login" element={<PlaceholderPage title="Kirjaudu sisään" />} />
+                <Route path="/logout" element={<LogoutPage />} />
+                <Route path="/help" element={<PlaceholderPage title="Apua" />} />
+
+                <Route
+                  path="/book/:courtId/:date/:timeBegin"
+                  element={
+                    <RequireAuth>
+                      <PlaceholderPage title="Varaa kohde" />
+                    </RequireAuth>
+                  }
+                />
+                <Route
+                  path="/edit-booking/:bookingId"
+                  element={
+                    <RequireAuth>
+                      <PlaceholderPage title="Varauksen tiedot" />
+                    </RequireAuth>
+                  }
+                />
+                <Route
+                  path="/my-bookings"
+                  element={
+                    <RequireAuth>
+                      <PlaceholderPage title="Omat varaukset" />
+                    </RequireAuth>
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    <RequireAuth>
+                      <PlaceholderPage title="Omat tiedot" />
+                    </RequireAuth>
+                  }
+                />
+                <Route
+                  path="/settings/:username"
+                  element={
+                    <RequireAuth>
+                      <PlaceholderPage title="Omat tiedot" />
+                    </RequireAuth>
+                  }
+                />
+                <Route
+                  path="/change-password"
+                  element={
+                    <RequireAuth>
+                      <PlaceholderPage title="Vaihda salasana" />
+                    </RequireAuth>
+                  }
+                />
+
+                <Route
+                  path="/courts"
+                  element={
+                    <RequireAdmin>
+                      <PlaceholderPage title="Kohteet" />
+                    </RequireAdmin>
+                  }
+                />
+                <Route
+                  path="/court/:courtId"
+                  element={
+                    <RequireAdmin>
+                      <PlaceholderPage title="Kohde" />
+                    </RequireAdmin>
+                  }
+                />
+                <Route
+                  path="/users"
+                  element={
+                    <RequireAdmin>
+                      <PlaceholderPage title="Käyttäjät" />
+                    </RequireAdmin>
+                  }
+                />
+                <Route
+                  path="/user/:username"
+                  element={
+                    <RequireAdmin>
+                      <PlaceholderPage title="Käyttäjän tiedot" />
+                    </RequireAdmin>
+                  }
+                />
+                <Route
+                  path="/create-user"
+                  element={
+                    <RequireAdmin>
+                      <PlaceholderPage title="Luo käyttäjä" />
+                    </RequireAdmin>
+                  }
+                />
+                <Route
+                  path="/required-user-details"
+                  element={
+                    <RequireAdmin>
+                      <PlaceholderPage title="Pakolliset käyttäjätiedot" />
+                    </RequireAdmin>
+                  }
+                />
+                <Route
+                  path="/all-bookings"
+                  element={
+                    <RequireAdmin>
+                      <PlaceholderPage title="Kaikki varaukset" />
+                    </RequireAdmin>
+                  }
+                />
+
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </AppShell>
+          </BrowserRouter>
+        </AppProvider>
+      </LocalizationProvider>
+    </ThemeProvider>
   );
 }
