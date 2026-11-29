@@ -94,15 +94,19 @@ func (s *Server) Routes() http.Handler {
 	apiMux.HandleFunc("POST /api/set_booking_payment", s.apiHandler(s.setBookingPaymentHandler, authAdmin,
 		"_id", "payment_type"))
 
-	// Settings endpoints
+	// Settings & customization endpoints
 	apiMux.HandleFunc("POST /api/settings", s.apiHandler(s.settingsHandler, authNone))
 	apiMux.HandleFunc("POST /api/update_settings", s.apiHandler(s.updateSettingsHandler, authAdmin))
+	apiMux.HandleFunc("GET /api/logo", s.getLogoHandler)
+	apiMux.HandleFunc("POST /api/upload_logo", s.uploadLogoHandler)
+	apiMux.HandleFunc("POST /api/delete_logo", s.apiHandler(s.deleteLogoHandler, authAdmin))
 
 	staticMux := http.NewServeMux()
 	fs := http.FileServer(http.Dir(s.appDir))
 	staticMux.Handle("GET /app/", http.StripPrefix("/app/", fs))
 
 	spaMux := http.NewServeMux()
+	spaMux.HandleFunc("GET /favicon.ico", s.faviconHandler)
 	spaMux.HandleFunc("GET /", s.serveIndex)
 
 	mux := http.NewServeMux()

@@ -24,6 +24,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
@@ -322,7 +323,7 @@ export function CalendarPage() {
           >
             <Table size="small" sx={{ minWidth: 520, tableLayout: "fixed" }}>
               <TableHead>
-                <TableRow sx={{ bgcolor: "grey.100" }}>
+                <TableRow sx={{ bgcolor: "action.hover" }}>
                   <TableCell
                     sx={{
                       width: 78,
@@ -357,13 +358,17 @@ export function CalendarPage() {
                   return (
                     <TableRow
                       key={row.time}
-                      sx={{
+                      sx={(theme) => ({
                         borderBottom: isHalfHour ? "1px solid" : "1px dashed",
-                        borderColor: isHalfHour ? "grey.400" : "grey.200",
-                      }}
+                        borderColor: isHalfHour
+                          ? theme.palette.mode === "dark"
+                            ? alpha(theme.palette.common.white, 0.24)
+                            : theme.palette.grey[400]
+                          : theme.palette.divider,
+                      })}
                     >
                       <TableCell
-                        sx={{
+                        sx={(theme) => ({
                           py: 0.4,
                           px: 1,
                           textAlign: "center",
@@ -371,44 +376,59 @@ export function CalendarPage() {
                           fontSize: "0.82rem",
                           color: isFullHour ? "text.primary" : "transparent",
                           userSelect: isFullHour ? "auto" : "none",
-                          bgcolor: "grey.50",
+                          bgcolor:
+                            theme.palette.mode === "dark"
+                              ? alpha(theme.palette.common.white, 0.03)
+                              : theme.palette.grey[50],
                           borderRight: "1px solid",
                           borderColor: "divider",
                           borderBottom: "none",
-                        }}
+                        })}
                       >
                         {intToTime(row.time)}
                       </TableCell>
                       {row.cells.map((cell, idx) => {
                         const court = filteredCourts[idx];
-                        let bgcolor = "background.paper";
-                        if (cell.kind === "unavailable") {
-                          bgcolor = "grey.200";
-                        } else if (cell.kind === "booked") {
-                          bgcolor = "rgba(30, 86, 160, 0.1)";
-                        }
 
                         return (
                           <TableCell
                             key={court._id}
-                            sx={{
-                              py: 0.4,
-                              px: 0.75,
-                              textAlign: "center",
-                              fontSize: "0.85rem",
-                              bgcolor,
-                              borderRight: "1px solid",
-                              borderColor: "divider",
-                              borderBottom: "none",
-                              "&:last-of-type": { borderRight: "none" },
-                              ...(cell.kind === "bookable"
-                                ? {
-                                    transition: "background-color 120ms ease",
-                                    "&:hover": {
-                                      bgcolor: "rgba(46, 125, 50, 0.09)",
-                                    },
-                                  }
-                                : {}),
+                            sx={(theme) => {
+                              let bgcolor = theme.palette.background.paper;
+                              if (cell.kind === "unavailable") {
+                                bgcolor =
+                                  theme.palette.mode === "dark"
+                                    ? alpha(theme.palette.common.white, 0.07)
+                                    : theme.palette.grey[200];
+                              } else if (cell.kind === "booked") {
+                                bgcolor = alpha(
+                                  theme.palette.primary.main,
+                                  theme.palette.mode === "dark" ? 0.24 : 0.1,
+                                );
+                              }
+
+                              return {
+                                py: 0.4,
+                                px: 0.75,
+                                textAlign: "center",
+                                fontSize: "0.85rem",
+                                bgcolor,
+                                borderRight: "1px solid",
+                                borderColor: "divider",
+                                borderBottom: "none",
+                                "&:last-of-type": { borderRight: "none" },
+                                ...(cell.kind === "bookable"
+                                  ? {
+                                      transition: "background-color 120ms ease",
+                                      "&:hover": {
+                                        bgcolor: alpha(
+                                          theme.palette.secondary.main,
+                                          theme.palette.mode === "dark" ? 0.24 : 0.09,
+                                        ),
+                                      },
+                                    }
+                                  : {}),
+                              };
                             }}
                           >
                             {cell.kind === "bookable" && (
@@ -416,11 +436,14 @@ export function CalendarPage() {
                                 component={RouterLink}
                                 to={`/book/${cell.courtId}/${dateStr}/${row.time}`}
                                 underline="hover"
-                                sx={{
+                                sx={(theme) => ({
                                   display: "block",
-                                  color: "primary.main",
+                                  color:
+                                    theme.palette.mode === "dark"
+                                      ? theme.palette.primary.light
+                                      : theme.palette.primary.main,
                                   fontWeight: 500,
-                                }}
+                                })}
                               >
                                 {t("book")}
                               </MuiLink>
@@ -431,14 +454,17 @@ export function CalendarPage() {
                                   component={RouterLink}
                                   to={`/edit-booking/${cell.booking._id}`}
                                   underline="hover"
-                                  sx={{
+                                  sx={(theme) => ({
                                     display: "block",
                                     fontWeight: 600,
-                                    color: "primary.dark",
+                                    color:
+                                      theme.palette.mode === "dark"
+                                        ? theme.palette.primary.light
+                                        : theme.palette.primary.dark,
                                     overflow: "hidden",
                                     textOverflow: "ellipsis",
                                     whiteSpace: "nowrap",
-                                  }}
+                                  })}
                                 >
                                   {cell.booking.title}
                                 </MuiLink>

@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { renderWithProviders } from "../test/renderWithProviders";
+import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
 import type { SessionUser, Settings, User } from "../types/api";
 import { SettingsPage } from "./SettingsPage";
 
-const SETTINGS_WITH_DEPENDENCY: Settings = {
+const SETTINGS_WITH_DEPENDENCY: Settings = makeSettings({
   open_registration: true,
   groups: [],
   help_text: "",
@@ -29,7 +29,7 @@ const SETTINGS_WITH_DEPENDENCY: Settings = {
       restricted: false,
     },
   ],
-};
+});
 
 const MATTI_USER: User = {
   username: "matti",

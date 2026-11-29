@@ -1,10 +1,10 @@
-import { CssBaseline, ThemeProvider } from "@mui/material";
+import { CssBaseline, ThemeProvider, useMediaQuery } from "@mui/material";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { RequireAdmin, RequireAuth } from "./components/RouteGuards";
-import { AppProvider } from "./context/AppContext";
+import { AppProvider, useApp } from "./context/AppContext";
 import { AllBookingsPage } from "./pages/AllBookingsPage";
 import { BookPage } from "./pages/BookPage";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -12,6 +12,7 @@ import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { CourtPage } from "./pages/CourtPage";
 import { CourtsPage } from "./pages/CourtsPage";
 import { CreateUserPage } from "./pages/CreateUserPage";
+import { CustomizationPage } from "./pages/CustomizationPage";
 import { EditBookingPage } from "./pages/EditBookingPage";
 import { HelpPage } from "./pages/HelpPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -22,136 +23,158 @@ import { RequiredUserDetailsPage } from "./pages/RequiredUserDetailsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { UserPage } from "./pages/UserPage";
 import { UsersPage } from "./pages/UsersPage";
-import { theme } from "./theme";
+import { createAppTheme } from "./theme";
 import { FI_LOCALE_NAME } from "./utils/dateTime";
+
+function ThemedApp() {
+  const { customization } = useApp();
+  const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
+  const appTheme = createAppTheme({
+    mode: prefersDarkMode ? "dark" : "light",
+    primaryColor: customization.primary_color,
+    secondaryColor: customization.secondary_color,
+  });
+
+  return (
+    <ThemeProvider theme={appTheme}>
+      <CssBaseline />
+      <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
+        <BrowserRouter>
+          <AppShell>
+            <Routes>
+              <Route path="/" element={<Navigate to="/calendar" replace />} />
+              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/logout" element={<LogoutPage />} />
+              <Route path="/help" element={<HelpPage />} />
+
+              <Route
+                path="/book/:courtId/:date/:timeBegin"
+                element={
+                  <RequireAuth>
+                    <BookPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/edit-booking/:bookingId"
+                element={
+                  <RequireAuth>
+                    <EditBookingPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/my-bookings"
+                element={
+                  <RequireAuth>
+                    <MyBookingsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <RequireAuth>
+                    <SettingsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings/:username"
+                element={
+                  <RequireAuth>
+                    <SettingsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/change-password"
+                element={
+                  <RequireAuth>
+                    <ChangePasswordPage />
+                  </RequireAuth>
+                }
+              />
+
+              <Route
+                path="/courts"
+                element={
+                  <RequireAdmin>
+                    <CourtsPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/court/:courtId"
+                element={
+                  <RequireAdmin>
+                    <CourtPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/users"
+                element={
+                  <RequireAdmin>
+                    <UsersPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/user/:username"
+                element={
+                  <RequireAdmin>
+                    <UserPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/create-user"
+                element={
+                  <RequireAdmin>
+                    <CreateUserPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/required-user-details"
+                element={
+                  <RequireAdmin>
+                    <RequiredUserDetailsPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/all-bookings"
+                element={
+                  <RequireAdmin>
+                    <AllBookingsPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/customization"
+                element={
+                  <RequireAdmin>
+                    <CustomizationPage />
+                  </RequireAdmin>
+                }
+              />
+
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </AppShell>
+        </BrowserRouter>
+      </LocalizationProvider>
+    </ThemeProvider>
+  );
+}
 
 export function App() {
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
-        <AppProvider>
-          <BrowserRouter>
-            <AppShell>
-              <Routes>
-                <Route path="/" element={<Navigate to="/calendar" replace />} />
-                <Route path="/calendar" element={<CalendarPage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/logout" element={<LogoutPage />} />
-                <Route path="/help" element={<HelpPage />} />
-
-                <Route
-                  path="/book/:courtId/:date/:timeBegin"
-                  element={
-                    <RequireAuth>
-                      <BookPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/edit-booking/:bookingId"
-                  element={
-                    <RequireAuth>
-                      <EditBookingPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/my-bookings"
-                  element={
-                    <RequireAuth>
-                      <MyBookingsPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/settings"
-                  element={
-                    <RequireAuth>
-                      <SettingsPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/settings/:username"
-                  element={
-                    <RequireAuth>
-                      <SettingsPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/change-password"
-                  element={
-                    <RequireAuth>
-                      <ChangePasswordPage />
-                    </RequireAuth>
-                  }
-                />
-
-                <Route
-                  path="/courts"
-                  element={
-                    <RequireAdmin>
-                      <CourtsPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route
-                  path="/court/:courtId"
-                  element={
-                    <RequireAdmin>
-                      <CourtPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route
-                  path="/users"
-                  element={
-                    <RequireAdmin>
-                      <UsersPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route
-                  path="/user/:username"
-                  element={
-                    <RequireAdmin>
-                      <UserPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route
-                  path="/create-user"
-                  element={
-                    <RequireAdmin>
-                      <CreateUserPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route
-                  path="/required-user-details"
-                  element={
-                    <RequireAdmin>
-                      <RequiredUserDetailsPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route
-                  path="/all-bookings"
-                  element={
-                    <RequireAdmin>
-                      <AllBookingsPage />
-                    </RequireAdmin>
-                  }
-                />
-
-                <Route path="*" element={<NotFoundPage />} />
-              </Routes>
-            </AppShell>
-          </BrowserRouter>
-        </AppProvider>
-      </LocalizationProvider>
-    </ThemeProvider>
+    <AppProvider>
+      <ThemedApp />
+    </AppProvider>
   );
 }

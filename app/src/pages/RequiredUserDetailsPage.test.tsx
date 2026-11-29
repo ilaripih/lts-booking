@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { renderWithProviders } from "../test/renderWithProviders";
+import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
 import { RequiredUserDetailsPage } from "./RequiredUserDetailsPage";
 
 describe("RequiredUserDetailsPage", () => {
@@ -11,29 +11,28 @@ describe("RequiredUserDetailsPage", () => {
   });
 
   it("maps dependency dropdown by field name even when text fields precede dropdown fields", async () => {
-    vi.spyOn(api, "getSettings").mockResolvedValue({
-      open_registration: true,
-      groups: [],
-      help_text: "",
-      user_details: [
-        {
-          name: "Syntymävuosi",
-          type: 0,
-          options: [],
-          dependency: null,
-          unique: false,
-          restricted: false,
-        },
-        {
-          name: "Jäsenyystyyppi",
-          type: 1,
-          options: ["Aikuisjäsen", "Juniorijäsen"],
-          dependency: null,
-          unique: false,
-          restricted: false,
-        },
-      ],
-    });
+    vi.spyOn(api, "getSettings").mockResolvedValue(
+      makeSettings({
+        user_details: [
+          {
+            name: "Syntymävuosi",
+            type: 0,
+            options: [],
+            dependency: null,
+            unique: false,
+            restricted: false,
+          },
+          {
+            name: "Jäsenyystyyppi",
+            type: 1,
+            options: ["Aikuisjäsen", "Juniorijäsen"],
+            dependency: null,
+            unique: false,
+            restricted: false,
+          },
+        ],
+      }),
+    );
     const updateSpy = vi.spyOn(api, "updateSettings").mockResolvedValue(undefined);
 
     const user = userEvent.setup();

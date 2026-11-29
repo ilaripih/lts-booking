@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { renderWithProviders } from "../test/renderWithProviders";
+import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
 import type { Court } from "../types/api";
 import { CourtPage } from "./CourtPage";
 
@@ -31,12 +31,9 @@ describe("CourtPage", () => {
   });
 
   it("renders full labels and numerical inputs for booking constraints", async () => {
-    vi.spyOn(api, "getSettings").mockResolvedValue({
-      open_registration: true,
-      groups: ["Sisäkentät", "Ulkokentät"],
-      user_details: [],
-      help_text: "",
-    });
+    vi.spyOn(api, "getSettings").mockResolvedValue(
+      makeSettings({ groups: ["Sisäkentät", "Ulkokentät"] }),
+    );
     vi.spyOn(api, "getCourt").mockResolvedValue(EXISTING_COURT);
 
     renderWithProviders(
@@ -66,12 +63,7 @@ describe("CourtPage", () => {
   });
 
   it("validates HH:MM format and submits numeric values to saveCourt", async () => {
-    vi.spyOn(api, "getSettings").mockResolvedValue({
-      open_registration: true,
-      groups: ["Sisäkentät"],
-      user_details: [],
-      help_text: "",
-    });
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ groups: ["Sisäkentät"] }));
     const saveSpy = vi.spyOn(api, "saveCourt").mockResolvedValue({ _id: "newid123" });
 
     const user = userEvent.setup();

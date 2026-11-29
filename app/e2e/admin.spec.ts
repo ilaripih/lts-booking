@@ -61,6 +61,38 @@ test.describe("Admin Management Views", () => {
     await page.goto("/help");
     await expect(page.getByLabel("Ohjeistus-teksti")).toBeVisible();
 
+    // Admin Customization page: update name & colors, upload & delete logo, then reset
+    await page.goto("/customization");
+    await expect(page.getByLabel("Järjestelmän nimi")).toBeVisible();
+    await page.getByLabel("Järjestelmän nimi").fill("LTS ajanvaraus");
+    await page.getByLabel("Pääväri", { exact: true }).fill("#0055aa");
+    await page.getByLabel("Toissijainen väri", { exact: true }).fill("#228833");
+    await page.getByRole("button", { name: "Tallenna" }).click();
+    await expect(page.getByText("Mukautukset tallennettiin onnistuneesti")).toBeVisible();
+    await expect(page).toHaveTitle("LTS ajanvaraus");
+
+    const svgBuffer = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#0055aa"/></svg>',
+    );
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "club-logo.svg",
+      mimeType: "image/svg+xml",
+      buffer: svgBuffer,
+    });
+    await expect(page.getByText("Logo tallennettiin onnistuneesti")).toBeVisible();
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", /^\/api\/logo\?v=/);
+    await expect(page.getByRole("img", { name: "LTS ajanvaraus" }).first()).toBeVisible();
+
+    // Clean up: delete logo and restore defaults
+    await page.getByRole("button", { name: "Poista logo" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Vahvista" }).click();
+    await expect(page.getByText("Logo poistettiin onnistuneesti")).toBeVisible();
+
+    await page.getByLabel("Järjestelmän nimi").fill("");
+    await page.getByRole("button", { name: "Palauta oletusvärit" }).click();
+    await page.getByRole("button", { name: "Tallenna" }).click();
+    await expect(page).toHaveTitle("Ajanvaraus");
+
     errors.expectClean();
   });
 });

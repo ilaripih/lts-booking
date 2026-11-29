@@ -67,9 +67,16 @@ interface RawCourt extends Omit<Court, "targets"> {
   targets: string[] | null;
 }
 
-interface RawSettings extends Omit<Settings, "user_details" | "groups"> {
+interface RawSettings extends Omit<
+  Settings,
+  "user_details" | "groups" | "system_name" | "primary_color" | "secondary_color" | "logo_version"
+> {
   user_details: CustomUserDetail[] | null;
   groups: string[] | null;
+  system_name?: string;
+  primary_color?: string;
+  secondary_color?: string;
+  logo_version?: string;
 }
 
 function normalizeUser(raw: RawUser): User {
@@ -95,7 +102,18 @@ function normalizeSettings(raw: RawSettings): Settings {
     })),
     groups: raw.groups ?? [],
     help_text: raw.help_text ?? "",
+    system_name: raw.system_name ?? "",
+    primary_color: raw.primary_color ?? "",
+    secondary_color: raw.secondary_color ?? "",
+    logo_version: raw.logo_version ?? "",
   };
+}
+
+export function getLogoUrl(logoVersion: string): string | null {
+  if (!logoVersion) {
+    return null;
+  }
+  return `/api/logo?v=${encodeURIComponent(logoVersion)}`;
 }
 
 export const api = {
@@ -140,8 +158,33 @@ export const api = {
     user_details?: CustomUserDetail[];
     groups?: string[];
     help_text?: string;
+    system_name?: string;
+    primary_color?: string;
+    secondary_color?: string;
   }): Promise<void> {
     await apiPostVoid("/api/update_settings", payload);
+  },
+
+  async uploadLogo(file: File): Promise<{ logo_version: string }> {
+    const formData = new FormData();
+    formData.append("logo", file);
+
+    const response = await fetch("/api/upload_logo", {
+      method: "POST",
+      credentials: "same-origin",
+      body: formData,
+    });
+
+    const text = await response.text();
+    if (!response.ok) {
+      throw new ApiError(response.status, text.trim() || `HTTP ${response.status}`);
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Single JSON boundary for typed API responses.
+    return JSON.parse(text) as { logo_version: string };
+  },
+
+  async deleteLogo(): Promise<void> {
+    await apiPostVoid("/api/delete_logo");
   },
 
   async getCourts(): Promise<Court[]> {

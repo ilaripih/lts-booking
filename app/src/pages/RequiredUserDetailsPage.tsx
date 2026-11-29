@@ -225,7 +225,7 @@ export function RequiredUserDetailsPage() {
           </Box>
         ) : (
           <Stack spacing={3}>
-            <Paper variant="outlined" sx={{ p: 2.5, bgcolor: "grey.50" }}>
+            <Paper variant="outlined" sx={{ p: 2.5, bgcolor: "action.hover" }}>
               <Typography variant="h3" sx={{ mb: 2 }}>
                 {t("new_field")}
               </Typography>

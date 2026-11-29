@@ -98,4 +98,69 @@ func TestSettingsHandlersAndValidation(t *testing.T) {
 			}
 		})
 	}
+
+	// System customization fields (system_name, primary_color, secondary_color).
+	resp, body = admin.postJSON("/api/update_settings", map[string]any{
+		"system_name":     "  LTS ajanvaraus  ",
+		"primary_color":   "#1E56A0",
+		"secondary_color": "#2E7D32",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("update customization status = %d: %s", resp.StatusCode, body)
+	}
+
+	resp, body = anon.postJSON("/api/settings", map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("anon settings after customization status = %d", resp.StatusCode)
+	}
+	st = Settings{}
+	if err := json.Unmarshal([]byte(body), &st); err != nil {
+		t.Fatalf("decode customized settings: %v", err)
+	}
+	if st.SystemName != "LTS ajanvaraus" || st.PrimaryColor != "#1e56a0" || st.SecondaryColor != "#2e7d32" {
+		t.Fatalf("unexpected customized settings: %+v", st)
+	}
+
+	// Empty strings reset customization fields back to defaults.
+	resp, body = admin.postJSON("/api/update_settings", map[string]any{
+		"system_name":     "",
+		"primary_color":   "",
+		"secondary_color": "",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("reset customization status = %d: %s", resp.StatusCode, body)
+	}
+	resp, body = anon.postJSON("/api/settings", map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("anon settings after reset status = %d", resp.StatusCode)
+	}
+	st = Settings{}
+	if err := json.Unmarshal([]byte(body), &st); err != nil {
+		t.Fatalf("decode reset settings: %v", err)
+	}
+	if st.SystemName != "" || st.PrimaryColor != "" || st.SecondaryColor != "" {
+		t.Fatalf("expected reset settings to be empty, got %+v", st)
+	}
+
+	// Validation errors for system_name and color fields.
+	invalidCustomizationPayloads := []struct {
+		name    string
+		payload map[string]any
+		wantErr string
+	}{
+		{"non-string system_name", map[string]any{"system_name": 123}, "invalid_system_name"},
+		{"too long system_name", map[string]any{"system_name": strings.Repeat("a", maxSystemNameLength+1)}, "invalid_system_name"},
+		{"non-string primary_color", map[string]any{"primary_color": 123}, "invalid_color"},
+		{"short primary_color", map[string]any{"primary_color": "#fff"}, "invalid_color"},
+		{"named primary_color", map[string]any{"primary_color": "blue"}, "invalid_color"},
+		{"invalid secondary_color", map[string]any{"secondary_color": "#gggggg"}, "invalid_color"},
+	}
+	for _, tc := range invalidCustomizationPayloads {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := admin.postJSON("/api/update_settings", tc.payload)
+			if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != tc.wantErr {
+				t.Fatalf("got (%d, %q), want (400, %q)", resp.StatusCode, body, tc.wantErr)
+			}
+		})
+	}
 }

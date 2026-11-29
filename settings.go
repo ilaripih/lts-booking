@@ -4,12 +4,19 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
+
+const maxSystemNameLength = 100
+
+var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func (s *Server) getSettings(ctx context.Context, isAdmin bool) (*Settings, error) {
 	c := s.db.Collection("settings")
@@ -70,6 +77,33 @@ func validateGroups(groups any) error {
 	return nil
 }
 
+func validateSystemName(val any) (string, error) {
+	strVal, ok := val.(string)
+	if !ok {
+		return "", errors.New("invalid_system_name")
+	}
+	trimmed := strings.TrimSpace(strVal)
+	if utf8.RuneCountInString(trimmed) > maxSystemNameLength {
+		return "", errors.New("invalid_system_name")
+	}
+	return trimmed, nil
+}
+
+func validateHexColor(val any) (string, error) {
+	strVal, ok := val.(string)
+	if !ok {
+		return "", errors.New("invalid_color")
+	}
+	trimmed := strings.TrimSpace(strVal)
+	if trimmed == "" {
+		return "", nil
+	}
+	if !hexColorPattern.MatchString(trimmed) {
+		return "", errors.New("invalid_color")
+	}
+	return strings.ToLower(trimmed), nil
+}
+
 func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
 	c := s.db.Collection("settings")
 
@@ -94,6 +128,27 @@ func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m
 	}
 	if val, ok := m["restricted"]; ok {
 		obj["restricted"] = val
+	}
+	if val, ok := m["system_name"]; ok {
+		name, err := validateSystemName(val)
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
+		obj["system_name"] = name
+	}
+	if val, ok := m["primary_color"]; ok {
+		color, err := validateHexColor(val)
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
+		obj["primary_color"] = color
+	}
+	if val, ok := m["secondary_color"]; ok {
+		color, err := validateHexColor(val)
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
+		obj["secondary_color"] = color
 	}
 
 	if len(obj) == 0 {
