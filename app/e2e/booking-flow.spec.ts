@@ -39,11 +39,19 @@ test.describe("Calendar & Booking Flow", () => {
     await expect(page.getByText("Varattu").first()).toBeVisible();
     await expect(page.getByText("Liisa Virtanen")).toHaveCount(0);
 
-    // Advance 3 days to ensure open future bookable slots past cancellation period.
+    // Advance 3 days to ensure open future bookable slots past cancellation period
+    // and filter by category to verify the view is preserved when closing subpages.
     const nextDayBtn = page.getByRole("button", { name: "Seuraava päivä" });
     await nextDayBtn.click();
     await nextDayBtn.click();
     await nextDayBtn.click();
+
+    await page.getByRole("combobox", { name: "Kategoria" }).click();
+    await page.getByRole("option", { name: "Padel" }).click();
+    await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/calendar\?date=\d{4}-\d{2}-\d{2}&group=Padel$/);
+    const filteredCalendarUrl = page.url();
 
     const firstBookLink = page.getByRole("link", { name: "varaa" }).first();
     await expect(firstBookLink).toBeVisible();
@@ -53,6 +61,24 @@ test.describe("Calendar & Booking Flow", () => {
     await page.getByLabel("Lisätiedot").fill("Playwright E2E testivaraus");
     await page.getByRole("button", { name: "Tallenna" }).click();
     await expect(page.getByText("Varaus tehtiin onnistuneesti")).toBeVisible();
+
+    // Closing the booking page returns to the exact same calendar day and category filter.
+    await page.getByRole("button", { name: "Sulje" }).click();
+    await expect(page).toHaveURL(filteredCalendarUrl);
+    await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
+
+    // Inspecting a booking and closing it also returns to the same calendar day and category filter.
+    const bookingLink = page.getByRole("link", { name: "Matti Meikäläinen" }).first();
+    await expect(bookingLink).toBeVisible();
+    await bookingLink.click();
+    await expect(page).toHaveURL(/\/edit-booking\/.+$/);
+    await expect(page.getByRole("heading", { name: "Varauksen tiedot" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Sulje" }).click();
+    await expect(page).toHaveURL(filteredCalendarUrl);
+    await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
 
     await page.goto("/my-bookings");
     const cancelBtn = page.getByRole("button", { name: "Peruuta" }).first();

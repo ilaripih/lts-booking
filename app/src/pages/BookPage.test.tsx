@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { renderWithProviders } from "../test/renderWithProviders";
@@ -24,6 +24,11 @@ const COURT_1: Court = {
   targets: [],
   hour_precision: false,
 };
+
+function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
 
 describe("BookPage", () => {
   afterEach(() => {
@@ -73,5 +78,52 @@ describe("BookPage", () => {
       });
     });
     expect(await screen.findByText("Varaus tehtiin onnistuneesti")).toBeInTheDocument();
+  });
+
+  it("closes back to the calendar view stored in returnTo state", async () => {
+    vi.spyOn(api, "getBookings").mockResolvedValue([]);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/calendar" element={<LocationDisplay />} />
+        <Route path="/book/:courtId/:date/:timeBegin" element={<BookPage />} />
+      </Routes>,
+      {
+        initialEntries: [
+          {
+            pathname: "/book/c1/2026-12-05/600",
+            state: { returnTo: "/calendar?date=2026-12-05&group=Sis%C3%A4kent%C3%A4t" },
+          },
+        ],
+        appContext: { isAdmin: false, courts: [COURT_1] },
+      },
+    );
+
+    expect(await screen.findByText("Kenttä 1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sulje" }));
+
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      "/calendar?date=2026-12-05&group=Sis%C3%A4kent%C3%A4t",
+    );
+  });
+
+  it("falls back to the booking date in calendar when opened without returnTo state", async () => {
+    vi.spyOn(api, "getBookings").mockResolvedValue([]);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/calendar" element={<LocationDisplay />} />
+        <Route path="/book/:courtId/:date/:timeBegin" element={<BookPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/book/missing/2026-12-05/600"],
+        appContext: { isAdmin: false, courts: [COURT_1] },
+      },
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Sulje" }));
+    expect(await screen.findByTestId("location")).toHaveTextContent("/calendar?date=2026-12-05");
   });
 });

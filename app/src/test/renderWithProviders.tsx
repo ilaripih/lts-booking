@@ -3,7 +3,7 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { render, type RenderOptions } from "@testing-library/react";
 import { useState, type ReactElement, type ReactNode } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, type InitialEntry } from "react-router";
 import { vi } from "vitest";
 import { AppContext, DEFAULT_CUSTOMIZATION, type AppContextValue } from "../context/AppContext";
 import { createAppTheme, theme as defaultTheme } from "../theme";
@@ -11,7 +11,7 @@ import type { SessionUser, Settings, SystemCustomization } from "../types/api";
 import { FI_LOCALE_NAME } from "../utils/dateTime";
 
 export interface TestRenderOptions extends Omit<RenderOptions, "wrapper"> {
-  initialEntries?: string[];
+  initialEntries?: InitialEntry[];
   appContext?: Partial<AppContextValue>;
 }
 

@@ -1,4 +1,4 @@
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/Delete";
 import SaveIcon from "@mui/icons-material/Save";
 import {
@@ -22,12 +22,13 @@ import {
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
-import { Link as RouterLink, useNavigate, useParams } from "react-router";
+import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
 import { t } from "../i18n/localize";
 import type { Booking, PaymentType } from "../types/api";
+import { buildCalendarUrl, getReturnTo } from "../utils/calendarNavigation";
 import {
   formatBookingTimes,
   formatDateStr,
@@ -47,6 +48,7 @@ const PAYMENT_OPTIONS: { value: PaymentType; labelKey: string }[] = [
 
 export function EditBookingPage() {
   const { courts, isAdmin } = useApp();
+  const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ bookingId: string }>();
   const bookingId = params.bookingId ?? "";
@@ -172,6 +174,21 @@ export function EditBookingPage() {
     }
   }
 
+  function handleClose() {
+    const returnTo = getReturnTo(location.state);
+    if (returnTo) {
+      void navigate(returnTo);
+      return;
+    }
+    if (location.key !== "default") {
+      void navigate(-1);
+      return;
+    }
+    const fallbackDate =
+      booking && !isRecurringBooking(booking) ? formatIsoToPickerDate(booking.begin) : undefined;
+    void navigate(buildCalendarUrl({ date: fallbackDate }));
+  }
+
   return (
     <Card sx={{ maxWidth: 720, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
@@ -195,12 +212,8 @@ export function EditBookingPage() {
             <CircularProgress />
           </Box>
         ) : !booking ? (
-          <Button
-            variant="outlined"
-            startIcon={<ArrowBackIcon />}
-            onClick={() => void navigate(-1)}
-          >
-            {t("back")}
+          <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
+            {t("close")}
           </Button>
         ) : (
           <Stack spacing={3}>
@@ -307,12 +320,8 @@ export function EditBookingPage() {
                   {t("delete_booking")}
                 </Button>
               )}
-              <Button
-                variant="outlined"
-                startIcon={<ArrowBackIcon />}
-                onClick={() => void navigate(-1)}
-              >
-                {t("back")}
+              <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
+                {t("close")}
               </Button>
             </Stack>
           </Stack>
