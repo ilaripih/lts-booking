@@ -40,7 +40,7 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
   - `BookPage`: duration calculation accounting for opening hours, max booking length, linked courts, and overlapping bookings; admin customer title & weekly recurring toggle; user booking text & extra info; fix crash when courts aren't loaded yet.
   - `EditBookingPage`: booking info display, admin payment type & recurring expiry date editing, cancellation with confirmation dialog, fix non-admin `/user/:username` link and post-deletion button state.
   - `MyBookingsPage`: admin weekly bookings + one-off bookings tables, cancellation with confirmation dialog, fix filtered-index splice bug when cancelling with child bookings.
-- [ ] **6. Admin Views (Courts, Court Editor, Users, User Detail, Create User, Required User Details, All Bookings)**
+- [x] **6. Admin Views (Courts, Court Editor, Users, User Detail, Create User, Required User Details, All Bookings)**
   - `CourtsPage` & `CourtPage`: manage groups and courts, multi-select linked target courts, opening hours validation (`HH:MM`), numeric field validation, fix stale group add/delete state and re-fetch sorted courts after save.
   - `UsersPage`: MUI X DataGrid with sorting/filtering, open registration toggle (sending only `{ open_registration }` to avoid Go `groups: null` error), show/hide disabled toggle, per-user enabled toggle updating local state, CSV export link, FAB to `/create-user`.
   - `UserPage` & `CreateUserPage`: user details + bookings list, edit/reset password/delete user with MUI dialogs, fix post-delete handling and password min length.

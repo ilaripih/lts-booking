@@ -1,32 +1,29 @@
-import { Card, CardContent, CssBaseline, ThemeProvider, Typography } from "@mui/material";
+import { CssBaseline, ThemeProvider } from "@mui/material";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { RequireAdmin, RequireAuth } from "./components/RouteGuards";
 import { AppProvider } from "./context/AppContext";
+import { AllBookingsPage } from "./pages/AllBookingsPage";
 import { BookPage } from "./pages/BookPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
+import { CourtPage } from "./pages/CourtPage";
+import { CourtsPage } from "./pages/CourtsPage";
+import { CreateUserPage } from "./pages/CreateUserPage";
 import { EditBookingPage } from "./pages/EditBookingPage";
 import { HelpPage } from "./pages/HelpPage";
 import { LoginPage } from "./pages/LoginPage";
 import { LogoutPage } from "./pages/LogoutPage";
 import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { RequiredUserDetailsPage } from "./pages/RequiredUserDetailsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { UserPage } from "./pages/UserPage";
+import { UsersPage } from "./pages/UsersPage";
 import { theme } from "./theme";
 import { FI_LOCALE_NAME } from "./utils/dateTime";
-
-function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <Card>
-      <CardContent>
-        <Typography variant="h1">{title}</Typography>
-      </CardContent>
-    </Card>
-  );
-}
 
 export function App() {
   return (
@@ -96,7 +93,7 @@ export function App() {
                   path="/courts"
                   element={
                     <RequireAdmin>
-                      <PlaceholderPage title="Kohteet" />
+                      <CourtsPage />
                     </RequireAdmin>
                   }
                 />
@@ -104,7 +101,7 @@ export function App() {
                   path="/court/:courtId"
                   element={
                     <RequireAdmin>
-                      <PlaceholderPage title="Kohde" />
+                      <CourtPage />
                     </RequireAdmin>
                   }
                 />
@@ -112,7 +109,7 @@ export function App() {
                   path="/users"
                   element={
                     <RequireAdmin>
-                      <PlaceholderPage title="Käyttäjät" />
+                      <UsersPage />
                     </RequireAdmin>
                   }
                 />
@@ -120,7 +117,7 @@ export function App() {
                   path="/user/:username"
                   element={
                     <RequireAdmin>
-                      <PlaceholderPage title="Käyttäjän tiedot" />
+                      <UserPage />
                     </RequireAdmin>
                   }
                 />
@@ -128,7 +125,7 @@ export function App() {
                   path="/create-user"
                   element={
                     <RequireAdmin>
-                      <PlaceholderPage title="Luo käyttäjä" />
+                      <CreateUserPage />
                     </RequireAdmin>
                   }
                 />
@@ -136,7 +133,7 @@ export function App() {
                   path="/required-user-details"
                   element={
                     <RequireAdmin>
-                      <PlaceholderPage title="Pakolliset käyttäjätiedot" />
+                      <RequiredUserDetailsPage />
                     </RequireAdmin>
                   }
                 />
@@ -144,7 +141,7 @@ export function App() {
                   path="/all-bookings"
                   element={
                     <RequireAdmin>
-                      <PlaceholderPage title="Kaikki varaukset" />
+                      <AllBookingsPage />
                     </RequireAdmin>
                   }
                 />
