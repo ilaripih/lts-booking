@@ -30,7 +30,7 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
   - Timezone-safe (`Europe/Helsinki`) date/time/duration helpers fixing legacy UTC date-parsing bugs.
   - Auth & Courts context providers (fixing premature redirect before `/api/session` resolves).
   - Responsive MUI 9 AppBar + Drawer shell, theme, routing, route guards, and 404 page.
-- [ ] **4. Auth & Profile Views (Login, Settings, Change Password, Help)**
+- [x] **4. Auth & Profile Views (Login, Settings, Change Password, Help)**
   - `LoginPage`: login & open-registration signup, Enter key submit, validation, fix missing `email` check on post-login profile redirect.
   - `SettingsPage`: standard fields + dynamic custom user details with dependency visibility and validation, fix admin overwriting own session user when editing another user, fix null `user.custom` crash, fix `/settings` without username param, only show Change Password link for own profile.
   - `ChangePasswordPage`: fix minimum password length mismatch (6 chars to match backend).

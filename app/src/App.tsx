@@ -5,8 +5,12 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { RequireAdmin, RequireAuth } from "./components/RouteGuards";
 import { AppProvider } from "./context/AppContext";
+import { ChangePasswordPage } from "./pages/ChangePasswordPage";
+import { HelpPage } from "./pages/HelpPage";
+import { LoginPage } from "./pages/LoginPage";
 import { LogoutPage } from "./pages/LogoutPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { theme } from "./theme";
 import { FI_LOCALE_NAME } from "./utils/dateTime";
 
@@ -31,9 +35,9 @@ export function App() {
               <Routes>
                 <Route path="/" element={<Navigate to="/calendar" replace />} />
                 <Route path="/calendar" element={<PlaceholderPage title="Kalenteri" />} />
-                <Route path="/login" element={<PlaceholderPage title="Kirjaudu sisään" />} />
+                <Route path="/login" element={<LoginPage />} />
                 <Route path="/logout" element={<LogoutPage />} />
-                <Route path="/help" element={<PlaceholderPage title="Apua" />} />
+                <Route path="/help" element={<HelpPage />} />
 
                 <Route
                   path="/book/:courtId/:date/:timeBegin"
@@ -63,7 +67,7 @@ export function App() {
                   path="/settings"
                   element={
                     <RequireAuth>
-                      <PlaceholderPage title="Omat tiedot" />
+                      <SettingsPage />
                     </RequireAuth>
                   }
                 />
@@ -71,7 +75,7 @@ export function App() {
                   path="/settings/:username"
                   element={
                     <RequireAuth>
-                      <PlaceholderPage title="Omat tiedot" />
+                      <SettingsPage />
                     </RequireAuth>
                   }
                 />
@@ -79,7 +83,7 @@ export function App() {
                   path="/change-password"
                   element={
                     <RequireAuth>
-                      <PlaceholderPage title="Vaihda salasana" />
+                      <ChangePasswordPage />
                     </RequireAuth>
                   }
                 />
