@@ -23,6 +23,7 @@ import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RequiredUserDetailsPage } from "./pages/RequiredUserDetailsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { StatisticsPage } from "./pages/StatisticsPage";
 import { UserPage } from "./pages/UserPage";
 import { UsersPage } from "./pages/UsersPage";
 import { createAppTheme } from "./theme";
@@ -154,6 +155,14 @@ function ThemedApp() {
                 element={
                   <RequireAdmin>
                     <AllBookingsPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/statistics"
+                element={
+                  <RequireAdmin>
+                    <StatisticsPage />
                   </RequireAdmin>
                 }
               />

@@ -7,6 +7,8 @@ import type {
   SaveCourtPayload,
   SessionUser,
   Settings,
+  StatisticsQuery,
+  StatisticsResponse,
   UpdateUserPayload,
   User,
 } from "../types/api";
@@ -232,6 +234,10 @@ export const api = {
     expires_at?: string;
   }): Promise<void> {
     await apiPostVoid("/api/set_booking_payment", payload);
+  },
+
+  async getStatistics(query: StatisticsQuery): Promise<StatisticsResponse> {
+    return apiPost<StatisticsResponse>("/api/statistics", query);
   },
 
   async getUsers(): Promise<User[]> {

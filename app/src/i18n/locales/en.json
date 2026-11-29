@@ -36,6 +36,7 @@
     "mySettings": "My details",
     "myBookings": "My bookings",
     "allBookings": "All bookings",
+    "statistics": "Statistics",
     "customization": "Customization",
     "help": "Help",
     "login": "Log in",
@@ -173,6 +174,40 @@
     "logoDeleted": "Logo deleted successfully",
     "noCustomLogo": "No custom logo"
   },
+  "statistics": {
+    "title": "Statistics",
+    "courts": "Courts",
+    "allCourts": "All courts",
+    "selectAllCourts": "Select all",
+    "noCourtsSelected": "Select at least one court to view statistics.",
+    "totalBookings": "Bookings",
+    "totalHours": "Hours booked",
+    "hoursPerDay": "Hours / day",
+    "utilizationRate": "Utilization rate",
+    "orgHours": "Organization hours",
+    "userBookings": "User bookings",
+    "orgBookings": "Organization bookings",
+    "hourlyUtilizationTitle": "Utilization by day of week and hour",
+    "hourlyUtilizationSubtitle": "Hourly share of available court-minutes booked across the selected courts (times in Europe/Helsinki). All charts share the same scale.",
+    "noOpeningHours": "Selected courts have no open hours during this period.",
+    "daysCount_one": "{{count}} day",
+    "daysCount_other": "{{count}} days",
+    "userAndOrgCount": "{{user}} user · {{org}} org",
+    "ofAvailableHours": "of {{available}} h available",
+    "orgShare": "{{percent}} of total · {{count}} bookings",
+    "avgPerDay": "avg {{hours}} h/day",
+    "totalLabel": "Total",
+    "availableLabel": "Available",
+    "weekdays": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    }
+  },
   "help": {
     "title": "Help",
     "helpText": "Help text",
@@ -210,6 +245,7 @@
     "invalid_system_name": "Invalid system name (max 100 characters)",
     "invalid_color": "Invalid color code (use #RRGGBB format)",
     "invalid_logo_format": "Invalid image file. Please use a safe PNG or SVG file.",
-    "logo_too_large": "Logo file is too large (max 512 KB)"
+    "logo_too_large": "Logo file is too large (max 512 KB)",
+    "invalid_date_range": "Start date must be on or before end date"
   }
 }

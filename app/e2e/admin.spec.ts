@@ -56,6 +56,14 @@ test.describe("Admin Management Views", () => {
     await expect(page.getByText("Matti Meikäläinen").first()).toBeVisible();
     await expect(page.getByText("Kenttä 1").first()).toBeVisible();
 
+    // Admin Statistics page (totals + weekday hourly utilization charts)
+    await page.goto("/statistics");
+    await expect(page.getByRole("heading", { level: 1, name: "Tilastot" })).toBeVisible();
+    await expect(page.getByText("Käyttöaste", { exact: true })).toBeVisible();
+    await expect(page.getByText("Organisaation tunnit")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Maanantai" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sunnuntai" })).toBeVisible();
+
     // Admin My Bookings (weekly + one-off)
     await page.goto("/my-bookings");
     await expect(page.getByRole("heading", { name: "Vakiovuorot" })).toBeVisible();

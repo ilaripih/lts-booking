@@ -133,3 +133,54 @@ export interface UpdateUserPayload {
   phone_number: string;
   custom?: CustomField[];
 }
+
+export interface StatisticsQuery {
+  date_begin: string;
+  date_end: string;
+  court_ids?: string[];
+}
+
+export interface StatisticsSummary {
+  total_days: number;
+  open_days: number;
+  total_bookings: number;
+  user_bookings: number;
+  org_bookings: number;
+  total_hours: number;
+  user_hours: number;
+  org_hours: number;
+  available_hours: number;
+  hours_per_day: number;
+  utilization_rate: number;
+}
+
+export interface HourlyUtilization {
+  hour: number;
+  available_hours: number;
+  user_hours: number;
+  org_hours: number;
+  total_hours: number;
+  user_utilization_rate: number;
+  org_utilization_rate: number;
+  utilization_rate: number;
+}
+
+export interface WeekdayStatistics {
+  weekday: number;
+  day_count: number;
+  open_day_count: number;
+  total_hours: number;
+  user_hours: number;
+  org_hours: number;
+  hours_per_day: number;
+  hours: HourlyUtilization[];
+}
+
+export interface StatisticsResponse {
+  date_begin: string;
+  date_end: string;
+  min_hour: number;
+  max_hour: number;
+  summary: StatisticsSummary;
+  weekdays: WeekdayStatistics[];
+}

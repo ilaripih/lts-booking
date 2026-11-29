@@ -1,3 +1,4 @@
+import BarChartIcon from "@mui/icons-material/BarChart";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import EventNoteIcon from "@mui/icons-material/EventNote";
 import HelpCenterOutlinedIcon from "@mui/icons-material/HelpCenterOutlined";
@@ -102,6 +103,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             to: "/all-bookings",
             icon: <ListAltIcon />,
             matchPrefix: "/all-bookings",
+          },
+          {
+            label: t("nav.statistics"),
+            to: "/statistics",
+            icon: <BarChartIcon />,
+            matchPrefix: "/statistics",
           },
           {
             label: t("nav.customization"),

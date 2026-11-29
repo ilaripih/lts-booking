@@ -94,6 +94,9 @@ func (s *Server) Routes() http.Handler {
 	apiMux.HandleFunc("POST /api/set_booking_payment", s.apiHandler(s.setBookingPaymentHandler, authAdmin,
 		"_id", "payment_type"))
 
+	// Statistics endpoints
+	apiMux.HandleFunc("POST /api/statistics", s.apiHandler(s.statisticsHandler, authAdmin, "date_begin", "date_end"))
+
 	// Settings & customization endpoints
 	apiMux.HandleFunc("POST /api/settings", s.apiHandler(s.settingsHandler, authNone))
 	apiMux.HandleFunc("POST /api/update_settings", s.apiHandler(s.updateSettingsHandler, authAdmin))

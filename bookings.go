@@ -235,14 +235,11 @@ func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[s
 	return writeJSON(w, bookings)
 }
 
-func (s *Server) redactBookingsForNonAdmin(ctx context.Context, bookings []Booking, myUsername string) error {
+func (s *Server) resolveCustomTitles(ctx context.Context, bookings []Booking) ([]bool, error) {
 	// Legacy bookings created before custom_title was stored need a user lookup
 	// to distinguish admin custom titles from user names.
 	legacyUserSet := make(map[string]struct{})
 	for i := range bookings {
-		if myUsername != "" && bookings[i].Username == myUsername {
-			continue
-		}
 		if bookings[i].CustomTitle == nil && bookings[i].Username != "" {
 			legacyUserSet[bookings[i].Username] = struct{}{}
 		}
@@ -260,13 +257,13 @@ func (s *Server) redactBookingsForNonAdmin(ctx context.Context, bookings []Booki
 			options.Find().SetProjection(bson.M{"username": 1, "name": 1, "level": 1}),
 		)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer func() { _ = cur.Close(ctx) }()
 
 		var users []User
 		if err := cur.All(ctx, &users); err != nil {
-			return err
+			return nil, err
 		}
 		legacyUsers = make(map[string]User, len(users))
 		for _, u := range users {
@@ -274,21 +271,38 @@ func (s *Server) redactBookingsForNonAdmin(ctx context.Context, bookings []Booki
 		}
 	}
 
+	result := make([]bool, len(bookings))
+	for i := range bookings {
+		if bookings[i].CustomTitle != nil {
+			result[i] = *bookings[i].CustomTitle
+		} else if u, ok := legacyUsers[bookings[i].Username]; ok {
+			result[i] = u.Level == "admin" && bookings[i].Title != "" && bookings[i].Title != u.Name
+		}
+	}
+
+	return result, nil
+}
+
+func (s *Server) redactBookingsForNonAdmin(ctx context.Context, bookings []Booking, myUsername string) error {
+	toCheck := make([]Booking, 0, len(bookings))
+	checkIdx := make([]int, 0, len(bookings))
 	for i := range bookings {
 		if myUsername != "" && bookings[i].Username == myUsername {
 			continue
 		}
+		toCheck = append(toCheck, bookings[i])
+		checkIdx = append(checkIdx, i)
+	}
 
-		hasCustomTitle := false
-		if bookings[i].CustomTitle != nil {
-			hasCustomTitle = *bookings[i].CustomTitle
-		} else if u, ok := legacyUsers[bookings[i].Username]; ok {
-			hasCustomTitle = u.Level == "admin" && bookings[i].Title != "" && bookings[i].Title != u.Name
-		}
+	customTitles, err := s.resolveCustomTitles(ctx, toCheck)
+	if err != nil {
+		return err
+	}
 
-		bookings[i].Username = ""
-		if !hasCustomTitle {
-			bookings[i].Title = ""
+	for j, idx := range checkIdx {
+		bookings[idx].Username = ""
+		if !customTitles[j] {
+			bookings[idx].Title = ""
 		}
 	}
 
