@@ -30,6 +30,8 @@ services:
       - MONGO_URL=mongodb://mongo:27017/lts-booking
       - LTS_BOOKING_PORT=8080
       - TZ=Europe/Helsinki
+    volumes:
+      - .:/src
     depends_on:
       mongo:
         condition: service_healthy

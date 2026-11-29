@@ -2,15 +2,18 @@ FROM golang:1.27.4-trixie
 
 WORKDIR /src
 
+RUN go install github.com/air-verse/air@v1.67.4
+
 COPY go.mod go.sum ./
 RUN go mod download
 
+COPY .air.toml ./
 COPY *.go ./
-RUN go build -o /usr/local/bin/lts-booking .
+RUN go build -buildvcs=false -o /tmp/air/lts-booking .
 
 ENV LTS_BOOKING_PORT=8080
 ENV TZ=Europe/Helsinki
 
 EXPOSE 8080
 
-CMD ["lts-booking"]
+CMD ["air", "-c", ".air.toml"]
