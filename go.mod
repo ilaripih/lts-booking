@@ -1,6 +1,6 @@
 module github.com/ilaripih/lts-booking
 
-go 1.24
+go 1.27.4
 
 require (
 	github.com/gorilla/context v1.1.1

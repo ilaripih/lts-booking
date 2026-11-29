@@ -3,3 +3,6 @@ app
 mock-data
 lts-booking
 FRONTEND_REWRITE_PLAN.md
+BACKEND_MODERNIZATION_PLAN.md
+*_test.go
+coverage.out

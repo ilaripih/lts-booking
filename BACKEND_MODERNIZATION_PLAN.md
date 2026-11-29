@@ -18,7 +18,7 @@ Upgrade the `lts-booking` Go backend and development stack to MongoDB 9 and Go 1
 
 ## Milestones & Checklist
 
-- [ ] **1. Upgrade Dev Stack to Go 1.27.4 & MongoDB 9**
+- [x] **1. Upgrade Dev Stack to Go 1.27.4 & MongoDB 9**
   - Upgrade `go.mod` to Go `1.27.4`.
   - Upgrade `Dockerfile` (from EOL Ubuntu 20.04 + Go 1.24.3) and `Dockerfile.dev` (from `golang:1.24-bookworm`) to `golang:1.27.4-trixie`, copying all Go source files cleanly.
   - Upgrade `docker-compose.yml` from `mongo:4.4.17` (`mongo` shell) to `mongo:9` (`mongosh` CLI).
