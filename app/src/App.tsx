@@ -5,10 +5,14 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { RequireAdmin, RequireAuth } from "./components/RouteGuards";
 import { AppProvider } from "./context/AppContext";
+import { BookPage } from "./pages/BookPage";
+import { CalendarPage } from "./pages/CalendarPage";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
+import { EditBookingPage } from "./pages/EditBookingPage";
 import { HelpPage } from "./pages/HelpPage";
 import { LoginPage } from "./pages/LoginPage";
 import { LogoutPage } from "./pages/LogoutPage";
+import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { theme } from "./theme";
@@ -34,7 +38,7 @@ export function App() {
             <AppShell>
               <Routes>
                 <Route path="/" element={<Navigate to="/calendar" replace />} />
-                <Route path="/calendar" element={<PlaceholderPage title="Kalenteri" />} />
+                <Route path="/calendar" element={<CalendarPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/logout" element={<LogoutPage />} />
                 <Route path="/help" element={<HelpPage />} />
@@ -43,7 +47,7 @@ export function App() {
                   path="/book/:courtId/:date/:timeBegin"
                   element={
                     <RequireAuth>
-                      <PlaceholderPage title="Varaa kohde" />
+                      <BookPage />
                     </RequireAuth>
                   }
                 />
@@ -51,7 +55,7 @@ export function App() {
                   path="/edit-booking/:bookingId"
                   element={
                     <RequireAuth>
-                      <PlaceholderPage title="Varauksen tiedot" />
+                      <EditBookingPage />
                     </RequireAuth>
                   }
                 />
@@ -59,7 +63,7 @@ export function App() {
                   path="/my-bookings"
                   element={
                     <RequireAuth>
-                      <PlaceholderPage title="Omat varaukset" />
+                      <MyBookingsPage />
                     </RequireAuth>
                   }
                 />

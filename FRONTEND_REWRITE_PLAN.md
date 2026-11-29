@@ -35,7 +35,7 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
   - `SettingsPage`: standard fields + dynamic custom user details with dependency visibility and validation, fix admin overwriting own session user when editing another user, fix null `user.custom` crash, fix `/settings` without username param, only show Change Password link for own profile.
   - `ChangePasswordPage`: fix minimum password length mismatch (6 chars to match backend).
   - `HelpPage`: read-only view for users, editable multiline form for admins.
-- [ ] **5. Calendar & Booking Flow (Calendar, Book Court, Edit Booking, My Bookings)**
+- [x] **5. Calendar & Booking Flow (Calendar, Book Court, Edit Booking, My Bookings)**
   - `CalendarPage`: group filter (with "All" option), MUI X DatePicker, responsive 30-min booking grid, linked-court blocking, hour-precision handling, 20s auto-refresh with proper cleanup, fix UTC date comparison & empty-courts edge cases.
   - `BookPage`: duration calculation accounting for opening hours, max booking length, linked courts, and overlapping bookings; admin customer title & weekly recurring toggle; user booking text & extra info; fix crash when courts aren't loaded yet.
   - `EditBookingPage`: booking info display, admin payment type & recurring expiry date editing, cancellation with confirmation dialog, fix non-admin `/user/:username` link and post-deletion button state.

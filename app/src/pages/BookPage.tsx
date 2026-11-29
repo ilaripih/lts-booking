@@ -1,0 +1,351 @@
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import CheckIcon from "@mui/icons-material/Check";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  CircularProgress,
+  FormControl,
+  FormControlLabel,
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableRow,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useEffect, useState, type FormEvent } from "react";
+import { useNavigate, useParams } from "react-router";
+import { api, getErrorCode } from "../api/client";
+import { useApp } from "../context/AppContext";
+import { t } from "../i18n/localize";
+import type { Booking, Court } from "../types/api";
+import {
+  formatDateFi,
+  getDayScheduleKey,
+  getHelsinkiMinutes,
+  intToDuration,
+  intToTime,
+} from "../utils/dateTime";
+
+interface DurationOption {
+  value: number;
+  label: string;
+}
+
+function getSchedule(
+  court: Court,
+  dayKey: "week_days" | "saturday" | "sunday",
+): { open: number; close: number } {
+  if (dayKey === "saturday") {
+    return { open: court.saturday_open, close: court.saturday_close };
+  }
+  if (dayKey === "sunday") {
+    return { open: court.sunday_open, close: court.sunday_close };
+  }
+  return { open: court.week_days_open, close: court.week_days_close };
+}
+
+function computeDurationOptions(
+  court: Court,
+  dateStr: string,
+  timeBegin: number,
+  bookings: Booking[],
+  isAdmin: boolean,
+): DurationOption[] {
+  const relevantBookings = bookings.filter(
+    (b) => b.court_id === court._id || court.targets.includes(b.court_id),
+  );
+  const ranges = relevantBookings.map((b) => ({
+    start: getHelsinkiMinutes(b.begin),
+    end: getHelsinkiMinutes(b.end),
+  }));
+
+  const dayKey = getDayScheduleKey(dateStr);
+  const { open, close } = getSchedule(court, dayKey);
+  const begin = Math.max(open, timeBegin);
+  const step = court.hour_precision ? 60 : 30;
+
+  const options: DurationOption[] = [];
+  for (let end = begin + step; end <= close; end += step) {
+    const overlaps = ranges.some((r) => r.start < end && r.end > begin);
+    if (overlaps) {
+      break;
+    }
+    if (!isAdmin && end - begin > court.max_booking_length * 60) {
+      break;
+    }
+    options.push({
+      value: end - begin,
+      label: intToDuration(end - begin),
+    });
+  }
+
+  return options;
+}
+
+export function BookPage() {
+  const { courts, courtsLoading, isAdmin } = useApp();
+  const navigate = useNavigate();
+  const params = useParams<{ courtId: string; date: string; timeBegin: string }>();
+
+  const courtId = params.courtId ?? "";
+  const dateStr = params.date ?? "";
+  const timeBegin = Number(params.timeBegin ?? 0);
+
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loadingBookings, setLoadingBookings] = useState(true);
+  const [selectedDuration, setSelectedDuration] = useState<number | null>(null);
+  const [title, setTitle] = useState("");
+  const [recurring, setRecurring] = useState(false);
+  const [extraInfo, setExtraInfo] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [booked, setBooked] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    if (!dateStr) {
+      return undefined;
+    }
+
+    let active = true;
+    async function load() {
+      setLoadingBookings(true);
+      setError("");
+      setSuccess("");
+      setBooked(false);
+      setSelectedDuration(null);
+      try {
+        const data = await api.getBookings({
+          date_begin: dateStr,
+          date_end: dateStr,
+          recurring: true,
+        });
+        if (active) {
+          setBookings(data);
+        }
+      } catch (err) {
+        if (active) {
+          setError(getErrorCode(err));
+        }
+      } finally {
+        if (active) {
+          setLoadingBookings(false);
+        }
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [dateStr]);
+
+  const court = courts.find((c) => c._id === courtId) ?? null;
+
+  const durationOptions =
+    court && dateStr && Number.isFinite(timeBegin)
+      ? computeDurationOptions(court, dateStr, timeBegin, bookings, isAdmin)
+      : [];
+
+  const defaultDuration =
+    durationOptions.length > 1 && court && !court.hour_precision
+      ? durationOptions[1].value
+      : (durationOptions[0]?.value ?? 0);
+
+  const effectiveDuration =
+    selectedDuration !== null && durationOptions.some((o) => o.value === selectedDuration)
+      ? selectedDuration
+      : defaultDuration;
+
+  const timeEnd = timeBegin + effectiveDuration;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!court || effectiveDuration <= 0) {
+      setError("court_unavailable");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api.bookCourt({
+        court_id: court._id,
+        date: dateStr,
+        time_begin: timeBegin,
+        time_end: timeEnd,
+        recurring: isAdmin ? recurring : false,
+        extra_info: extraInfo.trim(),
+        ...(isAdmin && title.trim().length > 0 ? { title: title.trim() } : {}),
+      });
+      setBooked(true);
+      setSuccess("booking_success");
+    } catch (err) {
+      setError(getErrorCode(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card sx={{ maxWidth: 640, mx: "auto" }}>
+      <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
+        <Typography variant="h1" sx={{ mb: 2.5 }}>
+          {t("book_court")}
+        </Typography>
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 2.5 }}>
+            {t(error)}
+          </Alert>
+        )}
+        {success && (
+          <Alert severity="success" sx={{ mb: 2.5 }}>
+            {t(success)}
+          </Alert>
+        )}
+
+        {courtsLoading || loadingBookings ? (
+          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress />
+          </Box>
+        ) : !court ? (
+          <Stack spacing={2}>
+            <Alert severity="error">{t("not_found")}</Alert>
+            <Box>
+              <Button
+                variant="outlined"
+                startIcon={<ArrowBackIcon />}
+                onClick={() => void navigate("/calendar")}
+              >
+                {t("back")}
+              </Button>
+            </Box>
+          </Stack>
+        ) : (
+          <Box component="form" onSubmit={(e) => void handleSubmit(e)}>
+            <Stack spacing={2.5}>
+              <Table size="small" sx={{ maxWidth: 420 }}>
+                <TableBody>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 700, border: "none", pl: 0, width: 130 }}>
+                      {t("court")}
+                    </TableCell>
+                    <TableCell sx={{ border: "none" }}>{court.name}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 700, border: "none", pl: 0 }}>
+                      {t("date")}
+                    </TableCell>
+                    <TableCell sx={{ border: "none" }}>{formatDateFi(dateStr)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 700, border: "none", pl: 0 }}>
+                      {t("time")}
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        border: "none",
+                        fontWeight: 600,
+                        color: effectiveDuration > 0 ? "success.main" : "error.main",
+                      }}
+                    >
+                      {intToTime(timeBegin)} - {intToTime(timeEnd)}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+
+              {durationOptions.length === 0 ? (
+                <Alert severity="warning">{t("court_unavailable")}</Alert>
+              ) : (
+                <FormControl fullWidth disabled={saving || booked}>
+                  <InputLabel id="booking-duration-label">{t("duration")}</InputLabel>
+                  <Select
+                    labelId="booking-duration-label"
+                    label={t("duration")}
+                    value={String(effectiveDuration)}
+                    onChange={(e) => setSelectedDuration(Number(e.target.value))}
+                  >
+                    {durationOptions.map((opt) => (
+                      <MenuItem key={opt.value} value={String(opt.value)}>
+                        {opt.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+
+              {isAdmin && (
+                <>
+                  <TextField
+                    id="title"
+                    label={t("customer")}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    fullWidth
+                    disabled={saving || booked}
+                  />
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={recurring}
+                        onChange={(e) => setRecurring(e.target.checked)}
+                        disabled={saving || booked}
+                      />
+                    }
+                    label={t("weekly_recurring_booking")}
+                  />
+                </>
+              )}
+
+              {!isAdmin && court.booking_text && (
+                <Alert severity="info" sx={{ whiteSpace: "pre-wrap" }}>
+                  {court.booking_text}
+                </Alert>
+              )}
+
+              <TextField
+                label={t("extra_info")}
+                value={extraInfo}
+                onChange={(e) => setExtraInfo(e.target.value)}
+                multiline
+                minRows={2}
+                fullWidth
+                disabled={saving || booked}
+              />
+
+              <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
+                <Button
+                  type="submit"
+                  variant="contained"
+                  startIcon={<CheckIcon />}
+                  disabled={saving || booked || durationOptions.length === 0}
+                >
+                  {t("save")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outlined"
+                  startIcon={<ArrowBackIcon />}
+                  onClick={() => void navigate("/calendar")}
+                >
+                  {t("back")}
+                </Button>
+              </Stack>
+            </Stack>
+          </Box>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
