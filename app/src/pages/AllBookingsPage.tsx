@@ -3,10 +3,11 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, translatePaymentType } from "../i18n";
 import type { Booking } from "../types/api";
 import {
   formatBookingTimes,
@@ -32,50 +33,9 @@ function getDefaultBeginDate(): string {
   return formatDateStr(today.subtract(1, "month"));
 }
 
-const COLUMNS: GridColDef<BookingRow>[] = [
-  {
-    field: "beginSort",
-    headerName: t("time"),
-    flex: 1.2,
-    minWidth: 190,
-    renderCell: (params) => (
-      <MuiLink component={RouterLink} to={`/edit-booking/${params.row.id}`} underline="hover">
-        {params.row.timeDisplay}
-      </MuiLink>
-    ),
-  },
-  {
-    field: "durationHours",
-    headerName: t("duration_h"),
-    type: "number",
-    width: 115,
-  },
-  {
-    field: "courtName",
-    headerName: t("court"),
-    flex: 1,
-    minWidth: 140,
-  },
-  {
-    field: "title",
-    headerName: t("customer"),
-    flex: 1.2,
-    minWidth: 160,
-  },
-  {
-    field: "paidAtDisplay",
-    headerName: t("paid_at"),
-    width: 130,
-  },
-  {
-    field: "paymentTypeDisplay",
-    headerName: t("payment_type"),
-    width: 150,
-  },
-];
-
 export function AllBookingsPage() {
   const { courts } = useApp();
+  const { t } = useTranslation();
   const [dateBegin, setDateBegin] = useState<string>(() => getDefaultBeginDate());
   const [dateEnd, setDateEnd] = useState<string>(() => getHelsinkiTodayStr());
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -114,6 +74,48 @@ export function AllBookingsPage() {
     };
   }, [dateBegin, dateEnd]);
 
+  const columns: GridColDef<BookingRow>[] = [
+    {
+      field: "beginSort",
+      headerName: t("common.time"),
+      flex: 1.2,
+      minWidth: 190,
+      renderCell: (params) => (
+        <MuiLink component={RouterLink} to={`/edit-booking/${params.row.id}`} underline="hover">
+          {params.row.timeDisplay}
+        </MuiLink>
+      ),
+    },
+    {
+      field: "durationHours",
+      headerName: t("common.durationHours"),
+      type: "number",
+      width: 115,
+    },
+    {
+      field: "courtName",
+      headerName: t("common.court"),
+      flex: 1,
+      minWidth: 140,
+    },
+    {
+      field: "title",
+      headerName: t("common.customer"),
+      flex: 1.2,
+      minWidth: 160,
+    },
+    {
+      field: "paidAtDisplay",
+      headerName: t("common.paidAt"),
+      width: 130,
+    },
+    {
+      field: "paymentTypeDisplay",
+      headerName: t("common.paymentType"),
+      width: 150,
+    },
+  ];
+
   const courtMap = new Map(courts.map((c) => [c._id, c.name]));
 
   const rows: BookingRow[] = bookings.map((b) => {
@@ -128,7 +130,7 @@ export function AllBookingsPage() {
       courtName: courtMap.get(b.court_id) ?? "?",
       title: b.title,
       paidAtDisplay: b.paid_at ? formatDateFi(b.paid_at) : "",
-      paymentTypeDisplay: b.payment_type ? t(b.payment_type) : "",
+      paymentTypeDisplay: translatePaymentType(t, b.payment_type),
     };
   });
 
@@ -148,12 +150,12 @@ export function AllBookingsPage() {
     <Card>
       <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {t("bookings")}
+          {t("booking.bookings")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
 
@@ -163,28 +165,28 @@ export function AllBookingsPage() {
           sx={{ mb: 2, alignItems: { xs: "stretch", sm: "center" } }}
         >
           <DatePicker
-            label={t("begin_date")}
+            label={t("booking.beginDate")}
             value={parseDateStr(dateBegin)}
             onChange={handleBeginChange}
             format="DD.MM.YYYY"
             slotProps={{ textField: { size: "small", sx: { width: 185 } } }}
           />
           <DatePicker
-            label={t("end_date")}
+            label={t("booking.endDate")}
             value={parseDateStr(dateEnd)}
             onChange={handleEndChange}
             format="DD.MM.YYYY"
             slotProps={{ textField: { size: "small", sx: { width: 185 } } }}
           />
           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
-            {rows.length} {t("results")}
+            {rows.length} {t("common.results")}
           </Typography>
         </Stack>
 
         <Box sx={{ height: 560, width: "100%" }}>
           <DataGrid
             rows={rows}
-            columns={COLUMNS}
+            columns={columns}
             loading={loading}
             disableRowSelectionOnClick
             pageSizeOptions={[25, 50, 100]}

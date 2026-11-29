@@ -92,4 +92,30 @@ test.describe("Calendar & Booking Flow", () => {
 
     errors.expectClean();
   });
+
+  test("defaults to Finnish and lets users switch UI language to English and back", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+
+    await page.goto("/calendar");
+    await expect(page.getByRole("heading", { name: "Kalenteri" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Kieli" }).click();
+    await page.getByRole("menuitem", { name: "English" }).click();
+
+    await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "today" })).toBeVisible();
+
+    // Language choice persists across full page reload.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
+
+    // Switch back to Finnish.
+    await page.getByRole("button", { name: "Language" }).click();
+    await page.getByRole("menuitem", { name: "Suomi" }).click();
+    await expect(page.getByRole("heading", { name: "Kalenteri" })).toBeVisible();
+
+    errors.expectClean();
+  });
 });

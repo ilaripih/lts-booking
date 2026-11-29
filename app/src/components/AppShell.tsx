@@ -1,6 +1,7 @@
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import EventNoteIcon from "@mui/icons-material/EventNote";
 import HelpCenterOutlinedIcon from "@mui/icons-material/HelpCenterOutlined";
+import LanguageIcon from "@mui/icons-material/Language";
 import ListAltIcon from "@mui/icons-material/ListAlt";
 import LoginIcon from "@mui/icons-material/Login";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -12,6 +13,7 @@ import SportsTennisIcon from "@mui/icons-material/SportsTennis";
 import {
   AppBar,
   Box,
+  Button,
   Chip,
   Divider,
   Drawer,
@@ -21,15 +23,18 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  Menu,
+  MenuItem,
   Toolbar,
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation } from "react-router";
 import { getLogoUrl } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { LANGUAGE_LABELS, normalizeLanguage, setAppLanguage, SUPPORTED_LANGUAGES } from "../i18n";
 
 const DRAWER_WIDTH = 250;
 
@@ -42,15 +47,18 @@ interface NavItem {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, isAdmin, customization } = useApp();
+  const { t, i18n } = useTranslation();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [langAnchorEl, setLangAnchorEl] = useState<HTMLElement | null>(null);
 
-  const appTitle = customization.system_name || t("lts_booking");
+  const currentLang = normalizeLanguage(i18n.language);
+  const appTitle = customization.system_name || t("nav.appTitle");
   const logoUrl = getLogoUrl(customization.logo_version);
 
   const navItems: NavItem[] = [
     {
-      label: t("calendar"),
+      label: t("nav.calendar"),
       to: "/calendar",
       icon: <CalendarMonthIcon />,
       matchPrefix: "/calendar",
@@ -58,13 +66,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(isAdmin
       ? [
           {
-            label: t("courts"),
+            label: t("nav.courts"),
             to: "/courts",
             icon: <SportsTennisIcon />,
             matchPrefix: "/court",
           },
           {
-            label: t("users"),
+            label: t("nav.users"),
             to: "/users",
             icon: <PeopleIcon />,
             matchPrefix: "/user",
@@ -74,13 +82,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(user
       ? [
           {
-            label: t("my_settings"),
+            label: t("nav.mySettings"),
             to: `/settings/${user.username}`,
             icon: <ManageAccountsIcon />,
             matchPrefix: "/settings",
           },
           {
-            label: t("my_bookings"),
+            label: t("nav.myBookings"),
             to: "/my-bookings",
             icon: <EventNoteIcon />,
             matchPrefix: "/my-bookings",
@@ -90,13 +98,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(isAdmin
       ? [
           {
-            label: t("all_bookings"),
+            label: t("nav.allBookings"),
             to: "/all-bookings",
             icon: <ListAltIcon />,
             matchPrefix: "/all-bookings",
           },
           {
-            label: t("customization"),
+            label: t("nav.customization"),
             to: "/customization",
             icon: <PaletteIcon />,
             matchPrefix: "/customization",
@@ -104,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         ]
       : []),
     {
-      label: t("help"),
+      label: t("nav.help"),
       to: "/help",
       icon: <HelpCenterOutlinedIcon />,
       matchPrefix: "/help",
@@ -113,13 +121,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const authItem: NavItem = user
     ? {
-        label: t("logout"),
+        label: t("nav.logout"),
         to: "/logout",
         icon: <LogoutIcon />,
         matchPrefix: "/logout",
       }
     : {
-        label: t("login"),
+        label: t("nav.login"),
         to: "/login",
         icon: <LoginIcon />,
         matchPrefix: "/login",
@@ -169,7 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           noWrap
           sx={{ fontWeight: 700, color: "text.primary", minWidth: 0 }}
         >
-          {t("menu")}
+          {t("nav.menu")}
         </Typography>
       </Toolbar>
       <Divider />
@@ -261,7 +269,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Toolbar>
           <IconButton
             color="inherit"
-            aria-label={t("menu")}
+            aria-label={t("nav.menu")}
             edge="start"
             onClick={() => setMobileOpen((prev) => !prev)}
             sx={{ mr: 2, display: { md: "none" } }}
@@ -271,6 +279,41 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Typography variant="h6" noWrap component="div" sx={{ fontWeight: 700, flexGrow: 1 }}>
             {appTitle}
           </Typography>
+          <Button
+            color="inherit"
+            size="small"
+            startIcon={<LanguageIcon />}
+            aria-label={t("common.language")}
+            aria-haspopup="menu"
+            aria-expanded={Boolean(langAnchorEl)}
+            onClick={(e) => setLangAnchorEl(e.currentTarget)}
+            sx={{
+              mr: user ? 1 : 0,
+              minWidth: "auto",
+              fontWeight: 600,
+              textTransform: "uppercase",
+            }}
+          >
+            {currentLang}
+          </Button>
+          <Menu
+            anchorEl={langAnchorEl}
+            open={Boolean(langAnchorEl)}
+            onClose={() => setLangAnchorEl(null)}
+          >
+            {SUPPORTED_LANGUAGES.map((lang) => (
+              <MenuItem
+                key={lang}
+                selected={lang === currentLang}
+                onClick={() => {
+                  setLangAnchorEl(null);
+                  void setAppLanguage(lang);
+                }}
+              >
+                {LANGUAGE_LABELS[lang]}
+              </MenuItem>
+            ))}
+          </Menu>
           {user && (
             <Chip
               label={user.name || user.username}
@@ -287,7 +330,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <Box
         component="nav"
-        aria-label={t("menu")}
+        aria-label={t("nav.menu")}
         sx={{ width: { md: DRAWER_WIDTH }, flexShrink: { md: 0 } }}
       >
         <Drawer

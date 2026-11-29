@@ -16,10 +16,11 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, type TranslationKey } from "../i18n";
 import type { CustomField, CustomUserDetail } from "../types/api";
 
 interface StandardFormState {
@@ -78,6 +79,7 @@ function isFieldVisible(
 
 export function SettingsPage() {
   const { user, isAdmin, setUser } = useApp();
+  const { t } = useTranslation();
   const params = useParams<{ username?: string }>();
   const targetUsername = params.username ?? user?.username ?? "";
   const isOwnProfile = Boolean(user && targetUsername === user.username);
@@ -88,7 +90,7 @@ export function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
 
   useEffect(() => {
     if (!targetUsername) {
@@ -201,7 +203,7 @@ export function SettingsPage() {
           ...trimmed,
         });
       }
-      setSuccess("user_data_updated");
+      setSuccess("user.userDataUpdated");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -221,7 +223,9 @@ export function SettingsPage() {
             mb: 2.5,
           }}
         >
-          <Typography variant="h1">{isOwnProfile ? t("my_settings") : targetUsername}</Typography>
+          <Typography variant="h1">
+            {isOwnProfile ? t("user.mySettings") : targetUsername}
+          </Typography>
           {isOwnProfile && (
             <Button
               component={RouterLink}
@@ -230,14 +234,14 @@ export function SettingsPage() {
               size="small"
               startIcon={<LockResetIcon />}
             >
-              {t("change_password")}
+              {t("auth.changePassword")}
             </Button>
           )}
         </Stack>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -255,7 +259,7 @@ export function SettingsPage() {
             <Stack spacing={2.5}>
               <TextField
                 id="name"
-                label={t("name")}
+                label={t("common.name")}
                 value={formData.name}
                 onChange={(e) => updateStandardField("name", e.target.value)}
                 required
@@ -265,7 +269,7 @@ export function SettingsPage() {
               <TextField
                 id="email"
                 type="email"
-                label={t("email")}
+                label={t("common.email")}
                 value={formData.email}
                 onChange={(e) => updateStandardField("email", e.target.value)}
                 required
@@ -274,7 +278,7 @@ export function SettingsPage() {
               />
               <TextField
                 id="street_address"
-                label={t("street_address")}
+                label={t("user.streetAddress")}
                 value={formData.street_address}
                 onChange={(e) => updateStandardField("street_address", e.target.value)}
                 required
@@ -284,7 +288,7 @@ export function SettingsPage() {
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <TextField
                   id="postal_code"
-                  label={t("postal_code")}
+                  label={t("user.postalCode")}
                   value={formData.postal_code}
                   onChange={(e) => updateStandardField("postal_code", e.target.value)}
                   required
@@ -293,7 +297,7 @@ export function SettingsPage() {
                 />
                 <TextField
                   id="phone_number"
-                  label={t("phone_number")}
+                  label={t("user.phoneNumber")}
                   value={formData.phone_number}
                   onChange={(e) => updateStandardField("phone_number", e.target.value)}
                   required
@@ -339,7 +343,7 @@ export function SettingsPage() {
                   startIcon={<SaveIcon />}
                   disabled={saving}
                 >
-                  {t("save")}
+                  {t("common.save")}
                 </Button>
               </Box>
             </Stack>

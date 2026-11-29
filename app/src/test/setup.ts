@@ -2,6 +2,7 @@
 import * as matchers from "@testing-library/jest-dom/matchers";
 import { cleanup } from "@testing-library/react";
 import { afterEach, expect } from "vitest";
+import { DEFAULT_LANGUAGE, i18n, LANGUAGE_STORAGE_KEY } from "../i18n";
 
 expect.extend(matchers);
 
@@ -21,6 +22,12 @@ if (typeof window !== "undefined" && !window.matchMedia) {
   });
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+  }
+  if (i18n.language !== DEFAULT_LANGUAGE) {
+    await i18n.changeLanguage(DEFAULT_LANGUAGE);
+  }
 });

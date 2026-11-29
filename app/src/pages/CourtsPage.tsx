@@ -23,21 +23,23 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, type TranslationKey } from "../i18n";
 import type { Court } from "../types/api";
 
 export function CourtsPage() {
   const { courts, courtsLoading, refreshCourts } = useApp();
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const [groups, setGroups] = useState<string[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
 
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
@@ -131,7 +133,7 @@ export function CourtsPage() {
       await api.deleteCourt(courtToDelete._id);
       await refreshCourts();
       setCourtToDelete(null);
-      setSuccess("court_deleted");
+      setSuccess("court.courtDeleted");
     } catch (err) {
       setError(getErrorCode(err));
       setCourtToDelete(null);
@@ -145,7 +147,7 @@ export function CourtsPage() {
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -161,7 +163,7 @@ export function CourtsPage() {
               spacing={2}
               sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}
             >
-              <Typography variant="h1">{t("groups")}</Typography>
+              <Typography variant="h1">{t("court.groups")}</Typography>
               <Button
                 variant="contained"
                 color="secondary"
@@ -173,7 +175,7 @@ export function CourtsPage() {
                   setAddGroupOpen(true);
                 }}
               >
-                {t("add")}
+                {t("common.add")}
               </Button>
             </Stack>
 
@@ -182,7 +184,7 @@ export function CourtsPage() {
                 <CircularProgress size={28} />
               </Box>
             ) : groups.length === 0 ? (
-              <Typography color="text.secondary">{t("no_groups")}</Typography>
+              <Typography color="text.secondary">{t("court.noGroups")}</Typography>
             ) : (
               <List dense sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}>
                 {groups.map((group, idx) => (
@@ -192,7 +194,7 @@ export function CourtsPage() {
                       secondaryAction={
                         <IconButton
                           edge="end"
-                          aria-label={t("delete")}
+                          aria-label={t("common.delete")}
                           color="error"
                           onClick={() => setGroupToDelete(group)}
                         >
@@ -214,7 +216,7 @@ export function CourtsPage() {
               spacing={2}
               sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}
             >
-              <Typography variant="h1">{t("courts")}</Typography>
+              <Typography variant="h1">{t("court.courts")}</Typography>
               <Button
                 variant="contained"
                 color="secondary"
@@ -222,7 +224,7 @@ export function CourtsPage() {
                 startIcon={<AddIcon />}
                 onClick={() => void navigate("/court/new")}
               >
-                {t("add")}
+                {t("common.add")}
               </Button>
             </Stack>
 
@@ -231,7 +233,7 @@ export function CourtsPage() {
                 <CircularProgress size={28} />
               </Box>
             ) : courts.length === 0 ? (
-              <Typography color="text.secondary">{t("no_courts")}</Typography>
+              <Typography color="text.secondary">{t("court.noCourts")}</Typography>
             ) : (
               <List dense sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}>
                 {courts.map((court, idx) => (
@@ -241,7 +243,7 @@ export function CourtsPage() {
                       secondaryAction={
                         <IconButton
                           edge="end"
-                          aria-label={t("delete")}
+                          aria-label={t("common.delete")}
                           color="error"
                           onClick={() => setCourtToDelete(court)}
                         >
@@ -281,10 +283,10 @@ export function CourtsPage() {
           fullWidth
         >
           <Box component="form" onSubmit={(e) => void handleAddGroup(e)}>
-            <DialogTitle>{t("add_group")}</DialogTitle>
+            <DialogTitle>{t("court.addGroup")}</DialogTitle>
             <DialogContent>
               <TextField
-                label={t("enter_group_name")}
+                label={t("court.enterGroupName")}
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}
                 fullWidth
@@ -294,10 +296,10 @@ export function CourtsPage() {
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
               <Button onClick={() => setAddGroupOpen(false)} disabled={savingGroup}>
-                {t("cancel")}
+                {t("common.cancel")}
               </Button>
               <Button type="submit" variant="contained" disabled={savingGroup}>
-                {t("add")}
+                {t("common.add")}
               </Button>
             </DialogActions>
           </Box>
@@ -305,9 +307,9 @@ export function CourtsPage() {
 
         <ConfirmDialog
           open={groupToDelete !== null}
-          title={t("delete")}
-          message={t("group_delete_confirm")}
-          confirmLabel={t("delete")}
+          title={t("common.delete")}
+          message={t("court.groupDeleteConfirm")}
+          confirmLabel={t("common.delete")}
           loading={deleting}
           onConfirm={() => void handleDeleteGroup()}
           onCancel={() => setGroupToDelete(null)}
@@ -315,9 +317,9 @@ export function CourtsPage() {
 
         <ConfirmDialog
           open={courtToDelete !== null}
-          title={t("delete")}
-          message={t("court_delete_confirm")}
-          confirmLabel={t("delete")}
+          title={t("common.delete")}
+          message={t("court.courtDeleteConfirm")}
+          confirmLabel={t("common.delete")}
           loading={deleting}
           onConfirm={() => void handleDeleteCourt()}
           onCancel={() => setCourtToDelete(null)}

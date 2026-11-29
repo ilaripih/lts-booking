@@ -6,7 +6,7 @@ import {
   DialogContentText,
   DialogTitle,
 } from "@mui/material";
-import { t } from "../i18n/localize";
+import { useTranslation } from "react-i18next";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -29,6 +29,8 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { t } = useTranslation();
+
   return (
     <Dialog open={open} onClose={loading ? undefined : onCancel} maxWidth="xs" fullWidth>
       <DialogTitle>{title}</DialogTitle>
@@ -37,10 +39,10 @@ export function ConfirmDialog({
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onCancel} disabled={loading}>
-          {t("cancel")}
+          {t("common.cancel")}
         </Button>
         <Button onClick={onConfirm} color={confirmColor} variant="contained" disabled={loading}>
-          {confirmLabel ?? t("confirm")}
+          {confirmLabel ?? t("common.confirm")}
         </Button>
       </DialogActions>
     </Dialog>

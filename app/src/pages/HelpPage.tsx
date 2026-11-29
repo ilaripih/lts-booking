@@ -11,17 +11,19 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, type TranslationKey } from "../i18n";
 
 export function HelpPage() {
   const { isAdmin } = useApp();
+  const { t } = useTranslation();
   const [helpText, setHelpText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
 
   useEffect(() => {
     let active = true;
@@ -55,7 +57,7 @@ export function HelpPage() {
     setSaving(true);
     try {
       await api.updateSettings({ help_text: helpText });
-      setSuccess("help_text_updated");
+      setSuccess("help.helpTextUpdated");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -67,12 +69,12 @@ export function HelpPage() {
     <Card sx={{ maxWidth: 800, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {t("help")}
+          {t("help.title")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -89,7 +91,7 @@ export function HelpPage() {
           <Box component="form" onSubmit={(e) => void handleSubmit(e)}>
             <Stack spacing={2.5}>
               <TextField
-                label={t("help_text")}
+                label={t("help.helpText")}
                 value={helpText}
                 onChange={(e) => setHelpText(e.target.value)}
                 multiline
@@ -104,7 +106,7 @@ export function HelpPage() {
                   startIcon={<SaveIcon />}
                   disabled={saving}
                 >
-                  {t("save")}
+                  {t("common.save")}
                 </Button>
               </Box>
             </Stack>

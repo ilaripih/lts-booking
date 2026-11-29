@@ -22,10 +22,11 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, type TranslationKey } from "../i18n";
 import type { Booking, Court } from "../types/api";
 import { buildCalendarUrl, getReturnTo } from "../utils/calendarNavigation";
 import {
@@ -94,6 +95,7 @@ function computeDurationOptions(
 
 export function BookPage() {
   const { courts, courtsLoading, isAdmin } = useApp();
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ courtId: string; date: string; timeBegin: string }>();
@@ -116,7 +118,7 @@ export function BookPage() {
   const [saving, setSaving] = useState(false);
   const [booked, setBooked] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
 
   useEffect(() => {
     if (!dateStr) {
@@ -195,7 +197,7 @@ export function BookPage() {
         ...(isAdmin && title.trim().length > 0 ? { title: title.trim() } : {}),
       });
       setBooked(true);
-      setSuccess("booking_success");
+      setSuccess("booking.bookingSuccess");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -207,12 +209,12 @@ export function BookPage() {
     <Card sx={{ maxWidth: 640, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {t("book_court")}
+          {t("booking.bookCourt")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -227,10 +229,10 @@ export function BookPage() {
           </Box>
         ) : !court ? (
           <Stack spacing={2}>
-            <Alert severity="error">{t("not_found")}</Alert>
+            <Alert severity="error">{t("errors.not_found")}</Alert>
             <Box>
               <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
-                {t("close")}
+                {t("common.close")}
               </Button>
             </Box>
           </Stack>
@@ -241,19 +243,19 @@ export function BookPage() {
                 <TableBody>
                   <TableRow>
                     <TableCell sx={{ fontWeight: 700, border: "none", pl: 0, width: 130 }}>
-                      {t("court")}
+                      {t("common.court")}
                     </TableCell>
                     <TableCell sx={{ border: "none" }}>{court.name}</TableCell>
                   </TableRow>
                   <TableRow>
                     <TableCell sx={{ fontWeight: 700, border: "none", pl: 0 }}>
-                      {t("date")}
+                      {t("common.date")}
                     </TableCell>
                     <TableCell sx={{ border: "none" }}>{formatDateFi(dateStr)}</TableCell>
                   </TableRow>
                   <TableRow>
                     <TableCell sx={{ fontWeight: 700, border: "none", pl: 0 }}>
-                      {t("time")}
+                      {t("common.time")}
                     </TableCell>
                     <TableCell
                       sx={{
@@ -269,13 +271,13 @@ export function BookPage() {
               </Table>
 
               {durationOptions.length === 0 ? (
-                <Alert severity="warning">{t("court_unavailable")}</Alert>
+                <Alert severity="warning">{t("errors.court_unavailable")}</Alert>
               ) : (
                 <FormControl fullWidth disabled={saving || booked}>
-                  <InputLabel id="booking-duration-label">{t("duration")}</InputLabel>
+                  <InputLabel id="booking-duration-label">{t("common.duration")}</InputLabel>
                   <Select
                     labelId="booking-duration-label"
-                    label={t("duration")}
+                    label={t("common.duration")}
                     value={String(effectiveDuration)}
                     onChange={(e) => setSelectedDuration(Number(e.target.value))}
                   >
@@ -292,7 +294,7 @@ export function BookPage() {
                 <>
                   <TextField
                     id="title"
-                    label={t("customer")}
+                    label={t("common.customer")}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     fullWidth
@@ -306,7 +308,7 @@ export function BookPage() {
                         disabled={saving || booked}
                       />
                     }
-                    label={t("weekly_recurring_booking")}
+                    label={t("booking.weeklyRecurringBooking")}
                   />
                 </>
               )}
@@ -318,7 +320,7 @@ export function BookPage() {
               )}
 
               <TextField
-                label={t("extra_info")}
+                label={t("common.extraInfo")}
                 value={extraInfo}
                 onChange={(e) => setExtraInfo(e.target.value)}
                 multiline
@@ -334,7 +336,7 @@ export function BookPage() {
                   startIcon={<CheckIcon />}
                   disabled={saving || booked || durationOptions.length === 0}
                 >
-                  {t("save")}
+                  {t("common.save")}
                 </Button>
                 <Button
                   type="button"
@@ -342,7 +344,7 @@ export function BookPage() {
                   startIcon={<CloseIcon />}
                   onClick={handleClose}
                 >
-                  {t("close")}
+                  {t("common.close")}
                 </Button>
               </Stack>
             </Stack>

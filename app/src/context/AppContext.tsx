@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { api, getLogoUrl } from "../api/client";
-import { t } from "../i18n/localize";
 import { DEFAULT_PRIMARY_COLOR, HEX_COLOR_PATTERN } from "../theme";
 import type { Court, SessionUser, SystemCustomization } from "../types/api";
 
@@ -28,8 +28,8 @@ export interface AppContextValue {
 
 export const AppContext = createContext<AppContextValue | null>(null);
 
-function syncDocumentMetadata(customization: SystemCustomization): void {
-  const title = customization.system_name || t("lts_booking");
+function syncDocumentMetadata(customization: SystemCustomization, defaultTitle: string): void {
+  const title = customization.system_name || defaultTitle;
   document.title = title;
 
   const logoUrl = getLogoUrl(customization.logo_version);
@@ -147,9 +147,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const { t } = useTranslation();
+  const defaultTitle = t("nav.appTitle");
+
   useEffect(() => {
-    syncDocumentMetadata(customization);
-  }, [customization]);
+    syncDocumentMetadata(customization, defaultTitle);
+  }, [customization, defaultTitle]);
 
   const isAdmin = user?.level === "admin";
 

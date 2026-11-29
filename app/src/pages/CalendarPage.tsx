@@ -28,10 +28,11 @@ import { alpha } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError } from "../i18n";
 import type { Booking, Court } from "../types/api";
 import { buildCalendarUrl, parseValidDateParam } from "../utils/calendarNavigation";
 import {
@@ -161,6 +162,7 @@ function buildGrid(dateStr: string, courts: Court[], bookings: Booking[]): GridR
 
 export function CalendarPage() {
   const { courts, courtsLoading } = useApp();
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const todayStr = getHelsinkiTodayStr();
   const dateStr = parseValidDateParam(searchParams.get("date")) ?? todayStr;
@@ -289,12 +291,12 @@ export function CalendarPage() {
     <Card>
       <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {t("calendar")}
+          {t("nav.calendar")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
 
@@ -305,14 +307,14 @@ export function CalendarPage() {
         >
           {groups.length > 0 && (
             <FormControl size="small" sx={{ minWidth: 210 }}>
-              <InputLabel id="calendar-group-label">{t("group")}</InputLabel>
+              <InputLabel id="calendar-group-label">{t("court.group")}</InputLabel>
               <Select
                 labelId="calendar-group-label"
-                label={t("group")}
+                label={t("court.group")}
                 value={effectiveGroup}
                 onChange={(e) => setGroupParam(e.target.value)}
               >
-                <MenuItem value={ALL_GROUPS_VALUE}>{t("all_groups")}</MenuItem>
+                <MenuItem value={ALL_GROUPS_VALUE}>{t("calendar.allGroups")}</MenuItem>
                 {groups.map((group) => (
                   <MenuItem key={group} value={group}>
                     {group}
@@ -323,13 +325,17 @@ export function CalendarPage() {
           )}
 
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-            <Tooltip title={t("previous_day")}>
-              <IconButton aria-label={t("previous_day")} onClick={() => shiftDays(-1)} size="small">
+            <Tooltip title={t("calendar.previousDay")}>
+              <IconButton
+                aria-label={t("calendar.previousDay")}
+                onClick={() => shiftDays(-1)}
+                size="small"
+              >
                 <ChevronLeftIcon />
               </IconButton>
             </Tooltip>
             <DatePicker
-              label={t("date")}
+              label={t("common.date")}
               value={currentDayjs}
               onChange={handleDateChange}
               format="DD.MM.YYYY"
@@ -340,8 +346,12 @@ export function CalendarPage() {
                 },
               }}
             />
-            <Tooltip title={t("next_day")}>
-              <IconButton aria-label={t("next_day")} onClick={() => shiftDays(1)} size="small">
+            <Tooltip title={t("calendar.nextDay")}>
+              <IconButton
+                aria-label={t("calendar.nextDay")}
+                onClick={() => shiftDays(1)}
+                size="small"
+              >
                 <ChevronRightIcon />
               </IconButton>
             </Tooltip>
@@ -351,7 +361,7 @@ export function CalendarPage() {
               startIcon={<TodayIcon />}
               onClick={() => setDateParam(getHelsinkiTodayStr())}
             >
-              {t("today")}
+              {t("common.today")}
             </Button>
           </Stack>
         </Stack>
@@ -361,9 +371,9 @@ export function CalendarPage() {
             <CircularProgress />
           </Box>
         ) : filteredCourts.length === 0 ? (
-          <Alert severity="info">{t("no_courts")}</Alert>
+          <Alert severity="info">{t("court.noCourts")}</Alert>
         ) : grid.length === 0 ? (
-          <Alert severity="info">{t("court_unavailable")}</Alert>
+          <Alert severity="info">{t("errors.court_unavailable")}</Alert>
         ) : (
           <TableContainer
             sx={{
@@ -385,7 +395,7 @@ export function CalendarPage() {
                       borderColor: "divider",
                     }}
                   >
-                    {t("time")}
+                    {t("common.time")}
                   </TableCell>
                   {filteredCourts.map((court) => (
                     <TableCell
@@ -498,7 +508,7 @@ export function CalendarPage() {
                                   fontWeight: 500,
                                 })}
                               >
-                                {t("book")}
+                                {t("calendar.book")}
                               </MuiLink>
                             )}
                             {cell.kind === "booked" &&
@@ -520,7 +530,7 @@ export function CalendarPage() {
                                     whiteSpace: "nowrap",
                                   })}
                                 >
-                                  {cell.booking.title || t("booked")}
+                                  {cell.booking.title || t("calendar.booked")}
                                 </MuiLink>
                               ) : (
                                 <Typography
@@ -535,7 +545,7 @@ export function CalendarPage() {
                                     whiteSpace: "nowrap",
                                   }}
                                 >
-                                  {cell.booking.title || t("booked")}
+                                  {cell.booking.title || t("calendar.booked")}
                                 </Typography>
                               ))}
                           </TableCell>
