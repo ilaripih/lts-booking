@@ -1,34 +1,42 @@
-version: '3.2'
 services:
-  app:
+  mongo:
+    image: mongo:4.4.17
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  mongo-seed:
+    image: mongo:4.4.17
+    environment:
+      - TZ=Europe/Helsinki
+    volumes:
+      - ./mock-data/seed.js:/seed.js:ro
+    depends_on:
+      mongo:
+        condition: service_healthy
+    command: ["mongo", "mongodb://mongo:27017/lts-booking", "/seed.js"]
+    restart: "no"
+
+  backend:
     build:
       context: .
-      dockerfile: Dockerfile
-    volumes:
-      - .:/lts-booking
-      - ./build-11-07-2020:/lts-booking-build
+      dockerfile: Dockerfile.dev
     environment:
       - MONGO_URL=mongodb://mongo:27017/lts-booking
       - LTS_BOOKING_PORT=8080
-    ports:
-      - "8080:8080"
+      - TZ=Europe/Helsinki
     depends_on:
-      - mongo
-    links:
-      - mongo
-    working_dir: /lts-booking
-    command: bash
-    tty: true
-    stdin_open: true
-
-  mongo-seed:
-    build: ./mock-data
-    links:
-      - mongo
-    depends_on:
-      - mongo
-
-  mongo:
-    image: mongo:4.4.17
+      mongo:
+        condition: service_healthy
+      mongo-seed:
+        condition: service_completed_successfully
     expose:
-      - "27017"
+      - "8080"
+
+volumes:
+  mongo-data:
