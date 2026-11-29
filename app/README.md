@@ -32,3 +32,5 @@ Run inside `app/`:
 - `npm run format` — Format code with Oxfmt
 - `npm run format:check` — Verify formatting with Oxfmt
 - `npm run typecheck` — Type-check with TypeScript 7
+- `npm run test` — Run unit & component tests with Vitest
+- `npm run test:e2e` — Run Playwright E2E tests (expects `docker compose up --build` running on port 8080)

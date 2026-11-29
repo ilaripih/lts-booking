@@ -57,5 +57,5 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
 - [x] **9. Playwright E2E Test Suite**
   - Configure `@playwright/test` (`app/playwright.config.ts`) and add comprehensive E2E specs under `app/e2e/`.
   - Verify full E2E suite runs cleanly against `docker compose up --build`.
-- [ ] **10. GitHub Actions CI Workflow**
+- [x] **10. GitHub Actions CI Workflow**
   - Add `.github/workflows/ci.yml` running Oxlint, Oxfmt check, TypeScript typecheck, Vite build, Vitest unit/component tests, and Playwright E2E tests against Docker Compose.
