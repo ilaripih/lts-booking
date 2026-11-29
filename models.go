@@ -1,0 +1,90 @@
+package main
+
+import (
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
+
+type CustomField struct {
+	Name  string `json:"name" bson:"name"`
+	Value string `json:"value" bson:"value"`
+}
+
+type User struct {
+	Username      string        `json:"username" bson:"username"`
+	Name          string        `json:"name" bson:"name"`
+	Email         string        `json:"email" bson:"email"`
+	StreetAddress string        `json:"street_address" bson:"street_address"`
+	PostalCode    string        `json:"postal_code" bson:"postal_code"`
+	PhoneNumber   string        `json:"phone_number" bson:"phone_number"`
+	LtsMember     bool          `json:"lts_member" bson:"lts_member"`
+	Level         string        `json:"level" bson:"level"`
+	Password      string        `json:"-" bson:"password"`
+	CreatedAt     time.Time     `json:"created_at" bson:"created_at"`
+	Disabled      bool          `json:"disabled" bson:"disabled"`
+	Custom        []CustomField `json:"custom" bson:"custom"`
+}
+
+type Court struct {
+	ID                 bson.ObjectID   `json:"_id" bson:"_id"`
+	Name               string          `json:"name" bson:"name"`
+	BookingText        string          `json:"booking_text" bson:"booking_text"`
+	MaxBookingLength   int             `json:"max_booking_length" bson:"max_booking_length"`
+	MaxBookings        int             `json:"max_bookings" bson:"max_bookings"`
+	CancellationPeriod int             `json:"cancellation_period" bson:"cancellation_period"`
+	WeekDaysOpen       int             `json:"week_days_open" bson:"week_days_open"`
+	WeekDaysClose      int             `json:"week_days_close" bson:"week_days_close"`
+	SaturdayOpen       int             `json:"saturday_open" bson:"saturday_open"`
+	SaturdayClose      int             `json:"saturday_close" bson:"saturday_close"`
+	SundayOpen         int             `json:"sunday_open" bson:"sunday_open"`
+	SundayClose        int             `json:"sunday_close" bson:"sunday_close"`
+	CreatedAt          time.Time       `json:"-" bson:"created_at"`
+	Group              string          `json:"group" bson:"group"`
+	Targets            []bson.ObjectID `json:"targets" bson:"targets"`
+	HourPrecision      bool            `json:"hour_precision" bson:"hour_precision"`
+}
+
+type Cancellation struct {
+	Begin time.Time `json:"begin" bson:"begin"`
+	End   time.Time `json:"end" bson:"end"`
+}
+
+type Booking struct {
+	ID            bson.ObjectID  `json:"_id" bson:"_id"`
+	Username      string         `json:"username,omitempty" bson:"username"`
+	Title         string         `json:"title" bson:"title"`
+	CourtID       bson.ObjectID  `json:"court_id" bson:"court_id"`
+	Begin         time.Time      `json:"begin" bson:"begin"`
+	End           time.Time      `json:"end" bson:"end"`
+	CreatedAt     time.Time      `json:"created_at,omitzero" bson:"created_at"`
+	PaidAt        *time.Time     `json:"paid_at,omitempty" bson:"paid_at"`
+	ExpiresAt     *time.Time     `json:"expires_at,omitempty" bson:"expires_at"`
+	PaymentType   string         `json:"payment_type,omitempty" bson:"payment_type"`
+	WeekDay       int            `json:"weekday" bson:"weekday"`
+	Parent        *bson.ObjectID `json:"parent,omitempty" bson:"parent,omitempty"`
+	Cancellations []Cancellation `json:"cancellations,omitempty" bson:"cancellations,omitempty"`
+	ExtraInfo     string         `json:"extra_info,omitempty" bson:"extra_info"`
+}
+
+type UserDetailDependency struct {
+	Name  string `json:"name" bson:"name"`
+	Value string `json:"value" bson:"value"`
+}
+
+type CustomUserDetail struct {
+	Name       string                `json:"name" bson:"name"`
+	Type       int                   `json:"type" bson:"type"`
+	Options    []string              `json:"options" bson:"options"`
+	Dependency *UserDetailDependency `json:"dependency" bson:"dependency"`
+	Unique     bool                  `json:"unique" bson:"unique"`
+	Restricted bool                  `json:"restricted" bson:"restricted"`
+}
+
+type Settings struct {
+	ID               bson.ObjectID      `json:"_id,omitzero" bson:"_id"`
+	OpenRegistration bool               `json:"open_registration" bson:"open_registration"`
+	UserDetails      []CustomUserDetail `json:"user_details" bson:"user_details"`
+	Groups           []string           `json:"groups" bson:"groups"`
+	HelpText         string             `json:"help_text" bson:"help_text"`
+}

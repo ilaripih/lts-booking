@@ -31,7 +31,7 @@ Upgrade the `lts-booking` Go backend and development stack to MongoDB 9 and Go 1
   - Upgrade `golang.org/x/crypto` to `v0.59.0`.
   - Handle `mgo` -> `mongo-driver/v2` behavioral differences carefully (`mongo.ErrNoDocuments`, `MatchedCount`/`DeletedCount` checks, `bson.ObjectID`, `MONGO_URL` URI normalization and database name extraction).
 
-- [ ] **3. Split `main.go`, Adopt Go 1.22+ Routing Enhancements & Fix Backend Bugs**
+- [x] **3. Split `main.go`, Adopt Go 1.22+ Routing Enhancements & Fix Backend Bugs**
   - Split monolithic `main.go` into cohesive `.go` files:
     - `main.go` (entrypoint, config, server startup & shutdown)
     - `server.go` (`Server` struct without globals, `http.NewServeMux()` with Go 1.22+ method patterns, JSON/auth middleware)
