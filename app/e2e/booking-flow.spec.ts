@@ -12,6 +12,9 @@ test.describe("Calendar & Booking Flow", () => {
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
     await expect(page.getByText("Juniorivalmennus").first()).toBeVisible();
+    await expect(page.getByText("Varattu").first()).toBeVisible();
+    await expect(page.getByText("Matti Meikäläinen")).toHaveCount(0);
+    await expect(page.getByText("Liisa Virtanen")).toHaveCount(0);
 
     await page.getByRole("combobox", { name: "Kategoria" }).click();
     await page.getByRole("option", { name: "Padel" }).click();
@@ -29,6 +32,12 @@ test.describe("Calendar & Booking Flow", () => {
 
     await loginAs(page, "matti", "password123");
     await expect(page).toHaveURL(/\/calendar$/);
+
+    // Regular user sees own booking and public custom titles, but not other users' names.
+    await expect(page.getByRole("link", { name: "Matti Meikäläinen" }).first()).toBeVisible();
+    await expect(page.getByText("Juniorivalmennus").first()).toBeVisible();
+    await expect(page.getByText("Varattu").first()).toBeVisible();
+    await expect(page.getByText("Liisa Virtanen")).toHaveCount(0);
 
     // Advance 3 days to ensure open future bookable slots past cancellation period.
     const nextDayBtn = page.getByRole("button", { name: "Seuraava päivä" });

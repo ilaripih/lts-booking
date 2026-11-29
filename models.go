@@ -54,6 +54,7 @@ type Booking struct {
 	ID            bson.ObjectID  `json:"_id" bson:"_id"`
 	Username      string         `json:"username,omitempty" bson:"username"`
 	Title         string         `json:"title" bson:"title"`
+	CustomTitle   *bool          `json:"-" bson:"custom_title,omitempty"`
 	CourtID       bson.ObjectID  `json:"court_id" bson:"court_id"`
 	Begin         time.Time      `json:"begin" bson:"begin"`
 	End           time.Time      `json:"end" bson:"end"`

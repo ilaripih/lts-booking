@@ -537,3 +537,197 @@ func TestBookingsQueriesPaymentAndCancellation(t *testing.T) {
 		t.Fatalf("cancel missing booking = %d, want 404", resp.StatusCode)
 	}
 }
+
+func TestBookingsPrivacyForNonAdmins(t *testing.T) {
+	env := newTestEnv(t)
+
+	env.seedUser(User{
+		Username: "admin", Name: "Ylläpitäjä", Email: "admin@lts.fi",
+		StreetAddress: "Katu 1", PostalCode: "53100", PhoneNumber: "0401000000", Level: "admin",
+	}, "admin123")
+	env.seedUser(User{
+		Username: "matti", Name: "Matti Meikäläinen", Email: "matti@example.fi",
+		StreetAddress: "Tie 1", PostalCode: "53100", PhoneNumber: "0401234567",
+	}, "password123")
+	env.seedUser(User{
+		Username: "liisa", Name: "Liisa Virtanen", Email: "liisa@example.fi",
+		StreetAddress: "Tie 2", PostalCode: "53100", PhoneNumber: "0407654321",
+	}, "password123")
+
+	court1 := env.seedCourt(Court{
+		Name: "Kenttä 1", Group: "Sisäkentät",
+		MaxBookingLength: 2, MaxBookings: 10, CancellationPeriod: 12,
+		WeekDaysOpen: 420, WeekDaysClose: 1320,
+		SaturdayOpen: 420, SaturdayClose: 1320,
+		SundayOpen: 420, SundayClose: 1320,
+	})
+	court2 := env.seedCourt(Court{
+		Name: "Kenttä 2", Group: "Sisäkentät",
+		MaxBookingLength: 2, MaxBookings: 10, CancellationPeriod: 12,
+		WeekDaysOpen: 420, WeekDaysClose: 1320,
+		SaturdayOpen: 420, SaturdayClose: 1320,
+		SundayOpen: 420, SundayClose: 1320,
+	})
+
+	anon := env.newClient()
+	matti := env.newClient()
+	matti.login("matti", "password123")
+	liisa := env.newClient()
+	liisa.login("liisa", "password123")
+	admin := env.newClient()
+	admin.login("admin", "admin123")
+
+	day := time.Now().In(env.loc).AddDate(0, 0, 4)
+	dateStr := day.Format("2006-01-02")
+
+	// 1. Regular user books via API (even if they try to pass a custom title, it is ignored).
+	resp, body := matti.postJSON("/api/book_court", map[string]any{
+		"court_id": court1.ID.Hex(), "date": dateStr, "time_begin": 480, "time_end": 540,
+		"recurring": false, "title": "Spoofed Public Event",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("matti book = (%d, %s)", resp.StatusCode, body)
+	}
+
+	// 2. Another regular user books via API.
+	resp, body = liisa.postJSON("/api/book_court", map[string]any{
+		"court_id": court1.ID.Hex(), "date": dateStr, "time_begin": 540, "time_end": 600,
+		"recurring": false,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("liisa book = (%d, %s)", resp.StatusCode, body)
+	}
+
+	// 3. Admin books with a custom title via API -> public.
+	resp, body = admin.postJSON("/api/book_court", map[string]any{
+		"court_id": court1.ID.Hex(), "date": dateStr, "time_begin": 600, "time_end": 660,
+		"recurring": false, "title": "Alakylä Open",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin custom title book = (%d, %s)", resp.StatusCode, body)
+	}
+
+	// 4. Admin books without a custom title (whitespace-only) via API -> uses admin name, hidden from non-admins.
+	resp, body = admin.postJSON("/api/book_court", map[string]any{
+		"court_id": court1.ID.Hex(), "date": dateStr, "time_begin": 660, "time_end": 720,
+		"recurring": false, "title": "   ",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin personal book = (%d, %s)", resp.StatusCode, body)
+	}
+
+	// 5. Legacy bookings (CustomTitle == nil, as in pre-existing DB documents).
+	legacyUserBooking := env.seedBooking(Booking{
+		Username: "liisa", Title: "Liisa Virtanen", CourtID: court2.ID,
+		Begin:   time.Date(day.Year(), day.Month(), day.Day(), 8, 0, 0, 0, env.loc),
+		End:     time.Date(day.Year(), day.Month(), day.Day(), 9, 0, 0, 0, env.loc),
+		WeekDay: -1,
+	})
+	legacyAdminCustom := env.seedBooking(Booking{
+		Username: "admin", Title: "LTS nelinpeli", CourtID: court2.ID,
+		Begin:   time.Date(day.Year(), day.Month(), day.Day(), 9, 0, 0, 0, env.loc),
+		End:     time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, env.loc),
+		WeekDay: -1,
+	})
+	legacyAdminPersonal := env.seedBooking(Booking{
+		Username: "admin", Title: "Ylläpitäjä", CourtID: court2.ID,
+		Begin:   time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, env.loc),
+		End:     time.Date(day.Year(), day.Month(), day.Day(), 11, 0, 0, 0, env.loc),
+		WeekDay: -1,
+	})
+	legacyDeletedUser := env.seedBooking(Booking{
+		Username: "ghost", Title: "Poistettu Käyttäjä", CourtID: court2.ID,
+		Begin:   time.Date(day.Year(), day.Month(), day.Day(), 11, 0, 0, 0, env.loc),
+		End:     time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, env.loc),
+		WeekDay: -1,
+	})
+
+	fetchBySlot := func(c *testClient) map[string]Booking {
+		t.Helper()
+		resp, body := c.postJSON("/api/bookings", map[string]any{
+			"date_begin": dateStr, "date_end": dateStr, "recurring": true,
+		})
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("get bookings = (%d, %s)", resp.StatusCode, body)
+		}
+		var list []Booking
+		if err := json.Unmarshal([]byte(body), &list); err != nil {
+			t.Fatalf("unmarshal bookings: %v", err)
+		}
+		byKey := make(map[string]Booking, len(list))
+		for _, b := range list {
+			key := b.CourtID.Hex() + "@" + b.Begin.In(env.loc).Format("15:04")
+			byKey[key] = b
+		}
+		return byKey
+	}
+
+	c1MattiKey := court1.ID.Hex() + "@08:00"
+	c1LiisaKey := court1.ID.Hex() + "@09:00"
+	c1CustomKey := court1.ID.Hex() + "@10:00"
+	c1AdminPersonalKey := court1.ID.Hex() + "@11:00"
+	c2LegacyUserKey := legacyUserBooking.CourtID.Hex() + "@08:00"
+	c2LegacyCustomKey := legacyAdminCustom.CourtID.Hex() + "@09:00"
+	c2LegacyAdminPersonalKey := legacyAdminPersonal.CourtID.Hex() + "@10:00"
+	c2LegacyDeletedKey := legacyDeletedUser.CourtID.Hex() + "@11:00"
+
+	// Admin sees every username and every title.
+	adminView := fetchBySlot(admin)
+	if len(adminView) != 8 {
+		t.Fatalf("adminView count = %d, want 8", len(adminView))
+	}
+	wantAdmin := map[string][2]string{
+		c1MattiKey:               {"matti", "Matti Meikäläinen"},
+		c1LiisaKey:               {"liisa", "Liisa Virtanen"},
+		c1CustomKey:              {"admin", "Alakylä Open"},
+		c1AdminPersonalKey:       {"admin", "Ylläpitäjä"},
+		c2LegacyUserKey:          {"liisa", "Liisa Virtanen"},
+		c2LegacyCustomKey:        {"admin", "LTS nelinpeli"},
+		c2LegacyAdminPersonalKey: {"admin", "Ylläpitäjä"},
+		c2LegacyDeletedKey:       {"ghost", "Poistettu Käyttäjä"},
+	}
+	for k, want := range wantAdmin {
+		got := adminView[k]
+		if got.Username != want[0] || got.Title != want[1] {
+			t.Errorf("admin[%s] = (%q, %q), want (%q, %q)", k, got.Username, got.Title, want[0], want[1])
+		}
+	}
+
+	// Regular user (matti) sees own booking + public custom titles; other users' names are hidden.
+	mattiView := fetchBySlot(matti)
+	wantMatti := map[string][2]string{
+		c1MattiKey:               {"matti", "Matti Meikäläinen"},
+		c1LiisaKey:               {"", ""},
+		c1CustomKey:              {"", "Alakylä Open"},
+		c1AdminPersonalKey:       {"", ""},
+		c2LegacyUserKey:          {"", ""},
+		c2LegacyCustomKey:        {"", "LTS nelinpeli"},
+		c2LegacyAdminPersonalKey: {"", ""},
+		c2LegacyDeletedKey:       {"", ""},
+	}
+	for k, want := range wantMatti {
+		got := mattiView[k]
+		if got.Username != want[0] || got.Title != want[1] {
+			t.Errorf("matti[%s] = (%q, %q), want (%q, %q)", k, got.Username, got.Title, want[0], want[1])
+		}
+	}
+
+	// Anonymous visitor sees only public custom titles; all personal names and usernames are hidden.
+	anonView := fetchBySlot(anon)
+	wantAnon := map[string][2]string{
+		c1MattiKey:               {"", ""},
+		c1LiisaKey:               {"", ""},
+		c1CustomKey:              {"", "Alakylä Open"},
+		c1AdminPersonalKey:       {"", ""},
+		c2LegacyUserKey:          {"", ""},
+		c2LegacyCustomKey:        {"", "LTS nelinpeli"},
+		c2LegacyAdminPersonalKey: {"", ""},
+		c2LegacyDeletedKey:       {"", ""},
+	}
+	for k, want := range wantAnon {
+		got := anonView[k]
+		if got.Username != want[0] || got.Title != want[1] {
+			t.Errorf("anon[%s] = (%q, %q), want (%q, %q)", k, got.Username, got.Title, want[0], want[1])
+		}
+	}
+}

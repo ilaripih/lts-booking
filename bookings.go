@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gorilla/sessions"
@@ -166,15 +167,16 @@ func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[s
 	}
 
 	fields := bson.M{
-		"_id":        1,
-		"court_id":   1,
-		"begin":      1,
-		"end":        1,
-		"title":      1,
-		"weekday":    1,
-		"parent":     1,
-		"expires_at": 1,
-		"username":   1,
+		"_id":          1,
+		"court_id":     1,
+		"begin":        1,
+		"end":          1,
+		"title":        1,
+		"custom_title": 1,
+		"weekday":      1,
+		"parent":       1,
+		"expires_at":   1,
+		"username":     1,
 	}
 	if val, ok := m["court_id"]; ok {
 		idStr, ok := val.(string)
@@ -225,14 +227,72 @@ func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[s
 	}
 
 	if !isAdmin {
-		for i := range bookings {
-			if bookings[i].Username != myUsername {
-				bookings[i].Username = ""
-			}
+		if err := s.redactBookingsForNonAdmin(ctx, bookings, myUsername); err != nil {
+			return http.StatusInternalServerError, err
 		}
 	}
 
 	return writeJSON(w, bookings)
+}
+
+func (s *Server) redactBookingsForNonAdmin(ctx context.Context, bookings []Booking, myUsername string) error {
+	// Legacy bookings created before custom_title was stored need a user lookup
+	// to distinguish admin custom titles from user names.
+	legacyUserSet := make(map[string]struct{})
+	for i := range bookings {
+		if myUsername != "" && bookings[i].Username == myUsername {
+			continue
+		}
+		if bookings[i].CustomTitle == nil && bookings[i].Username != "" {
+			legacyUserSet[bookings[i].Username] = struct{}{}
+		}
+	}
+
+	var legacyUsers map[string]User
+	if len(legacyUserSet) > 0 {
+		usernames := make([]string, 0, len(legacyUserSet))
+		for u := range legacyUserSet {
+			usernames = append(usernames, u)
+		}
+		cur, err := s.db.Collection("users").Find(
+			ctx,
+			bson.M{"username": bson.M{"$in": usernames}},
+			options.Find().SetProjection(bson.M{"username": 1, "name": 1, "level": 1}),
+		)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = cur.Close(ctx) }()
+
+		var users []User
+		if err := cur.All(ctx, &users); err != nil {
+			return err
+		}
+		legacyUsers = make(map[string]User, len(users))
+		for _, u := range users {
+			legacyUsers[u.Username] = u
+		}
+	}
+
+	for i := range bookings {
+		if myUsername != "" && bookings[i].Username == myUsername {
+			continue
+		}
+
+		hasCustomTitle := false
+		if bookings[i].CustomTitle != nil {
+			hasCustomTitle = *bookings[i].CustomTitle
+		} else if u, ok := legacyUsers[bookings[i].Username]; ok {
+			hasCustomTitle = u.Level == "admin" && bookings[i].Title != "" && bookings[i].Title != u.Name
+		}
+
+		bookings[i].Username = ""
+		if !hasCustomTitle {
+			bookings[i].Title = ""
+		}
+	}
+
+	return nil
 }
 
 func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
@@ -300,9 +360,14 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 
 	dayOfWeek := -1
 	title, _ := sess.Values["name"].(string)
+	hasCustomTitle := false
 	if isAdmin {
 		if customTitle, ok := paramString(m, "title"); ok {
-			title = customTitle
+			customTitle = strings.TrimSpace(customTitle)
+			if customTitle != "" {
+				title = customTitle
+				hasCustomTitle = true
+			}
 		}
 		if recurring, ok := paramBool(m, "recurring"); ok && recurring {
 			dayOfWeek = int(begin.Weekday())
@@ -356,14 +421,15 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 	parentID := bson.NewObjectID()
 	for _, cID := range courtIDs {
 		booking := bson.M{
-			"username":   myUsername,
-			"title":      title,
-			"court_id":   cID,
-			"begin":      begin,
-			"end":        end,
-			"created_at": now,
-			"weekday":    dayOfWeek,
-			"extra_info": extraInfo,
+			"username":     myUsername,
+			"title":        title,
+			"custom_title": hasCustomTitle,
+			"court_id":     cID,
+			"begin":        begin,
+			"end":          end,
+			"created_at":   now,
+			"weekday":      dayOfWeek,
+			"extra_info":   extraInfo,
 		}
 		var id bson.ObjectID
 		if cID != courtID {

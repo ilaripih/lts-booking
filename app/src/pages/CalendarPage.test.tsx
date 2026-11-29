@@ -48,7 +48,7 @@ describe("CalendarPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("filters courts by group and renders booking titles and edit links", async () => {
+  it("filters courts by group and renders own links, public custom titles, and anonymized booked slots", async () => {
     vi.spyOn(api, "getBookings").mockResolvedValue([
       {
         _id: "b1",
@@ -61,10 +61,18 @@ describe("CalendarPage", () => {
       },
       {
         _id: "b2",
-        title: "Toinen Pelaaja",
+        title: "Juniorivalmennus",
         court_id: "c2",
         begin: "2026-12-01T08:00:00Z",
         end: "2026-12-01T09:00:00Z",
+        weekday: -1,
+      },
+      {
+        _id: "b3",
+        title: "",
+        court_id: "c1",
+        begin: "2026-12-01T09:00:00Z", // 11:00 EET (660 min)
+        end: "2026-12-01T10:00:00Z", // 12:00 EET (720 min)
         weekday: -1,
       },
     ]);
@@ -77,11 +85,14 @@ describe("CalendarPage", () => {
     expect(await screen.findByText("Kenttä 1")).toBeInTheDocument();
     expect(screen.getByText("Padel 1")).toBeInTheDocument();
 
-    // Own booking renders as link; other user's booking (no username) renders as plain text.
+    // Own booking renders as link; public custom title renders as plain text;
+    // another user's private booking (empty title) renders as "Varattu".
     const ownLinks = screen.getAllByRole("link", { name: "Matti Meikäläinen" });
     expect(ownLinks[0]).toHaveAttribute("href", "/edit-booking/b1");
-    expect(screen.queryByRole("link", { name: "Toinen Pelaaja" })).not.toBeInTheDocument();
-    expect(screen.getAllByText("Toinen Pelaaja").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Juniorivalmennus" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Juniorivalmennus").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Varattu" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Varattu").length).toBeGreaterThan(0);
 
     // Filter to Padel group -> Kenttä 1 hidden, Padel 1 visible.
     await user.click(screen.getByRole("combobox", { name: "Kategoria" }));

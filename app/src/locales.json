@@ -45,6 +45,7 @@
     "booking_success": "Varaus tehtiin onnistuneesti",
     "could_not_fetch_bookings": "Varaustietoja ei voitu hakea",
     "book": "varaa",
+    "booked": "Varattu",
     "today": "tänään",
     "week": "viikko",
     "clear": "tyhjennä",
