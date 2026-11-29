@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -121,7 +121,7 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess, err := s.store.Get(r, sessionName)
 		if err != nil {
-			log.Println(r.URL, r.RemoteAddr, err)
+			slog.Error("session load failed", "path", r.URL.Path, "remote", r.RemoteAddr, "err", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -138,20 +138,20 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 
 		defer func() {
 			if closeErr := r.Body.Close(); closeErr != nil {
-				log.Println(r.URL, r.RemoteAddr, "error closing body:", closeErr)
+				slog.Error("error closing request body", "path", r.URL.Path, "err", closeErr)
 			}
 		}()
 
 		m, err := parseRequestParams(r)
 		if err != nil {
-			log.Println(r.URL, r.RemoteAddr, "request parsing error:", err)
+			slog.Warn("request parsing error", "path", r.URL.Path, "remote", r.RemoteAddr, "err", err)
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		for _, param := range required {
 			if _, ok := m[param]; !ok {
-				log.Println(r.URL, r.RemoteAddr, "missing_parameter:", param)
+				slog.Warn("missing required parameter", "path", r.URL.Path, "remote", r.RemoteAddr, "param", param)
 				http.Error(w, "missing_parameter", http.StatusBadRequest)
 				return
 			}
@@ -159,14 +159,14 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Println(r.URL, r.RemoteAddr, "recovered panic:", rec)
+				slog.Error("recovered panic in API handler", "path", r.URL.Path, "remote", r.RemoteAddr, "panic", rec)
 				http.Error(w, "internal_error", http.StatusInternalServerError)
 			}
 		}()
 
 		status, err := fn(w, r, m, sess)
 		if err != nil {
-			log.Println(r.URL, r.RemoteAddr, err)
+			slog.Warn("API handler error", "path", r.URL.Path, "remote", r.RemoteAddr, "status", status, "err", err)
 			http.Error(w, err.Error(), status)
 			return
 		}

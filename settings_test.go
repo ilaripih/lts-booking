@@ -85,8 +85,8 @@ func TestSettingsHandlersAndValidation(t *testing.T) {
 		groups  any
 		wantErr string
 	}{
-		{"non-array", "not-a-list", "Invalid type for groups"},
-		{"non-string item", []any{"Valid", 123}, "Invalid type for groups"},
+		{"non-array", "not-a-list", "invalid type for groups"},
+		{"non-string item", []any{"Valid", 123}, "invalid type for groups"},
 		{"empty item", []any{"Valid", ""}, "empty_value"},
 		{"duplicate item", []any{"Padel", "Padel"}, "already_exists"},
 	}

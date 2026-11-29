@@ -4,7 +4,7 @@ Court booking system for Lappeenrannan Tennisseura Ry.
 
 ## Development Quick Start
 
-Start MongoDB (with automatic mock data seeding), the Go backend, and the Vite + React 19 + MUI 9 frontend with a single command:
+Start MongoDB 9 (with automatic mock data seeding), the Go 1.27 backend, and the Vite + React 19 + MUI 9 frontend with a single command:
 
 ```bash
 docker compose up --build
@@ -22,11 +22,33 @@ Then open http://localhost:8080 (or http://localhost:8080/login) in your browser
 | User  | `pekka`  | `password123` | Incomplete profile          |
 | User  | `vanha`  | `password123` | Disabled account            |
 
-To reset the database back to fresh mock data:
+To reset the database back to fresh mock data (also required when upgrading from an older MongoDB volume):
 
 ```bash
 docker compose down -v
 docker compose up --build
+```
+
+## Backend Stack
+
+- **Go 1.27** (`go 1.27.4`) with standard library `net/http` (`http.ServeMux` method-aware routing)
+- **MongoDB 9** via the official `go.mongodb.org/mongo-driver/v2` driver with optimized compound & sparse indexes
+- **Sessions & Crypto**: `github.com/gorilla/sessions` (`v1.4.0`, stdlib `r.Context()`) and `golang.org/x/crypto`
+
+### Backend Tests, Linting & Security Checks
+
+Run the backend test suite (requires a running MongoDB 9 instance, configurable via `TEST_MONGO_URL`):
+
+```bash
+TEST_MONGO_URL=mongodb://127.0.0.1:27017/lts-booking-test go test -race -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
+```
+
+Run linting and vulnerability scanning:
+
+```bash
+golangci-lint run ./...
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
 
 ## Frontend Stack (`app/`)

@@ -49,14 +49,14 @@ func (s *Server) settingsHandler(w http.ResponseWriter, r *http.Request, _ map[s
 func validateGroups(groups any) error {
 	values, ok := groups.([]any)
 	if !ok {
-		return errors.New("Invalid type for groups")
+		return errors.New("invalid type for groups")
 	}
 
 	keys := make(map[string]bool, len(values))
 	for _, val := range values {
 		strVal, ok := val.(string)
 		if !ok {
-			return errors.New("Invalid type for groups")
+			return errors.New("invalid type for groups")
 		}
 		if strVal == "" {
 			return errors.New("empty_value")

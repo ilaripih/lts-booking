@@ -132,7 +132,12 @@ func (e *testEnv) newClient() *testClient {
 	}
 }
 
-func (c *testClient) do(method, path string, body io.Reader, contentType string) (*http.Response, string) {
+type testResponse struct {
+	StatusCode int
+	Header     http.Header
+}
+
+func (c *testClient) do(method, path string, body io.Reader, contentType string) (testResponse, string) {
 	c.t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), method, c.base+path, body)
 	if err != nil {
@@ -150,10 +155,10 @@ func (c *testClient) do(method, path string, body io.Reader, contentType string)
 	if err != nil {
 		c.t.Fatalf("ReadAll: %v", err)
 	}
-	return resp, string(raw)
+	return testResponse{StatusCode: resp.StatusCode, Header: resp.Header}, string(raw)
 }
 
-func (c *testClient) postJSON(path string, payload any) (*http.Response, string) {
+func (c *testClient) postJSON(path string, payload any) (testResponse, string) {
 	c.t.Helper()
 	var buf bytes.Buffer
 	if payload != nil {
@@ -164,7 +169,7 @@ func (c *testClient) postJSON(path string, payload any) (*http.Response, string)
 	return c.do(http.MethodPost, path, &buf, "application/json")
 }
 
-func (c *testClient) get(path string) (*http.Response, string) {
+func (c *testClient) get(path string) (testResponse, string) {
 	c.t.Helper()
 	return c.do(http.MethodGet, path, nil, "")
 }
@@ -180,7 +185,7 @@ func (c *testClient) login(username, password string) {
 	}
 }
 
-func (e *testEnv) seedUser(u User, rawPassword string) User {
+func (e *testEnv) seedUser(u User, rawPassword string) {
 	e.t.Helper()
 	hash, err := e.srv.hashPassword(rawPassword)
 	if err != nil {
@@ -199,7 +204,6 @@ func (e *testEnv) seedUser(u User, rawPassword string) User {
 	if _, err := e.db.Collection("users").InsertOne(context.Background(), &u); err != nil {
 		e.t.Fatalf("seedUser(%s): %v", u.Username, err)
 	}
-	return u
 }
 
 func (e *testEnv) seedCourt(c Court) Court {
@@ -219,7 +223,7 @@ func (e *testEnv) seedCourt(c Court) Court {
 	return c
 }
 
-func (e *testEnv) seedSettings(st Settings) Settings {
+func (e *testEnv) seedSettings(st Settings) {
 	e.t.Helper()
 	if st.ID.IsZero() {
 		st.ID = bson.NewObjectID()
@@ -227,7 +231,6 @@ func (e *testEnv) seedSettings(st Settings) Settings {
 	if _, err := e.db.Collection("settings").InsertOne(context.Background(), &st); err != nil {
 		e.t.Fatalf("seedSettings: %v", err)
 	}
-	return st
 }
 
 func (e *testEnv) seedBooking(b Booking) Booking {

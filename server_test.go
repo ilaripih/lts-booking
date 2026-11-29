@@ -288,7 +288,7 @@ func TestParamHelpersAndPanicRecovery(t *testing.T) {
 		panic("unexpected boom")
 	}, authNone)
 	rr := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/panic", strings.NewReader(`{}`))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/panic", strings.NewReader(`{}`))
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusInternalServerError {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -21,7 +22,7 @@ func main() {
 	defer cancel()
 
 	mongoURL := os.Getenv("MONGO_URL")
-	log.Printf("Connecting to MongoDB...")
+	slog.Info("Connecting to MongoDB")
 	mongoClient, db, err := connectMongo(initCtx, mongoURL)
 	if err != nil {
 		log.Panic("Unable to establish MongoDB connection:", err)
@@ -30,10 +31,10 @@ func main() {
 		disconnectCtx, disconnectCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer disconnectCancel()
 		if err := mongoClient.Disconnect(disconnectCtx); err != nil {
-			log.Println("Error disconnecting MongoDB:", err)
+			slog.Error("Error disconnecting MongoDB", "err", err)
 		}
 	}()
-	log.Printf("Connected to MongoDB database %q", db.Name())
+	slog.Info("Connected to MongoDB", "database", db.Name())
 
 	if err := ensureIndexes(initCtx, db); err != nil {
 		log.Panic("Unable to ensure MongoDB indexes:", err)
@@ -58,12 +59,13 @@ func main() {
 			Handler:           handler,
 			ReadHeaderTimeout: 10 * time.Second,
 		}
-		log.Println("Listening at localhost:" + port)
+		slog.Info("Listening on HTTP", "port", port)
 		err = httpServer.ListenAndServe()
 	} else {
+		domain := os.Getenv("LTS_BOOKING_DOMAIN")
 		certManager := autocert.Manager{
 			Prompt:     autocert.AcceptTOS,
-			HostPolicy: autocert.HostWhitelist(os.Getenv("LTS_BOOKING_DOMAIN")),
+			HostPolicy: autocert.HostWhitelist(domain),
 			Cache:      autocert.DirCache("certs"),
 		}
 		httpRedirectServer := &http.Server{
@@ -73,7 +75,7 @@ func main() {
 		}
 		go func() {
 			if httpErr := httpRedirectServer.ListenAndServe(); httpErr != nil {
-				log.Println("HTTP redirect server error:", httpErr)
+				slog.Error("HTTP redirect server error", "err", httpErr)
 			}
 		}()
 
@@ -86,10 +88,10 @@ func main() {
 				GetCertificate: certManager.GetCertificate,
 			},
 		}
-		log.Println("Listening at port 443, domain", os.Getenv("LTS_BOOKING_DOMAIN"))
+		slog.Info("Listening on HTTPS", "port", 443, "domain", domain)
 		err = httpsServer.ListenAndServeTLS("", "")
 	}
 	if err != nil {
-		log.Println(err)
+		slog.Error("Server exited with error", "err", err)
 	}
 }

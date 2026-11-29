@@ -207,7 +207,7 @@ func (s *Server) updateUserHandler(w http.ResponseWriter, r *http.Request, m map
 				return http.StatusBadRequest, errors.New("invalid_parameter")
 			}
 			if !isAdmin && restrictedFields[objName] {
-				return http.StatusForbidden, fmt.Errorf("Only admin can set %q", objName)
+				return http.StatusForbidden, fmt.Errorf("only admin can set %q", objName)
 			}
 			if objVal != "" {
 				if err := s.checkUniqueField(ctx, reqUsername, objName, objVal); err != nil {

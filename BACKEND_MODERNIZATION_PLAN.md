@@ -69,9 +69,9 @@ Upgrade the `lts-booking` Go backend and development stack to MongoDB 9 and Go 1
   - Add thorough unit and HTTP integration tests across `auth_test.go`, `users_test.go`, `courts_test.go`, `bookings_test.go`, `settings_test.go`, and `server_test.go` (including regression tests for all fixed bugs, routing method enforcement, permissions, linked/recurring bookings, cancellations, CSV export, and index creation).
   - Verify `go test -race -cover ./...` passes with >= 80% total statement coverage (achieved `84.8%`).
 
-- [ ] **6. Linting, Vulnerability Scanning & GitHub Actions CI**
-  - Add `.golangci.yml` (golangci-lint v2 configuration) and fix all lint findings.
-  - Run `govulncheck ./...` and verify zero vulnerabilities.
+- [x] **6. Linting, Vulnerability Scanning & GitHub Actions CI**
+  - Add `.golangci.yml` (golangci-lint v2 configuration) and fix all lint findings (`0 issues`).
+  - Run `govulncheck ./...` and verify zero vulnerabilities (`No vulnerabilities found`).
   - Update `.github/workflows/ci.yml` to add backend CI jobs:
     - Go test suite against `mongo:9` service container with `-race` and >= 80% coverage threshold enforcement.
     - `golangci-lint` check.
