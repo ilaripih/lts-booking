@@ -58,53 +58,57 @@ func NewServer(db *mongo.Database, sessionSecret []byte, loc *time.Location, app
 }
 
 func (s *Server) Routes() http.Handler {
-	mux := http.NewServeMux()
+	apiMux := http.NewServeMux()
 
 	// Authentication & session endpoints
-	mux.HandleFunc("POST /api/signup", s.apiHandler(s.signupHandler, authNone, "username", "password"))
-	mux.HandleFunc("POST /api/login", s.apiHandler(s.loginHandler, authNone, "username", "password"))
-	mux.HandleFunc("POST /api/logout", s.logoutHandler)
-	mux.HandleFunc("POST /api/session", s.sessionHandler)
+	apiMux.HandleFunc("POST /api/signup", s.apiHandler(s.signupHandler, authNone, "username", "password"))
+	apiMux.HandleFunc("POST /api/login", s.apiHandler(s.loginHandler, authNone, "username", "password"))
+	apiMux.HandleFunc("POST /api/logout", s.logoutHandler)
+	apiMux.HandleFunc("POST /api/session", s.sessionHandler)
 
 	// User endpoints
-	mux.HandleFunc("POST /api/update_user_data", s.apiHandler(s.updateUserHandler, authUser,
+	apiMux.HandleFunc("POST /api/update_user_data", s.apiHandler(s.updateUserHandler, authUser,
 		"name", "email", "street_address", "postal_code", "phone_number"))
-	mux.HandleFunc("POST /api/update_user_password", s.apiHandler(s.updateUserPasswordHandler, authUser, "new_password"))
-	mux.HandleFunc("POST /api/user", s.apiHandler(s.userHandler, authAdmin, "username"))
-	mux.HandleFunc("POST /api/users", s.apiHandler(s.usersHandler, authAdmin))
-	mux.HandleFunc("POST /api/user_details", s.apiHandler(s.userDetailsHandler, authUser))
-	mux.HandleFunc("POST /api/update_user_disabled", s.apiHandler(s.updateUserDisabledHandler, authAdmin, "username", "disabled"))
-	mux.HandleFunc("POST /api/delete_user", s.apiHandler(s.deleteUserHandler, authAdmin, "username"))
-	mux.HandleFunc("GET /api/users_csv", s.apiHandler(s.usersCsvHandler, authAdmin))
+	apiMux.HandleFunc("POST /api/update_user_password", s.apiHandler(s.updateUserPasswordHandler, authUser, "new_password"))
+	apiMux.HandleFunc("POST /api/user", s.apiHandler(s.userHandler, authAdmin, "username"))
+	apiMux.HandleFunc("POST /api/users", s.apiHandler(s.usersHandler, authAdmin))
+	apiMux.HandleFunc("POST /api/user_details", s.apiHandler(s.userDetailsHandler, authUser))
+	apiMux.HandleFunc("POST /api/update_user_disabled", s.apiHandler(s.updateUserDisabledHandler, authAdmin, "username", "disabled"))
+	apiMux.HandleFunc("POST /api/delete_user", s.apiHandler(s.deleteUserHandler, authAdmin, "username"))
+	apiMux.HandleFunc("GET /api/users_csv", s.apiHandler(s.usersCsvHandler, authAdmin))
 
 	// Court endpoints
-	mux.HandleFunc("POST /api/courts", s.apiHandler(s.courtsHandler, authNone))
-	mux.HandleFunc("POST /api/court", s.apiHandler(s.courtHandler, authNone, "_id"))
-	mux.HandleFunc("POST /api/save_court", s.apiHandler(s.saveCourtHandler, authAdmin,
+	apiMux.HandleFunc("POST /api/courts", s.apiHandler(s.courtsHandler, authNone))
+	apiMux.HandleFunc("POST /api/court", s.apiHandler(s.courtHandler, authNone, "_id"))
+	apiMux.HandleFunc("POST /api/save_court", s.apiHandler(s.saveCourtHandler, authAdmin,
 		"_id", "name", "booking_text", "max_booking_length", "week_days_open", "week_days_close",
 		"saturday_open", "saturday_close", "sunday_open", "sunday_close"))
-	mux.HandleFunc("POST /api/delete_court", s.apiHandler(s.deleteCourtHandler, authAdmin, "_id"))
+	apiMux.HandleFunc("POST /api/delete_court", s.apiHandler(s.deleteCourtHandler, authAdmin, "_id"))
 
 	// Booking endpoints
-	mux.HandleFunc("POST /api/booking", s.apiHandler(s.bookingHandler, authUser, "_id"))
-	mux.HandleFunc("POST /api/bookings", s.apiHandler(s.bookingsHandler, authNone, "date_begin", "date_end"))
-	mux.HandleFunc("POST /api/book_court", s.apiHandler(s.bookHandler, authUser,
+	apiMux.HandleFunc("POST /api/booking", s.apiHandler(s.bookingHandler, authUser, "_id"))
+	apiMux.HandleFunc("POST /api/bookings", s.apiHandler(s.bookingsHandler, authNone, "date_begin", "date_end"))
+	apiMux.HandleFunc("POST /api/book_court", s.apiHandler(s.bookHandler, authUser,
 		"court_id", "date", "time_begin", "time_end", "recurring"))
-	mux.HandleFunc("POST /api/cancel_booking", s.apiHandler(s.cancelBookingHandler, authUser, "_id"))
-	mux.HandleFunc("POST /api/set_booking_payment", s.apiHandler(s.setBookingPaymentHandler, authAdmin,
+	apiMux.HandleFunc("POST /api/cancel_booking", s.apiHandler(s.cancelBookingHandler, authUser, "_id"))
+	apiMux.HandleFunc("POST /api/set_booking_payment", s.apiHandler(s.setBookingPaymentHandler, authAdmin,
 		"_id", "payment_type"))
 
 	// Settings endpoints
-	mux.HandleFunc("POST /api/settings", s.apiHandler(s.settingsHandler, authNone))
-	mux.HandleFunc("POST /api/update_settings", s.apiHandler(s.updateSettingsHandler, authAdmin))
+	apiMux.HandleFunc("POST /api/settings", s.apiHandler(s.settingsHandler, authNone))
+	apiMux.HandleFunc("POST /api/update_settings", s.apiHandler(s.updateSettingsHandler, authAdmin))
 
-	// Unknown API paths return 404 rather than falling through to the SPA index.
-	mux.Handle("/api/", http.NotFoundHandler())
-
-	// Static assets and SPA fallback
+	staticMux := http.NewServeMux()
 	fs := http.FileServer(http.Dir(s.appDir))
-	mux.Handle("GET /app/", http.StripPrefix("/app/", fs))
-	mux.HandleFunc("GET /", s.serveIndex)
+	staticMux.Handle("GET /app/", http.StripPrefix("/app/", fs))
+
+	spaMux := http.NewServeMux()
+	spaMux.HandleFunc("GET /", s.serveIndex)
+
+	mux := http.NewServeMux()
+	mux.Handle("/api/", apiMux)
+	mux.Handle("/app/", staticMux)
+	mux.Handle("/", spaMux)
 
 	return mux
 }

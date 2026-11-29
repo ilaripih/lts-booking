@@ -53,7 +53,7 @@ Upgrade the `lts-booking` Go backend and development stack to MongoDB 9 and Go 1
     - `saveSession` / `logoutHandler`: check and handle `sess.Save` errors; support configurable `SESSION_SECRET` env var with safe cookie defaults.
     - `signupHandler` / `saveCourtHandler`: handle `mongo.IsDuplicateKeyError` cleanly.
 
-- [ ] **4. Optimize MongoDB Indexes**
+- [x] **4. Optimize MongoDB Indexes**
   - `users`: unique `{ username: 1 }`; compound multikey `{ "custom.name": 1, "custom.value": 1 }` for unique custom field validation.
   - `courts`: unique `{ name: 1 }`; compound `{ group: 1, name: 1 }` matching `courtsHandler` sort order.
   - `bookings`:
@@ -61,8 +61,8 @@ Upgrade the `lts-booking` Go backend and development stack to MongoDB 9 and Go 1
     - `{ username: 1, begin: 1, court_id: 1 }` for user booking listings (sorted by `begin`) and max-future-bookings count checks.
     - `{ begin: 1, end: 1 }` for general date-range booking queries and `begin` sorting.
     - `{ weekday: 1, end: 1 }` for recurring weekly booking queries (`$or` branch and `booking_type: "weekly"`).
-    - Partial `{ parent: 1 }` (`parent: { $type: "objectId" }`) for linked-court child booking updates and cancellations.
-  - Verify indexes are created idempotently on startup and exercised properly on MongoDB 9.
+    - Sparse `{ parent: 1 }` (`sparse: true`) for linked-court child booking updates and cancellations.
+  - Verify indexes are created idempotently on startup and exercised properly on MongoDB 9 (`explain()` verified `IXSCAN` across all key queries).
 
 - [ ] **5. Backend Test Suite (>= 80% Coverage)**
   - Build isolated test harness (`testutil_test.go`) running against MongoDB 9.

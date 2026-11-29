@@ -56,23 +56,68 @@ func connectMongo(ctx context.Context, rawURI string) (*mongo.Client, *mongo.Dat
 func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 	indexes := map[string][]mongo.IndexModel{
 		"users": {
+			// Primary lookup & uniqueness constraint for authentication and profile operations.
 			{
 				Keys:    bson.D{{Key: "username", Value: 1}},
 				Options: options.Index().SetUnique(true),
 			},
+			// Multikey compound index for unique custom field validation ($elemMatch on custom.name + custom.value).
+			{
+				Keys: bson.D{
+					{Key: "custom.name", Value: 1},
+					{Key: "custom.value", Value: 1},
+				},
+			},
 		},
 		"courts": {
+			// Enforces unique court names.
 			{
 				Keys:    bson.D{{Key: "name", Value: 1}},
 				Options: options.Index().SetUnique(true),
 			},
+			// Matches courtsHandler sort order ({group: 1, name: 1}) to avoid in-memory sorting.
+			{
+				Keys: bson.D{
+					{Key: "group", Value: 1},
+					{Key: "name", Value: 1},
+				},
+			},
 		},
 		"bookings": {
+			// Optimizes isCourtBooked overlap checks and court-filtered booking queries.
 			{
-				Keys: bson.D{{Key: "begin", Value: 1}},
+				Keys: bson.D{
+					{Key: "court_id", Value: 1},
+					{Key: "begin", Value: 1},
+					{Key: "end", Value: 1},
+				},
 			},
+			// Optimizes user booking listings (sorted by begin) and future max-bookings counts per court.
 			{
-				Keys: bson.D{{Key: "end", Value: 1}},
+				Keys: bson.D{
+					{Key: "username", Value: 1},
+					{Key: "begin", Value: 1},
+					{Key: "court_id", Value: 1},
+				},
+			},
+			// Optimizes date-range queries (Calendar & All Bookings) and satisfies sort on begin.
+			{
+				Keys: bson.D{
+					{Key: "begin", Value: 1},
+					{Key: "end", Value: 1},
+				},
+			},
+			// Optimizes recurring weekly booking queries ($or branch in calendar and booking_type=weekly).
+			{
+				Keys: bson.D{
+					{Key: "weekday", Value: 1},
+					{Key: "end", Value: 1},
+				},
+			},
+			// Sparse index for linked-court child booking lookups, cancellations, and payment updates.
+			{
+				Keys:    bson.D{{Key: "parent", Value: 1}},
+				Options: options.Index().SetSparse(true),
 			},
 		},
 	}
