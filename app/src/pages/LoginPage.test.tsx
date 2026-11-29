@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
@@ -21,6 +21,15 @@ function makeUser(overrides?: Partial<User>): User {
     custom: [],
     ...overrides,
   };
+}
+
+function RedirectTarget() {
+  const location = useLocation();
+  const returnTo =
+    typeof location.state === "object" && location.state !== null && "returnTo" in location.state
+      ? String(location.state.returnTo)
+      : "";
+  return <div data-testid="redirect-target">{`${location.pathname}|${returnTo}`}</div>;
 }
 
 describe("LoginPage", () => {
@@ -86,6 +95,38 @@ describe("LoginPage", () => {
 
     expect(await screen.findByText("Settings Redirect Target")).toBeInTheDocument();
     expect(appContext.setUser).toHaveBeenCalledWith(expect.objectContaining({ username: "pekka" }));
+  });
+
+  it("preserves redirect target state after login", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
+    vi.spyOn(api, "login").mockResolvedValue(makeUser());
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/book/:courtId/:date/:timeBegin" element={<RedirectTarget />} />
+      </Routes>,
+      {
+        initialEntries: [
+          {
+            pathname: "/login",
+            state: {
+              from: "/book/c2/2026-12-05/600",
+              fromState: { returnTo: "/calendar?date=2026-12-05&group=Padel" },
+            },
+          },
+        ],
+      },
+    );
+
+    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "matti");
+    await user.type(screen.getByLabelText(/Salasana/i), "password123");
+    await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
+
+    expect(await screen.findByTestId("redirect-target")).toHaveTextContent(
+      "/book/c2/2026-12-05/600|/calendar?date=2026-12-05&group=Padel",
+    );
   });
 
   it("displays backend error when account is disabled", async () => {

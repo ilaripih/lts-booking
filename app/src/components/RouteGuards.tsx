@@ -19,7 +19,13 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <CenteredLoader />;
   }
   if (!user) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: `${location.pathname}${location.search}`, fromState: location.state }}
+        replace
+      />
+    );
   }
   return <>{children}</>;
 }
@@ -32,7 +38,13 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
     return <CenteredLoader />;
   }
   if (!user) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: `${location.pathname}${location.search}`, fromState: location.state }}
+        replace
+      />
+    );
   }
   if (!isAdmin) {
     return <Navigate to="/calendar" replace />;

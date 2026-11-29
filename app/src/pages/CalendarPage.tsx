@@ -28,11 +28,12 @@ import { alpha } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
-import { Link as RouterLink } from "react-router";
+import { Link as RouterLink, useSearchParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { t } from "../i18n/localize";
 import type { Booking, Court } from "../types/api";
+import { buildCalendarUrl, parseValidDateParam } from "../utils/calendarNavigation";
 import {
   formatDateStr,
   getDayScheduleKey,
@@ -160,8 +161,10 @@ function buildGrid(dateStr: string, courts: Court[], bookings: Booking[]): GridR
 
 export function CalendarPage() {
   const { courts, courtsLoading } = useApp();
-  const [dateStr, setDateStr] = useState<string>(() => getHelsinkiTodayStr());
-  const [selectedGroup, setSelectedGroup] = useState<string>(ALL_GROUPS_VALUE);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const todayStr = getHelsinkiTodayStr();
+  const dateStr = parseValidDateParam(searchParams.get("date")) ?? todayStr;
+  const selectedGroup = searchParams.get("group") || ALL_GROUPS_VALUE;
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -222,14 +225,63 @@ export function CalendarPage() {
 
   const grid = buildGrid(dateStr, filteredCourts, bookings);
   const currentDayjs = parseDateStr(dateStr);
+  const returnTo = buildCalendarUrl({
+    date: dateStr,
+    group: effectiveGroup === ALL_GROUPS_VALUE ? undefined : effectiveGroup,
+    todayStr,
+  });
+
+  function setDateParam(nextDate: string) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextDate !== getHelsinkiTodayStr()) {
+          next.set("date", nextDate);
+        } else {
+          next.delete("date");
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  function setGroupParam(nextGroup: string) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextGroup && nextGroup !== ALL_GROUPS_VALUE) {
+          next.set("group", nextGroup);
+        } else {
+          next.delete("group");
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  }
 
   function shiftDays(delta: number) {
-    setDateStr(formatDateStr(currentDayjs.add(delta, "day")));
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        const today = getHelsinkiTodayStr();
+        const baseDate = parseValidDateParam(prev.get("date")) ?? today;
+        const nextDate = formatDateStr(parseDateStr(baseDate).add(delta, "day"));
+        if (nextDate !== today) {
+          next.set("date", nextDate);
+        } else {
+          next.delete("date");
+        }
+        return next;
+      },
+      { replace: true },
+    );
   }
 
   function handleDateChange(value: Dayjs | null) {
     if (value?.isValid()) {
-      setDateStr(formatDateStr(value));
+      setDateParam(formatDateStr(value));
     }
   }
 
@@ -258,7 +310,7 @@ export function CalendarPage() {
                 labelId="calendar-group-label"
                 label={t("group")}
                 value={effectiveGroup}
-                onChange={(e) => setSelectedGroup(e.target.value)}
+                onChange={(e) => setGroupParam(e.target.value)}
               >
                 <MenuItem value={ALL_GROUPS_VALUE}>{t("all_groups")}</MenuItem>
                 {groups.map((group) => (
@@ -297,7 +349,7 @@ export function CalendarPage() {
               variant="outlined"
               size="small"
               startIcon={<TodayIcon />}
-              onClick={() => setDateStr(getHelsinkiTodayStr())}
+              onClick={() => setDateParam(getHelsinkiTodayStr())}
             >
               {t("today")}
             </Button>
@@ -435,6 +487,7 @@ export function CalendarPage() {
                               <MuiLink
                                 component={RouterLink}
                                 to={`/book/${cell.courtId}/${dateStr}/${row.time}`}
+                                state={{ returnTo }}
                                 underline="hover"
                                 sx={(theme) => ({
                                   display: "block",
@@ -453,6 +506,7 @@ export function CalendarPage() {
                                 <MuiLink
                                   component={RouterLink}
                                   to={`/edit-booking/${cell.booking._id}`}
+                                  state={{ returnTo }}
                                   underline="hover"
                                   sx={(theme) => ({
                                     display: "block",

@@ -33,7 +33,9 @@ export function LoginPage() {
   const [openRegistration, setOpenRegistration] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [postLoginPath, setPostLoginPath] = useState<string | null>(null);
+  const [postLoginTarget, setPostLoginTarget] = useState<{ path: string; state?: unknown } | null>(
+    null,
+  );
 
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("lts_booking");
@@ -65,15 +67,16 @@ export function LoginPage() {
   }
 
   if (user) {
-    const target =
-      postLoginPath ?? (isUserDetailsMissing(user) ? `/settings/${user.username}` : "/calendar");
-    return <Navigate to={target} replace />;
+    const target = postLoginTarget ?? {
+      path: isUserDetailsMissing(user) ? `/settings/${user.username}` : "/calendar",
+    };
+    return <Navigate to={target.path} state={target.state} replace />;
   }
 
   function handleSuccess(loggedInUser: SessionUser) {
     setError("");
     if (isUserDetailsMissing(loggedInUser)) {
-      setPostLoginPath(`/settings/${loggedInUser.username}`);
+      setPostLoginTarget({ path: `/settings/${loggedInUser.username}` });
     } else {
       const fromState = location.state;
       const redirectPath =
@@ -82,11 +85,19 @@ export function LoginPage() {
         "from" in fromState &&
         typeof fromState.from === "string" &&
         fromState.from.startsWith("/") &&
+        !fromState.from.startsWith("//") &&
         fromState.from !== "/login" &&
         fromState.from !== "/logout"
           ? fromState.from
           : "/calendar";
-      setPostLoginPath(redirectPath);
+      const redirectState =
+        redirectPath !== "/calendar" &&
+        typeof fromState === "object" &&
+        fromState !== null &&
+        "fromState" in fromState
+          ? fromState.fromState
+          : undefined;
+      setPostLoginTarget({ path: redirectPath, state: redirectState });
     }
     setUser(loggedInUser);
   }

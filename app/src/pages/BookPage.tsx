@@ -1,5 +1,5 @@
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CheckIcon from "@mui/icons-material/Check";
+import CloseIcon from "@mui/icons-material/Close";
 import {
   Alert,
   Box,
@@ -22,11 +22,12 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { t } from "../i18n/localize";
 import type { Booking, Court } from "../types/api";
+import { buildCalendarUrl, getReturnTo } from "../utils/calendarNavigation";
 import {
   formatDateFi,
   getDayScheduleKey,
@@ -93,12 +94,18 @@ function computeDurationOptions(
 
 export function BookPage() {
   const { courts, courtsLoading, isAdmin } = useApp();
+  const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ courtId: string; date: string; timeBegin: string }>();
 
   const courtId = params.courtId ?? "";
   const dateStr = params.date ?? "";
   const timeBegin = Number(params.timeBegin ?? 0);
+
+  function handleClose() {
+    const returnTo = getReturnTo(location.state);
+    void navigate(returnTo ?? buildCalendarUrl({ date: dateStr }));
+  }
 
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
@@ -222,12 +229,8 @@ export function BookPage() {
           <Stack spacing={2}>
             <Alert severity="error">{t("not_found")}</Alert>
             <Box>
-              <Button
-                variant="outlined"
-                startIcon={<ArrowBackIcon />}
-                onClick={() => void navigate("/calendar")}
-              >
-                {t("back")}
+              <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
+                {t("close")}
               </Button>
             </Box>
           </Stack>
@@ -336,10 +339,10 @@ export function BookPage() {
                 <Button
                   type="button"
                   variant="outlined"
-                  startIcon={<ArrowBackIcon />}
-                  onClick={() => void navigate("/calendar")}
+                  startIcon={<CloseIcon />}
+                  onClick={handleClose}
                 >
-                  {t("back")}
+                  {t("close")}
                 </Button>
               </Stack>
             </Stack>

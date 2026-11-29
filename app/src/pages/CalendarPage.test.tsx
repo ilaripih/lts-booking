@@ -1,10 +1,14 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { renderWithProviders } from "../test/renderWithProviders";
 import type { Court } from "../types/api";
+import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
+import { BookPage } from "./BookPage";
 import { CalendarPage } from "./CalendarPage";
+import { EditBookingPage } from "./EditBookingPage";
 
 const COURTS: Court[] = [
   {
@@ -100,5 +104,91 @@ describe("CalendarPage", () => {
 
     expect(screen.queryByText("Kenttä 1")).not.toBeInTheDocument();
     expect(screen.getByText("Padel 1")).toBeInTheDocument();
+  });
+
+  it("returns to the same date and category filter after closing BookPage and EditBookingPage", async () => {
+    const futureDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(2, "day"));
+    const futureBooking = {
+      _id: "b-future",
+      username: "matti",
+      title: "Matti Meikäläinen",
+      court_id: "c2",
+      begin: `${futureDate}T08:00:00Z`, // 10:00 EET (600 min)
+      end: `${futureDate}T09:00:00Z`, // 11:00 EET (660 min)
+      weekday: -1,
+      created_at: `${futureDate}T07:00:00Z`,
+      payment_type: "not_paid" as const,
+      extra_info: "",
+    };
+
+    const getBookingsSpy = vi.spyOn(api, "getBookings").mockImplementation(async (query) => {
+      if (query.date_begin === futureDate) {
+        return [futureBooking];
+      }
+      return [];
+    });
+    vi.spyOn(api, "getBooking").mockResolvedValue(futureBooking);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/book/:courtId/:date/:timeBegin" element={<BookPage />} />
+        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/calendar"],
+        appContext: { courts: COURTS, courtsLoading: false },
+      },
+    );
+
+    expect(await screen.findByText("Kenttä 1")).toBeInTheDocument();
+
+    // Advance 2 days and filter to Padel.
+    await user.click(screen.getByRole("button", { name: "Seuraava päivä" }));
+    await user.click(screen.getByRole("button", { name: "Seuraava päivä" }));
+    await user.click(screen.getByRole("combobox", { name: "Kategoria" }));
+    await user.click(await screen.findByRole("option", { name: "Padel" }));
+
+    expect(
+      (await screen.findAllByRole("link", { name: "Matti Meikäläinen" })).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText("Kenttä 1")).not.toBeInTheDocument();
+
+    // 1. Open BookPage from the filtered future calendar, then click "Sulje".
+    await user.click(screen.getAllByRole("link", { name: "varaa" })[0]);
+    expect(await screen.findByRole("heading", { name: "Varaa kohde" })).toBeInTheDocument();
+    getBookingsSpy.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Sulje" }));
+
+    expect(await screen.findByRole("heading", { name: "Kalenteri" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getBookingsSpy).toHaveBeenCalledWith({
+        date_begin: futureDate,
+        date_end: futureDate,
+        recurring: true,
+      });
+    });
+    expect(await screen.findByText("Padel 1")).toBeInTheDocument();
+    expect(screen.queryByText("Kenttä 1")).not.toBeInTheDocument();
+
+    // 2. Open EditBookingPage from the filtered future calendar, then click "Sulje".
+    await user.click(screen.getAllByRole("link", { name: "Matti Meikäläinen" })[0]);
+    expect(await screen.findByRole("heading", { name: "Varauksen tiedot" })).toBeInTheDocument();
+    getBookingsSpy.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Sulje" }));
+
+    expect(await screen.findByRole("heading", { name: "Kalenteri" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getBookingsSpy).toHaveBeenCalledWith({
+        date_begin: futureDate,
+        date_end: futureDate,
+        recurring: true,
+      });
+    });
+    expect(await screen.findByText("Padel 1")).toBeInTheDocument();
+    expect(screen.queryByText("Kenttä 1")).not.toBeInTheDocument();
   });
 });
