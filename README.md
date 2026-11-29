@@ -4,13 +4,13 @@ Court booking system for Lappeenrannan Tennisseura Ry.
 
 ## Development Quick Start
 
-Start MongoDB 9 (with automatic mock data seeding), the Go 1.27 backend, and the Vite + React 19 + MUI 9 frontend with a single command:
+Start MongoDB 9 (with automatic mock data seeding), the Go 1.27 backend (with live reload via [Air](https://github.com/air-verse/air)), and the Vite + React 19 + MUI 9 frontend with a single command:
 
 ```bash
 docker compose up --build
 ```
 
-Then open http://localhost:8080 (or http://localhost:8080/login) in your browser.
+Then open http://localhost:8080 (or http://localhost:8080/login) in your browser. Edits to Go backend files and frontend files under `app/` automatically reload without restarting the stack.
 
 ### Seeded Mock Accounts
 
