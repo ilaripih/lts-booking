@@ -1,7 +1,7 @@
 // Idempotent mock data seed script for local development.
-// Run via: mongo mongodb://mongo:27017/lts-booking /seed.js
+// Run via: mongosh mongodb://mongo:27017/lts-booking /seed.js
 
-if (db.users.count() > 0 || db.courts.count() > 0) {
+if (db.users.countDocuments() > 0 || db.courts.countDocuments() > 0) {
   print("Database already contains data, skipping mock seed.");
   quit(0);
 }

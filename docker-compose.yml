@@ -1,17 +1,17 @@
 services:
   mongo:
-    image: mongo:4.4.17
+    image: mongo:9
     volumes:
       - mongo-data:/data/db
     healthcheck:
-      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 5s
 
   mongo-seed:
-    image: mongo:4.4.17
+    image: mongo:9
     environment:
       - TZ=Europe/Helsinki
     volumes:
@@ -19,7 +19,7 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
-    command: ["mongo", "mongodb://mongo:27017/lts-booking", "/seed.js"]
+    command: ["mongosh", "mongodb://mongo:27017/lts-booking", "/seed.js"]
     restart: "no"
 
   backend:

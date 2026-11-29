@@ -1,0 +1,511 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/gorilla/sessions"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+const dateTimeLayout = "2006-01-02 15:04:05"
+
+func (s *Server) generateTimestamp(date string, minutesFromMidnight int) (time.Time, error) {
+	hours := minutesFromMidnight / 60
+	minutes := minutesFromMidnight % 60
+	tsStr := fmt.Sprintf("%s %02d:%02d:00", date, hours, minutes)
+	ts, err := time.ParseInLocation(dateTimeLayout, tsStr, s.loc)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return ts, nil
+}
+
+func (s *Server) isCourtBooked(ctx context.Context, id bson.ObjectID, begin, end time.Time, c *mongo.Collection) (bool, error) {
+	cur, err := c.Find(ctx, bson.M{
+		"court_id": id,
+		"begin":    bson.M{"$lt": end},
+		"$or": []bson.M{
+			{
+				"end": bson.M{"$gt": begin},
+			},
+			{
+				"weekday": int(begin.Weekday()),
+				"expires_at": bson.M{
+					"$not": bson.M{"$lte": end},
+				},
+			},
+		},
+		"cancellations": bson.M{
+			"$not": bson.M{
+				"$elemMatch": bson.M{
+					"begin": bson.M{"$lt": end},
+					"end":   bson.M{"$gt": begin},
+				},
+			},
+		},
+	})
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = cur.Close(ctx) }()
+
+	var bookings []Booking
+	if err := cur.All(ctx, &bookings); err != nil {
+		return false, err
+	}
+
+	tBegin := begin.Hour()*60 + begin.Minute()
+	tEnd := end.Hour()*60 + end.Minute()
+	for _, b := range bookings {
+		bBeginLoc := b.Begin.In(s.loc)
+		bEndLoc := b.End.In(s.loc)
+		bBegin := bBeginLoc.Hour()*60 + bBeginLoc.Minute()
+		bEnd := bEndLoc.Hour()*60 + bEndLoc.Minute()
+		if tBegin < bEnd && tEnd > bBegin {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+func (s *Server) bookingHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	idStr, ok := paramString(m, "_id")
+	if !ok {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+	id, err := bson.ObjectIDFromHex(idStr)
+	if err != nil {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	find := bson.M{"_id": id}
+	if !isAdminSession(sess) {
+		find["username"] = sessionUsername(sess)
+	}
+
+	c := s.db.Collection("bookings")
+	var booking Booking
+	if err := c.FindOne(r.Context(), find).Decode(&booking); err != nil {
+		return http.StatusNotFound, err
+	}
+
+	return writeJSON(w, &booking)
+}
+
+func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
+	beginStr, ok := paramString(m, "date_begin")
+	if !ok {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+	endStr, ok := paramString(m, "date_end")
+	if !ok {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+
+	begin, err := time.ParseInLocation(dateTimeLayout, beginStr+" 00:00:00", s.loc)
+	if err != nil {
+		return http.StatusBadRequest, err
+	}
+	end, err := time.ParseInLocation(dateTimeLayout, endStr+" 23:59:59", s.loc)
+	if err != nil {
+		return http.StatusBadRequest, err
+	}
+
+	recurring, _ := paramBool(m, "recurring")
+
+	c := s.db.Collection("bookings")
+
+	find := bson.M{
+		"end": bson.M{"$lte": end},
+		"cancellations": bson.M{
+			"$not": bson.M{
+				"$elemMatch": bson.M{
+					"begin": bson.M{"$gte": begin},
+					"end":   bson.M{"$lte": end},
+				},
+			},
+		},
+	}
+	if !recurring {
+		find["begin"] = bson.M{"$gte": begin}
+	} else {
+		find["$or"] = []bson.M{
+			{
+				"begin": bson.M{"$gte": begin},
+			},
+			{
+				"weekday": int(begin.Weekday()),
+				"expires_at": bson.M{
+					"$not": bson.M{"$lte": end},
+				},
+			},
+		}
+	}
+
+	if val, ok := m["booking_type"]; ok {
+		bookingType, ok := val.(string)
+		if !ok {
+			return http.StatusBadRequest, errors.New("invalid booking_type")
+		}
+		switch bookingType {
+		case "one-off":
+			find["weekday"] = bson.M{"$in": []any{nil, false, -1}}
+		case "weekly":
+			find["weekday"] = bson.M{"$gte": 0}
+		default:
+			return http.StatusBadRequest, errors.New("invalid booking_type")
+		}
+	}
+
+	fields := bson.M{
+		"_id":        1,
+		"court_id":   1,
+		"begin":      1,
+		"end":        1,
+		"title":      1,
+		"weekday":    1,
+		"parent":     1,
+		"expires_at": 1,
+		"username":   1,
+	}
+	if val, ok := m["court_id"]; ok {
+		idStr, ok := val.(string)
+		if !ok {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+		courtID, err := bson.ObjectIDFromHex(idStr)
+		if err != nil {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+		find["court_id"] = courtID
+	}
+
+	isAdmin := isAdminSession(sess)
+	if isAdmin {
+		fields["created_at"] = 1
+		fields["paid_at"] = 1
+		fields["payment_type"] = 1
+		if username, ok := paramString(m, "username"); ok {
+			find["username"] = username
+		}
+	} else if _, ok := m["username"]; ok {
+		return http.StatusUnauthorized, errors.New("unauthorized")
+	}
+
+	myUsername := sessionUsername(sess)
+	if filterMyBookings, ok := paramBool(m, "my_bookings"); ok && filterMyBookings {
+		find["username"] = myUsername
+	}
+
+	sortOrder := 1
+	if sortDesc, ok := paramBool(m, "sort_desc"); ok && sortDesc {
+		sortOrder = -1
+	}
+
+	opts := options.Find().
+		SetSort(bson.D{{Key: "begin", Value: sortOrder}}).
+		SetProjection(fields)
+	cur, err := c.Find(ctx, find, opts)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	defer func() { _ = cur.Close(ctx) }()
+
+	bookings := make([]Booking, 0)
+	if err := cur.All(ctx, &bookings); err != nil {
+		return http.StatusInternalServerError, err
+	}
+
+	if !isAdmin {
+		for i := range bookings {
+			if bookings[i].Username != myUsername {
+				bookings[i].Username = ""
+			}
+		}
+	}
+
+	return writeJSON(w, bookings)
+}
+
+func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
+	isAdmin := isAdminSession(sess)
+	if !isAdmin && !s.hasFullUserDetails(ctx, sess) {
+		return http.StatusUnauthorized, errors.New("missing_user_details")
+	}
+
+	courtIDStr, ok := paramString(m, "court_id")
+	if !ok {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+	dateStr, ok := paramString(m, "date")
+	if !ok {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+	beginNum, ok := paramInt(m, "time_begin")
+	if !ok {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+	endNum, ok := paramInt(m, "time_end")
+	if !ok {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+	extraInfo, _ := paramString(m, "extra_info")
+
+	courtID, err := bson.ObjectIDFromHex(courtIDStr)
+	if err != nil {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	begin, err := s.generateTimestamp(dateStr, beginNum)
+	if err != nil {
+		return http.StatusBadRequest, err
+	}
+	end, err := s.generateTimestamp(dateStr, endNum)
+	if err != nil {
+		return http.StatusBadRequest, err
+	}
+
+	now := time.Now()
+	if !begin.Before(end) || now.After(begin) {
+		return http.StatusBadRequest, errors.New("court_unavailable")
+	}
+
+	dayPrefix := "week_days"
+	switch begin.Weekday() {
+	case time.Saturday:
+		dayPrefix = "saturday"
+	case time.Sunday:
+		dayPrefix = "sunday"
+	}
+	fieldOpen := dayPrefix + "_open"
+	fieldClose := dayPrefix + "_close"
+
+	courtsCol := s.db.Collection("courts")
+	bookingsCol := s.db.Collection("bookings")
+
+	var court Court
+	if err := courtsCol.FindOne(ctx, bson.M{"_id": courtID}).Decode(&court); err != nil {
+		return http.StatusNotFound, err
+	}
+	courtIDs := append(append([]bson.ObjectID{}, court.Targets...), courtID)
+
+	dayOfWeek := -1
+	title, _ := sess.Values["name"].(string)
+	if isAdmin {
+		if customTitle, ok := paramString(m, "title"); ok {
+			title = customTitle
+		}
+		if recurring, ok := paramBool(m, "recurring"); ok && recurring {
+			dayOfWeek = int(begin.Weekday())
+		}
+	}
+
+	// Checking that the court is free and inserting the booking needs to be
+	// one atomic operation.
+	s.bookMu.Lock()
+	defer s.bookMu.Unlock()
+
+	myUsername := sessionUsername(sess)
+	for _, cID := range courtIDs {
+		var targetCourt Court
+		if err := courtsCol.FindOne(ctx, bson.M{
+			"_id":      cID,
+			fieldOpen:  bson.M{"$lte": beginNum},
+			fieldClose: bson.M{"$gte": endNum},
+		}).Decode(&targetCourt); err != nil {
+			return http.StatusBadRequest, errors.New("court_unavailable")
+		}
+
+		if !isAdmin && targetCourt.MaxBookingLength*60 < (endNum-beginNum) {
+			return http.StatusBadRequest, errors.New("max_booking_length_exceeded")
+		}
+
+		isBooked, err := s.isCourtBooked(ctx, cID, begin, end, bookingsCol)
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		if isBooked {
+			return http.StatusBadRequest, errors.New("court_already_booked")
+		}
+
+		if !isAdmin {
+			// Find number of future bookings to this court.
+			count, err := bookingsCol.CountDocuments(ctx, bson.M{
+				"username": myUsername,
+				"court_id": cID,
+				"begin":    bson.M{"$gt": now},
+			})
+			if err != nil {
+				return http.StatusInternalServerError, err
+			}
+			if int(count) >= targetCourt.MaxBookings {
+				return http.StatusBadRequest, errors.New("max_bookings_exceeded")
+			}
+		}
+	}
+
+	parentID := bson.NewObjectID()
+	for _, cID := range courtIDs {
+		booking := bson.M{
+			"username":   myUsername,
+			"title":      title,
+			"court_id":   cID,
+			"begin":      begin,
+			"end":        end,
+			"created_at": now,
+			"weekday":    dayOfWeek,
+			"extra_info": extraInfo,
+		}
+		var id bson.ObjectID
+		if cID != courtID {
+			id = bson.NewObjectID()
+			booking["parent"] = parentID
+		} else {
+			id = parentID
+		}
+		booking["_id"] = id
+		if _, err := bookingsCol.InsertOne(ctx, booking); err != nil {
+			return http.StatusInternalServerError, err
+		}
+	}
+
+	return http.StatusOK, nil
+}
+
+func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
+	idStr, ok := paramString(m, "_id")
+	if !ok {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+	id, err := bson.ObjectIDFromHex(idStr)
+	if err != nil {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	bookingsCol := s.db.Collection("bookings")
+
+	if dateStr, ok := paramString(m, "date"); ok && dateStr != "" && isAdminSession(sess) {
+		begin, err := s.generateTimestamp(dateStr, 0)
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
+		end, err := s.generateTimestamp(dateStr, (24*60)-1)
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
+
+		res, err := bookingsCol.UpdateMany(ctx, bson.M{
+			"$or": []bson.M{
+				{"_id": id},
+				{"parent": id},
+			},
+		}, bson.M{
+			"$push": bson.M{
+				"cancellations": bson.M{
+					"begin": begin,
+					"end":   end,
+				},
+			},
+		})
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
+		if res.MatchedCount == 0 {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+
+		return http.StatusOK, nil
+	}
+
+	var booking Booking
+	if err := bookingsCol.FindOne(ctx, bson.M{"_id": id}).Decode(&booking); err != nil {
+		return http.StatusNotFound, err
+	}
+
+	courtsCol := s.db.Collection("courts")
+	var court Court
+	if err := courtsCol.FindOne(ctx, bson.M{"_id": booking.CourtID}).Decode(&court); err != nil {
+		return http.StatusInternalServerError, err
+	}
+
+	fields := bson.M{"_id": id}
+	if !isAdminSession(sess) {
+		fields["username"] = sessionUsername(sess)
+		fields["begin"] = bson.M{"$gt": time.Now().Add(time.Hour * time.Duration(court.CancellationPeriod))}
+	}
+
+	res, err := bookingsCol.DeleteOne(ctx, fields)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if res.DeletedCount == 0 {
+		return http.StatusBadRequest, errors.New("not_found")
+	}
+	if _, err := bookingsCol.DeleteMany(ctx, bson.M{"parent": id}); err != nil {
+		return http.StatusInternalServerError, err
+	}
+
+	return http.StatusOK, nil
+}
+
+func (s *Server) setBookingPaymentHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+	ctx := r.Context()
+	idStr, ok := paramString(m, "_id")
+	if !ok {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+	id, err := bson.ObjectIDFromHex(idStr)
+	if err != nil {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	paymentType, ok := paramString(m, "payment_type")
+	if !ok {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+
+	values := bson.M{}
+	if paymentType == "not_paid" {
+		paymentType = ""
+		values["paid_at"] = nil
+	} else {
+		values["paid_at"] = time.Now()
+	}
+	values["payment_type"] = paymentType
+
+	var expiresAtPtr *time.Time
+	if expiresAtStr, ok := paramString(m, "expires_at"); ok && expiresAtStr != "" {
+		expiresAt, err := time.ParseInLocation(dateTimeLayout, expiresAtStr+" 23:59:59", s.loc)
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
+		expiresAtPtr = &expiresAt
+	}
+	values["expires_at"] = expiresAtPtr
+
+	c := s.db.Collection("bookings")
+	res, err := c.UpdateMany(ctx, bson.M{
+		"$or": []bson.M{
+			{"_id": id},
+			{"parent": id},
+		},
+	}, bson.M{"$set": values})
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if res.MatchedCount == 0 {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	return http.StatusOK, nil
+}

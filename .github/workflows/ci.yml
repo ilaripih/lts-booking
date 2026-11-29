@@ -11,6 +11,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  backend-tests:
+    name: Go Tests & Coverage (>= 80%)
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:9
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval \"db.adminCommand('ping').ok\""
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run Go tests with race detector and coverage
+        env:
+          TEST_MONGO_URL: mongodb://127.0.0.1:27017/lts-booking-test
+        run: |
+          go test -v -race -coverprofile=coverage.out -covermode=atomic ./...
+          go tool cover -func=coverage.out
+
+      - name: Enforce >= 80% backend test coverage
+        run: |
+          TOTAL=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%", "", $3); print $3}')
+          echo "Total backend statement coverage: ${TOTAL}%"
+          awk -v cov="$TOTAL" 'BEGIN { exit !(cov + 0 >= 80.0) }' || {
+            echo "ERROR: Backend test coverage ${TOTAL}% is below the required 80% threshold."
+            exit 1
+          }
+
+  backend-lint:
+    name: Go Lint & Vulnerability Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install and run golangci-lint
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          golangci-lint run ./...
+
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
   frontend-checks:
     name: Lint, Typecheck, Build & Unit Tests
     runs-on: ubuntu-latest

@@ -1,0 +1,131 @@
+package main
+
+import (
+	"context"
+	"net/url"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+const (
+	defaultMongoURI = "mongodb://localhost:27017/lts-booking"
+	defaultDBName   = "lts-booking"
+)
+
+func parseMongoURI(rawURI string) (string, string, error) {
+	if rawURI == "" {
+		rawURI = defaultMongoURI
+	} else if !strings.Contains(rawURI, "://") {
+		rawURI = "mongodb://" + rawURI
+	}
+
+	parsed, err := url.Parse(rawURI)
+	if err != nil {
+		return "", "", err
+	}
+
+	dbName := strings.TrimPrefix(parsed.Path, "/")
+	if dbName == "" {
+		dbName = defaultDBName
+	}
+	return rawURI, dbName, nil
+}
+
+func connectMongo(ctx context.Context, rawURI string) (*mongo.Client, *mongo.Database, error) {
+	mongoURI, dbName, err := parseMongoURI(rawURI)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	client, err := mongo.Connect(options.Client().ApplyURI(mongoURI))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if err := client.Ping(ctx, nil); err != nil {
+		_ = client.Disconnect(ctx)
+		return nil, nil, err
+	}
+
+	return client, client.Database(dbName), nil
+}
+
+func ensureIndexes(ctx context.Context, db *mongo.Database) error {
+	indexes := map[string][]mongo.IndexModel{
+		"users": {
+			// Primary lookup & uniqueness constraint for authentication and profile operations.
+			{
+				Keys:    bson.D{{Key: "username", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			// Multikey compound index for unique custom field validation ($elemMatch on custom.name + custom.value).
+			{
+				Keys: bson.D{
+					{Key: "custom.name", Value: 1},
+					{Key: "custom.value", Value: 1},
+				},
+			},
+		},
+		"courts": {
+			// Enforces unique court names.
+			{
+				Keys:    bson.D{{Key: "name", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			// Matches courtsHandler sort order ({group: 1, name: 1}) to avoid in-memory sorting.
+			{
+				Keys: bson.D{
+					{Key: "group", Value: 1},
+					{Key: "name", Value: 1},
+				},
+			},
+		},
+		"bookings": {
+			// Optimizes isCourtBooked overlap checks and court-filtered booking queries.
+			{
+				Keys: bson.D{
+					{Key: "court_id", Value: 1},
+					{Key: "begin", Value: 1},
+					{Key: "end", Value: 1},
+				},
+			},
+			// Optimizes user booking listings (sorted by begin) and future max-bookings counts per court.
+			{
+				Keys: bson.D{
+					{Key: "username", Value: 1},
+					{Key: "begin", Value: 1},
+					{Key: "court_id", Value: 1},
+				},
+			},
+			// Optimizes date-range queries (Calendar & All Bookings) and satisfies sort on begin.
+			{
+				Keys: bson.D{
+					{Key: "begin", Value: 1},
+					{Key: "end", Value: 1},
+				},
+			},
+			// Optimizes recurring weekly booking queries ($or branch in calendar and booking_type=weekly).
+			{
+				Keys: bson.D{
+					{Key: "weekday", Value: 1},
+					{Key: "end", Value: 1},
+				},
+			},
+			// Sparse index for linked-court child booking lookups, cancellations, and payment updates.
+			{
+				Keys:    bson.D{{Key: "parent", Value: 1}},
+				Options: options.Index().SetSparse(true),
+			},
+		},
+	}
+
+	for colName, models := range indexes {
+		if _, err := db.Collection(colName).Indexes().CreateMany(ctx, models); err != nil {
+			return err
+		}
+	}
+	return nil
+}
