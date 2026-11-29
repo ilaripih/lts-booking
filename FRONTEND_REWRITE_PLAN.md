@@ -46,7 +46,7 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
   - `UserPage` & `CreateUserPage`: user details + bookings list, edit/reset password/delete user with MUI dialogs, fix post-delete handling and password min length.
   - `RequiredUserDetailsPage`: MUI X DataGrid for custom fields + add-field editor, fix dependency field indexing bug (`dropdownFields` vs `fields`) and missing `event` param bug.
   - `AllBookingsPage`: begin/end MUI X DatePickers, result count, MUI X DataGrid with sorting & filtering, reactive court name mapping.
-- [ ] **7. Verification, Bug Fixes & End-to-End Testing**
+- [x] **7. Verification, Bug Fixes & End-to-End Testing**
   - Run Oxlint (including type-aware & React Compiler rules), Oxfmt check, and Vite production build (`npm run build`).
   - Run `docker compose up --build` and verify full end-to-end flow: MongoDB seeding, Go backend API, Vite frontend serving on `http://localhost:8080`, login as admin and regular user, calendar, booking, editing, courts, users, and settings.
   - Open Pull Request against `master`.
