@@ -22,11 +22,12 @@ import {
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, translatePaymentType, type TranslationKey } from "../i18n";
 import type { Booking, PaymentType } from "../types/api";
 import { buildCalendarUrl, getReturnTo } from "../utils/calendarNavigation";
 import {
@@ -38,16 +39,17 @@ import {
   parseDateStr,
 } from "../utils/dateTime";
 
-const PAYMENT_OPTIONS: { value: PaymentType; labelKey: string }[] = [
-  { value: "not_paid", labelKey: "not_paid" },
-  { value: "cash", labelKey: "cash" },
-  { value: "bank_transfer", labelKey: "bank_transfer" },
-  { value: "mobilepay", labelKey: "mobilepay" },
-  { value: "game_pass", labelKey: "game_pass" },
+const PAYMENT_OPTIONS: PaymentType[] = [
+  "not_paid",
+  "cash",
+  "bank_transfer",
+  "mobilepay",
+  "game_pass",
 ];
 
 export function EditBookingPage() {
   const { courts, isAdmin } = useApp();
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ bookingId: string }>();
@@ -63,7 +65,7 @@ export function EditBookingPage() {
   const [deleted, setDeleted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
 
   useEffect(() => {
     if (!bookingId) {
@@ -136,7 +138,7 @@ export function EditBookingPage() {
       setBooking(refreshed);
       setPaymentType(refreshed.payment_type || "not_paid");
       setExpiresAtStr(formatIsoToPickerDate(refreshed.expires_at));
-      setSuccess("booking_info_success");
+      setSuccess("booking.bookingInfoSuccess");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -155,7 +157,7 @@ export function EditBookingPage() {
       await api.cancelBooking(booking._id);
       setDeleted(true);
       setConfirmOpen(false);
-      setSuccess("booking_deletion_success");
+      setSuccess("booking.bookingDeletionSuccess");
     } catch (err) {
       setError(getErrorCode(err));
       setConfirmOpen(false);
@@ -193,12 +195,12 @@ export function EditBookingPage() {
     <Card sx={{ maxWidth: 720, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {t("booking_info")}
+          {t("booking.bookingInfo")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -213,22 +215,24 @@ export function EditBookingPage() {
           </Box>
         ) : !booking ? (
           <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
-            {t("close")}
+            {t("common.close")}
           </Button>
         ) : (
           <Stack spacing={3}>
             <Table size="small">
               <TableBody>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 700, width: 160, pl: 0 }}>{t("date")}</TableCell>
+                  <TableCell sx={{ fontWeight: 700, width: 160, pl: 0 }}>
+                    {t("common.date")}
+                  </TableCell>
                   <TableCell>{formatBookingTimes(booking)}</TableCell>
                 </TableRow>
                 {isRecurringBooking(booking) && (
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("last_day")}</TableCell>
+                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("booking.lastDay")}</TableCell>
                     <TableCell>
                       <DatePicker
-                        label={t("date")}
+                        label={t("common.date")}
                         value={expiresAtStr ? parseDateStr(expiresAtStr) : null}
                         onChange={handleExpiresChange}
                         format="DD.MM.YYYY"
@@ -242,17 +246,17 @@ export function EditBookingPage() {
                   </TableRow>
                 )}
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("created_at")}</TableCell>
+                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.createdAt")}</TableCell>
                   <TableCell>{formatDateTimeFi(booking.created_at)}</TableCell>
                 </TableRow>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("court")}</TableCell>
+                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.court")}</TableCell>
                   <TableCell>{courtName}</TableCell>
                 </TableRow>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("customer")}</TableCell>
+                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.customer")}</TableCell>
                   <TableCell>
-                    {booking.title} ({t("booked_by")}{" "}
+                    {booking.title} ({t("booking.bookedBy")}{" "}
                     {isAdmin && booking.username ? (
                       <MuiLink component={RouterLink} to={`/user/${booking.username}`}>
                         {booking.username}
@@ -265,13 +269,13 @@ export function EditBookingPage() {
                 </TableRow>
                 {booking.paid_at && (
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("paid_at")}</TableCell>
+                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.paidAt")}</TableCell>
                     <TableCell>{formatDateTimeFi(booking.paid_at)}</TableCell>
                   </TableRow>
                 )}
                 <TableRow>
                   <TableCell sx={{ fontWeight: 700, pl: 0, verticalAlign: "top", pt: 1.5 }}>
-                    {t("payment_type")}
+                    {t("common.paymentType")}
                   </TableCell>
                   <TableCell>
                     <RadioGroup
@@ -281,10 +285,10 @@ export function EditBookingPage() {
                     >
                       {PAYMENT_OPTIONS.map((opt) => (
                         <FormControlLabel
-                          key={opt.value}
-                          value={opt.value}
+                          key={opt}
+                          value={opt}
                           control={<Radio size="small" />}
-                          label={t(opt.labelKey)}
+                          label={translatePaymentType(t, opt)}
                           disabled={!isAdmin || saving || deleted}
                         />
                       ))}
@@ -292,7 +296,7 @@ export function EditBookingPage() {
                   </TableCell>
                 </TableRow>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("extra_info")}</TableCell>
+                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.extraInfo")}</TableCell>
                   <TableCell sx={{ whiteSpace: "pre-wrap" }}>{booking.extra_info || "—"}</TableCell>
                 </TableRow>
               </TableBody>
@@ -306,7 +310,7 @@ export function EditBookingPage() {
                   disabled={saving}
                   onClick={() => void handleSave()}
                 >
-                  {t("save")}
+                  {t("common.save")}
                 </Button>
               )}
               {canCancelBooking() && (
@@ -317,11 +321,11 @@ export function EditBookingPage() {
                   disabled={saving || deleting}
                   onClick={() => setConfirmOpen(true)}
                 >
-                  {t("delete_booking")}
+                  {t("booking.deleteBooking")}
                 </Button>
               )}
               <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
-                {t("close")}
+                {t("common.close")}
               </Button>
             </Stack>
           </Stack>
@@ -329,9 +333,9 @@ export function EditBookingPage() {
 
         <ConfirmDialog
           open={confirmOpen}
-          title={t("delete_booking")}
-          message={t("delete_booking_confirm")}
-          confirmLabel={t("delete_booking")}
+          title={t("booking.deleteBooking")}
+          message={t("booking.deleteBookingConfirm")}
+          confirmLabel={t("booking.deleteBooking")}
           loading={deleting}
           onConfirm={() => void handleDelete()}
           onCancel={() => setConfirmOpen(false)}

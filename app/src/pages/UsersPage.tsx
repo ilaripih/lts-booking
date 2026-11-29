@@ -17,13 +17,15 @@ import {
 } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
-import { t } from "../i18n/localize";
+import { translateError } from "../i18n";
 import type { User } from "../types/api";
 import { formatDateTimeFi } from "../utils/dateTime";
 
 export function UsersPage() {
+  const { t } = useTranslation();
   const [users, setUsers] = useState<User[]>([]);
   const [openRegistration, setOpenRegistration] = useState(false);
   const [disabledUsersVisible, setDisabledUsersVisible] = useState(true);
@@ -88,7 +90,7 @@ export function UsersPage() {
   const columns: GridColDef<User>[] = [
     {
       field: "username",
-      headerName: t("username"),
+      headerName: t("common.username"),
       flex: 1,
       minWidth: 140,
       renderCell: (params) => (
@@ -99,19 +101,19 @@ export function UsersPage() {
     },
     {
       field: "name",
-      headerName: t("name"),
+      headerName: t("common.name"),
       flex: 1.3,
       minWidth: 170,
     },
     {
       field: "created_at",
-      headerName: t("created_at"),
+      headerName: t("common.createdAt"),
       width: 170,
       valueFormatter: (value: string) => formatDateTimeFi(value),
     },
     {
       field: "disabled",
-      headerName: t("enabled"),
+      headerName: t("user.enabled"),
       width: 120,
       type: "boolean",
       valueGetter: (_value, row) => !row.disabled,
@@ -119,7 +121,7 @@ export function UsersPage() {
         <Switch
           size="small"
           checked={!params.row.disabled}
-          slotProps={{ input: { "aria-label": `${t("enabled")} ${params.row.username}` } }}
+          slotProps={{ input: { "aria-label": `${t("user.enabled")} ${params.row.username}` } }}
           onChange={(e) => void handleToggleUserEnabled(params.row.username, e.target.checked)}
         />
       ),
@@ -131,12 +133,12 @@ export function UsersPage() {
       <Card>
         <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
           <Typography variant="h1" sx={{ mb: 2 }}>
-            {t("users")}
+            {t("user.users")}
           </Typography>
 
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>
-              {t(error)}
+              {translateError(t, error)}
             </Alert>
           )}
 
@@ -148,7 +150,7 @@ export function UsersPage() {
                   onChange={(e) => void handleToggleOpenRegistration(e.target.checked)}
                 />
               }
-              label={t("open_registration_toggle")}
+              label={t("user.openRegistrationToggle")}
             />
             <FormControlLabel
               control={
@@ -157,7 +159,7 @@ export function UsersPage() {
                   onChange={(e) => setDisabledUsersVisible(e.target.checked)}
                 />
               }
-              label={t("disabled_users_visible_toggle")}
+              label={t("user.disabledUsersVisibleToggle")}
             />
           </Stack>
 
@@ -169,7 +171,7 @@ export function UsersPage() {
               size="small"
               startIcon={<TuneIcon />}
             >
-              {t("required_user_details")}
+              {t("user.requiredUserDetails")}
             </Button>
             <Button
               component="a"
@@ -181,7 +183,7 @@ export function UsersPage() {
               size="small"
               startIcon={<DownloadIcon />}
             >
-              {t("csv_export")}
+              {t("user.csvExport")}
             </Button>
             <Button
               component={RouterLink}
@@ -190,7 +192,7 @@ export function UsersPage() {
               size="small"
               startIcon={<AddIcon />}
             >
-              {t("create_user")}
+              {t("user.createUser")}
             </Button>
           </Stack>
 
@@ -210,12 +212,12 @@ export function UsersPage() {
         </CardContent>
       </Card>
 
-      <Tooltip title={t("create_user")}>
+      <Tooltip title={t("user.createUser")}>
         <Fab
           component={RouterLink}
           to="/create-user"
           color="primary"
-          aria-label={t("create_user")}
+          aria-label={t("user.createUser")}
           sx={{ position: "fixed", right: 24, bottom: 24 }}
         >
           <AddIcon />

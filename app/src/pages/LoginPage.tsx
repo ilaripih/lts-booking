@@ -12,10 +12,11 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate, useLocation } from "react-router";
 import { api, getErrorCode, getLogoUrl } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError } from "../i18n";
 import type { SessionUser } from "../types/api";
 
 function isUserDetailsMissing(user: SessionUser): boolean {
@@ -26,6 +27,7 @@ function isUserDetailsMissing(user: SessionUser): boolean {
 
 export function LoginPage() {
   const { user, sessionLoading, setUser, customization } = useApp();
+  const { t } = useTranslation();
   const location = useLocation();
 
   const [username, setUsername] = useState("");
@@ -38,7 +40,7 @@ export function LoginPage() {
   );
 
   const logoUrl = getLogoUrl(customization.logo_version);
-  const appTitle = customization.system_name || t("lts_booking");
+  const appTitle = customization.system_name || t("nav.appTitle");
 
   useEffect(() => {
     let active = true;
@@ -150,18 +152,18 @@ export function LoginPage() {
         )}
 
         <Typography variant="h1" sx={{ mb: 1.5 }}>
-          {t("login_or_sign_up")}
+          {t("auth.loginOrSignUp")}
         </Typography>
 
         {openRegistration && (
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-            {t("login_register_help")}
+            {t("auth.loginRegisterHelp")}
           </Typography>
         )}
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
 
@@ -169,7 +171,7 @@ export function LoginPage() {
           <Stack spacing={2.5}>
             <TextField
               id="username"
-              label={t("username")}
+              label={t("common.username")}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -180,7 +182,7 @@ export function LoginPage() {
             <TextField
               id="password"
               type="password"
-              label={t("password")}
+              label={t("common.password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -196,7 +198,7 @@ export function LoginPage() {
                 startIcon={<LoginIcon />}
                 disabled={submitting}
               >
-                {t("login")}
+                {t("nav.login")}
               </Button>
               {openRegistration && (
                 <Button
@@ -206,7 +208,7 @@ export function LoginPage() {
                   disabled={submitting}
                   onClick={() => void submitAuth("signup")}
                 >
-                  {t("sign_up")}
+                  {t("auth.signUp")}
                 </Button>
               )}
             </Stack>

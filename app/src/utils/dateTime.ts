@@ -1,10 +1,12 @@
 import dayjs, { type Dayjs } from "dayjs";
+import enLocale from "dayjs/locale/en";
 import fiLocale from "dayjs/locale/fi";
-import { getWeekdaysShort } from "../i18n/localize";
+import { getWeekdaysShort } from "../i18n";
 import type { Booking } from "../types/api";
 
 dayjs.locale(fiLocale);
 export const FI_LOCALE_NAME = fiLocale.name;
+export const EN_LOCALE_NAME = enLocale.name;
 
 const HELSINKI_TZ = "Europe/Helsinki";
 

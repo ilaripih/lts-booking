@@ -18,10 +18,11 @@ import {
   useTheme,
 } from "@mui/material";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, getErrorCode, getLogoUrl } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, type TranslationKey } from "../i18n";
 import {
   createAppTheme,
   DEFAULT_PRIMARY_COLOR,
@@ -34,6 +35,7 @@ const MAX_SYSTEM_NAME_LENGTH = 100;
 
 export function CustomizationPage() {
   const { customization, setCustomization } = useApp();
+  const { t } = useTranslation();
   const outerTheme = useTheme();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -47,7 +49,7 @@ export function CustomizationPage() {
   const [logoBusy, setLogoBusy] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
 
   useEffect(() => {
     let active = true;
@@ -90,7 +92,7 @@ export function CustomizationPage() {
     primaryColor: previewPrimary,
     secondaryColor: previewSecondary,
   });
-  const previewTitle = systemName.trim() || t("lts_booking");
+  const previewTitle = systemName.trim() || t("nav.appTitle");
   const logoUrl = getLogoUrl(logoVersion);
 
   async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
@@ -135,7 +137,7 @@ export function CustomizationPage() {
         secondary_color: storedSecondary,
         logo_version: logoVersion,
       });
-      setSuccess("customization_updated");
+      setSuccess("customization.updated");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -172,7 +174,7 @@ export function CustomizationPage() {
         ...customization,
         logo_version: result.logo_version,
       });
-      setSuccess("logo_uploaded");
+      setSuccess("customization.logoUploaded");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -192,7 +194,7 @@ export function CustomizationPage() {
         ...customization,
         logo_version: "",
       });
-      setSuccess("logo_deleted");
+      setSuccess("customization.logoDeleted");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -204,12 +206,12 @@ export function CustomizationPage() {
     <Card sx={{ maxWidth: 760, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {t("customization")}
+          {t("customization.title")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -228,9 +230,9 @@ export function CustomizationPage() {
               <Stack spacing={3}>
                 <TextField
                   id="system_name"
-                  label={t("system_name")}
-                  placeholder={t("lts_booking")}
-                  helperText={t("system_name_help")}
+                  label={t("customization.systemName")}
+                  placeholder={t("nav.appTitle")}
+                  helperText={t("customization.systemNameHelp")}
                   value={systemName}
                   onChange={(e) => setSystemName(e.target.value)}
                   fullWidth
@@ -248,7 +250,7 @@ export function CustomizationPage() {
                       mb: 2,
                     }}
                   >
-                    <Typography variant="h2">{t("color_scheme")}</Typography>
+                    <Typography variant="h2">{t("customization.colorScheme")}</Typography>
                     <Button
                       type="button"
                       variant="outlined"
@@ -257,7 +259,7 @@ export function CustomizationPage() {
                       onClick={handleResetColors}
                       disabled={saving}
                     >
-                      {t("reset_default_colors")}
+                      {t("customization.resetDefaultColors")}
                     </Button>
                   </Stack>
 
@@ -266,7 +268,7 @@ export function CustomizationPage() {
                       <Box
                         component="input"
                         type="color"
-                        aria-label={`${t("primary_color")} (${t("color_preview")})`}
+                        aria-label={`${t("customization.primaryColor")} (${t("customization.colorPreview")})`}
                         value={previewPrimary}
                         onChange={(e: ChangeEvent<HTMLInputElement>) =>
                           setPrimaryColor(e.target.value)
@@ -286,7 +288,7 @@ export function CustomizationPage() {
                       />
                       <TextField
                         id="primary_color"
-                        label={t("primary_color")}
+                        label={t("customization.primaryColor")}
                         value={primaryColor}
                         onChange={(e) => setPrimaryColor(e.target.value)}
                         placeholder={DEFAULT_PRIMARY_COLOR}
@@ -303,7 +305,7 @@ export function CustomizationPage() {
                       <Box
                         component="input"
                         type="color"
-                        aria-label={`${t("secondary_color")} (${t("color_preview")})`}
+                        aria-label={`${t("customization.secondaryColor")} (${t("customization.colorPreview")})`}
                         value={previewSecondary}
                         onChange={(e: ChangeEvent<HTMLInputElement>) =>
                           setSecondaryColor(e.target.value)
@@ -323,7 +325,7 @@ export function CustomizationPage() {
                       />
                       <TextField
                         id="secondary_color"
-                        label={t("secondary_color")}
+                        label={t("customization.secondaryColor")}
                         value={secondaryColor}
                         onChange={(e) => setSecondaryColor(e.target.value)}
                         placeholder={DEFAULT_SECONDARY_COLOR}
@@ -361,7 +363,7 @@ export function CustomizationPage() {
                           {previewTitle}
                         </Typography>
                         <Typography variant="caption" sx={{ opacity: 0.85 }}>
-                          {t("color_preview")}
+                          {t("customization.colorPreview")}
                         </Typography>
                       </Box>
                       <Stack
@@ -370,13 +372,13 @@ export function CustomizationPage() {
                         sx={{ p: 2, flexWrap: "wrap", bgcolor: "background.paper" }}
                       >
                         <Button variant="contained" color="primary" size="small" type="button">
-                          {t("primary_color")}
+                          {t("customization.primaryColor")}
                         </Button>
                         <Button variant="contained" color="secondary" size="small" type="button">
-                          {t("secondary_color")}
+                          {t("customization.secondaryColor")}
                         </Button>
                         <Button variant="outlined" color="primary" size="small" type="button">
-                          {t("book")}
+                          {t("calendar.book")}
                         </Button>
                       </Stack>
                     </Paper>
@@ -390,7 +392,7 @@ export function CustomizationPage() {
                     startIcon={<SaveIcon />}
                     disabled={saving}
                   >
-                    {t("save")}
+                    {t("common.save")}
                   </Button>
                 </Box>
               </Stack>
@@ -400,10 +402,10 @@ export function CustomizationPage() {
 
             <Box>
               <Typography variant="h2" sx={{ mb: 0.75 }}>
-                {t("logo")}
+                {t("customization.logo")}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-                {t("logo_help")}
+                {t("customization.logoHelp")}
               </Typography>
 
               <Stack
@@ -443,7 +445,7 @@ export function CustomizationPage() {
                       color="text.secondary"
                       sx={{ textAlign: "center" }}
                     >
-                      {t("no_custom_logo")}
+                      {t("customization.noCustomLogo")}
                     </Typography>
                   )}
                 </Paper>
@@ -462,7 +464,7 @@ export function CustomizationPage() {
                     disabled={logoBusy}
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    {t("upload_logo")}
+                    {t("customization.uploadLogo")}
                   </Button>
                   {logoUrl && (
                     <Button
@@ -472,7 +474,7 @@ export function CustomizationPage() {
                       disabled={logoBusy}
                       onClick={() => setConfirmDeleteOpen(true)}
                     >
-                      {t("delete_logo")}
+                      {t("customization.deleteLogo")}
                     </Button>
                   )}
                 </Stack>
@@ -483,8 +485,8 @@ export function CustomizationPage() {
 
         <ConfirmDialog
           open={confirmDeleteOpen}
-          title={t("delete_logo")}
-          message={t("delete_logo_confirm")}
+          title={t("customization.deleteLogo")}
+          message={t("customization.deleteLogoConfirm")}
           confirmColor="error"
           onCancel={() => setConfirmDeleteOpen(false)}
           onConfirm={() => void handleDeleteLogo()}

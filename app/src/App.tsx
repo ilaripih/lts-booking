@@ -1,10 +1,12 @@
 import { CssBaseline, ThemeProvider, useMediaQuery } from "@mui/material";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { RequireAdmin, RequireAuth } from "./components/RouteGuards";
 import { AppProvider, useApp } from "./context/AppContext";
+import { normalizeLanguage } from "./i18n";
 import { AllBookingsPage } from "./pages/AllBookingsPage";
 import { BookPage } from "./pages/BookPage";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -24,21 +26,23 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { UserPage } from "./pages/UserPage";
 import { UsersPage } from "./pages/UsersPage";
 import { createAppTheme } from "./theme";
-import { FI_LOCALE_NAME } from "./utils/dateTime";
+import { EN_LOCALE_NAME, FI_LOCALE_NAME } from "./utils/dateTime";
 
 function ThemedApp() {
   const { customization } = useApp();
+  const { i18n } = useTranslation();
   const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
   const appTheme = createAppTheme({
     mode: prefersDarkMode ? "dark" : "light",
     primaryColor: customization.primary_color,
     secondaryColor: customization.secondary_color,
   });
+  const adapterLocale = normalizeLanguage(i18n.language) === "en" ? EN_LOCALE_NAME : FI_LOCALE_NAME;
 
   return (
     <ThemeProvider theme={appTheme}>
       <CssBaseline />
-      <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
+      <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={adapterLocale}>
         <BrowserRouter>
           <AppShell>
             <Routes>

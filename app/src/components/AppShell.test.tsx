@@ -1,5 +1,7 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { LANGUAGE_STORAGE_KEY } from "../i18n";
 import { renderWithProviders } from "../test/renderWithProviders";
 import { AppShell } from "./AppShell";
 
@@ -57,5 +59,31 @@ describe("AppShell", () => {
     }
 
     expect(screen.getAllByRole("link", { name: "Mukauttaminen" }).length).toBeGreaterThan(0);
+  });
+
+  it("switches UI language between Finnish and English via the language menu", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <AppShell>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText("Ajanvaraus")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Kalenteri" }).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Kieli" }));
+    await user.click(await screen.findByRole("menuitem", { name: "English" }));
+
+    expect(await screen.findByText("Booking")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Calendar" }).length).toBeGreaterThan(0);
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("en");
+
+    await user.click(screen.getByRole("button", { name: "Language" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Suomi" }));
+
+    expect(await screen.findByText("Ajanvaraus")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Kalenteri" }).length).toBeGreaterThan(0);
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("fi");
   });
 });

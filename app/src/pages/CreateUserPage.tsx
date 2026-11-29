@@ -1,11 +1,13 @@
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from "@mui/material";
 import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
-import { t } from "../i18n/localize";
+import { translateError } from "../i18n";
 
 export function CreateUserPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -45,15 +47,15 @@ export function CreateUserPage() {
     <Card sx={{ maxWidth: 520, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         <Typography variant="h1" sx={{ mb: 1.5 }}>
-          {t("create_user")}
+          {t("user.createUser")}
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-          {t("create_user_help")}
+          {t("user.createUserHelp")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
 
@@ -61,7 +63,7 @@ export function CreateUserPage() {
           <Stack spacing={2.5}>
             <TextField
               id="username"
-              label={t("username")}
+              label={t("common.username")}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -71,12 +73,12 @@ export function CreateUserPage() {
             <TextField
               id="password"
               type="password"
-              label={t("password")}
+              label={t("common.password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               fullWidth
-              helperText={t("short_password")}
+              helperText={t("errors.short_password")}
               disabled={saving}
             />
             <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
@@ -86,7 +88,7 @@ export function CreateUserPage() {
                 startIcon={<PersonAddIcon />}
                 disabled={saving}
               >
-                {t("save")}
+                {t("common.save")}
               </Button>
               <Button
                 type="button"
@@ -95,7 +97,7 @@ export function CreateUserPage() {
                 disabled={saving}
                 onClick={() => void navigate("/users")}
               >
-                {t("cancel")}
+                {t("common.cancel")}
               </Button>
             </Stack>
           </Stack>

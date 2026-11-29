@@ -21,19 +21,21 @@ import {
 } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
-import { t } from "../i18n/localize";
+import { translateError, type TranslationKey } from "../i18n";
 import type { CustomUserDetail } from "../types/api";
 
 export function RequiredUserDetailsPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const [fields, setFields] = useState<CustomUserDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
 
   const [newFieldName, setNewFieldName] = useState("");
   const [newFieldType, setNewFieldType] = useState<0 | 1>(0);
@@ -131,7 +133,7 @@ export function RequiredUserDetailsPage() {
     setSuccess("");
     try {
       await api.updateSettings({ user_details: fields });
-      setSuccess("required_user_details_updated");
+      setSuccess("user.requiredUserDetailsUpdated");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -142,38 +144,38 @@ export function RequiredUserDetailsPage() {
   const columns: GridColDef<CustomUserDetail>[] = [
     {
       field: "name",
-      headerName: t("name"),
+      headerName: t("common.name"),
       flex: 1,
       minWidth: 140,
     },
     {
       field: "type",
-      headerName: t("type"),
+      headerName: t("user.type"),
       width: 140,
-      valueFormatter: (value: 0 | 1) => (value === 0 ? t("text") : t("dropdown_menu")),
+      valueFormatter: (value: 0 | 1) => (value === 0 ? t("user.text") : t("user.dropdownMenu")),
     },
     {
       field: "unique",
-      headerName: t("unique"),
+      headerName: t("user.unique"),
       width: 95,
-      valueFormatter: (value: boolean) => (value ? t("true") : t("false")),
+      valueFormatter: (value: boolean) => (value ? t("common.yes") : t("common.no")),
     },
     {
       field: "restricted",
-      headerName: t("admin_restricted"),
+      headerName: t("user.adminRestricted"),
       width: 145,
-      valueFormatter: (value: boolean) => (value ? t("true") : t("false")),
+      valueFormatter: (value: boolean) => (value ? t("common.yes") : t("common.no")),
     },
     {
       field: "options",
-      headerName: t("options"),
+      headerName: t("user.options"),
       flex: 1.4,
       minWidth: 160,
       valueGetter: (_value, row) => row.options.join(", "),
     },
     {
       field: "dependency",
-      headerName: t("dependency"),
+      headerName: t("user.dependency"),
       flex: 1.4,
       minWidth: 160,
       valueGetter: (_value, row) =>
@@ -195,7 +197,7 @@ export function RequiredUserDetailsPage() {
           startIcon={<DeleteIcon />}
           onClick={() => handleDeleteField(params.row.name)}
         >
-          {t("delete")}
+          {t("common.delete")}
         </Button>
       ),
     },
@@ -205,12 +207,12 @@ export function RequiredUserDetailsPage() {
     <Card>
       <CardContent sx={{ p: { xs: 2, sm: 3.5 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {t("required_user_details")}
+          {t("user.requiredUserDetails")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -227,27 +229,27 @@ export function RequiredUserDetailsPage() {
           <Stack spacing={3}>
             <Paper variant="outlined" sx={{ p: 2.5, bgcolor: "action.hover" }}>
               <Typography variant="h3" sx={{ mb: 2 }}>
-                {t("new_field")}
+                {t("user.newField")}
               </Typography>
               <Stack spacing={2}>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                   <TextField
                     size="small"
-                    label={t("name")}
+                    label={t("common.name")}
                     value={newFieldName}
                     onChange={(e) => setNewFieldName(e.target.value)}
                     fullWidth
                   />
                   <FormControl size="small" sx={{ minWidth: 200 }}>
-                    <InputLabel id="new-field-type-label">{t("type")}</InputLabel>
+                    <InputLabel id="new-field-type-label">{t("user.type")}</InputLabel>
                     <Select
                       labelId="new-field-type-label"
-                      label={t("type")}
+                      label={t("user.type")}
                       value={String(newFieldType)}
                       onChange={(e) => setNewFieldType(e.target.value === "1" ? 1 : 0)}
                     >
-                      <MenuItem value="0">{t("text")}</MenuItem>
-                      <MenuItem value="1">{t("dropdown_menu")}</MenuItem>
+                      <MenuItem value="0">{t("user.text")}</MenuItem>
+                      <MenuItem value="1">{t("user.dropdownMenu")}</MenuItem>
                     </Select>
                   </FormControl>
                 </Stack>
@@ -255,7 +257,7 @@ export function RequiredUserDetailsPage() {
                 {newFieldType === 1 && (
                   <TextField
                     size="small"
-                    label={t("options_comma_separated")}
+                    label={t("user.optionsCommaSeparated")}
                     value={newFieldOptions}
                     onChange={(e) => setNewFieldOptions(e.target.value)}
                     fullWidth
@@ -265,10 +267,10 @@ export function RequiredUserDetailsPage() {
                 {dropdownFields.length > 0 && (
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                     <FormControl size="small" fullWidth>
-                      <InputLabel id="dep-field-label">{t("dependency_field")}</InputLabel>
+                      <InputLabel id="dep-field-label">{t("user.dependencyField")}</InputLabel>
                       <Select
                         labelId="dep-field-label"
-                        label={t("dependency_field")}
+                        label={t("user.dependencyField")}
                         value={depFieldName}
                         onChange={(e) => {
                           setDepFieldName(e.target.value);
@@ -287,10 +289,10 @@ export function RequiredUserDetailsPage() {
                     </FormControl>
 
                     <FormControl size="small" fullWidth disabled={depOptions.length === 0}>
-                      <InputLabel id="dep-option-label">{t("dependency_option")}</InputLabel>
+                      <InputLabel id="dep-option-label">{t("user.dependencyOption")}</InputLabel>
                       <Select
                         labelId="dep-option-label"
-                        label={t("dependency_option")}
+                        label={t("user.dependencyOption")}
                         value={depOptionValue}
                         onChange={(e) => setDepOptionValue(e.target.value)}
                       >
@@ -309,7 +311,7 @@ export function RequiredUserDetailsPage() {
                     control={
                       <Switch checked={unique} onChange={(e) => setUnique(e.target.checked)} />
                     }
-                    label={t("unique_value")}
+                    label={t("user.uniqueValue")}
                   />
                   <FormControlLabel
                     control={
@@ -318,7 +320,7 @@ export function RequiredUserDetailsPage() {
                         onChange={(e) => setRestricted(e.target.checked)}
                       />
                     }
-                    label={t("admin_restricted")}
+                    label={t("user.adminRestricted")}
                   />
                 </Stack>
 
@@ -331,7 +333,7 @@ export function RequiredUserDetailsPage() {
                     disabled={addDisabled}
                     onClick={handleAddField}
                   >
-                    {t("add")}
+                    {t("common.add")}
                   </Button>
                 </Box>
               </Stack>
@@ -354,7 +356,7 @@ export function RequiredUserDetailsPage() {
                 disabled={saving}
                 onClick={() => void handleSave()}
               >
-                {t("save")}
+                {t("common.save")}
               </Button>
               <Button
                 variant="text"
@@ -362,7 +364,7 @@ export function RequiredUserDetailsPage() {
                 disabled={saving}
                 onClick={() => void navigate("/users")}
               >
-                {t("cancel")}
+                {t("common.cancel")}
               </Button>
             </Stack>
           </Stack>

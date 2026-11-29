@@ -1,19 +1,21 @@
 import SaveIcon from "@mui/icons-material/Save";
 import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from "@mui/material";
 import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, type TranslationKey } from "../i18n";
 
 export function ChangePasswordPage() {
   const { user } = useApp();
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -39,7 +41,7 @@ export function ChangePasswordPage() {
       });
       setCurrentPassword("");
       setNewPassword("");
-      setSuccess("password_updated");
+      setSuccess("auth.passwordUpdated");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -51,12 +53,12 @@ export function ChangePasswordPage() {
     <Card sx={{ maxWidth: 480, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {t("change_password")}
+          {t("auth.changePassword")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -70,7 +72,7 @@ export function ChangePasswordPage() {
             <TextField
               id="current_password"
               type="password"
-              label={t("current_password")}
+              label={t("auth.currentPassword")}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               required
@@ -81,18 +83,18 @@ export function ChangePasswordPage() {
             <TextField
               id="new_password"
               type="password"
-              label={t("new_password")}
+              label={t("auth.newPassword")}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required
               fullWidth
               autoComplete="new-password"
-              helperText={t("short_password")}
+              helperText={t("errors.short_password")}
               disabled={saving}
             />
             <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
               <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={saving}>
-                {t("save")}
+                {t("common.save")}
               </Button>
               <Button
                 type="button"
@@ -105,7 +107,7 @@ export function ChangePasswordPage() {
                   })
                 }
               >
-                {t("cancel")}
+                {t("common.cancel")}
               </Button>
             </Stack>
           </Stack>

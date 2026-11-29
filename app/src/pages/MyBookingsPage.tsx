@@ -17,11 +17,12 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError, type TranslationKey } from "../i18n";
 import type { Booking } from "../types/api";
 import { formatBookingTimes } from "../utils/dateTime";
 
@@ -32,6 +33,7 @@ interface CancelTarget {
 
 export function MyBookingsPage() {
   const { courts, isAdmin } = useApp();
+  const { t } = useTranslation();
   const [oneOffBookings, setOneOffBookings] = useState<Booking[]>([]);
   const [weeklyBookings, setWeeklyBookings] = useState<Booking[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -39,7 +41,7 @@ export function MyBookingsPage() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<CancelTarget | null>(null);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<TranslationKey | "">("");
 
   useEffect(() => {
     let active = true;
@@ -120,7 +122,7 @@ export function MyBookingsPage() {
       } else {
         setOneOffBookings((prev) => prev.filter((b) => b._id !== cancelTarget.booking._id));
       }
-      setSuccess("cancel_success");
+      setSuccess("booking.cancelSuccess");
     } catch (err) {
       const code = getErrorCode(err);
       setError(code === "not found" ? "cancel_error" : code);
@@ -135,7 +137,7 @@ export function MyBookingsPage() {
       <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
         {success && (
@@ -153,10 +155,10 @@ export function MyBookingsPage() {
             {isAdmin && (
               <Box>
                 <Typography variant="h1" sx={{ mb: 2 }}>
-                  {t("my_weekly_bookings")}
+                  {t("booking.myWeeklyBookings")}
                 </Typography>
                 {weeklyBookings.length === 0 ? (
-                  <Typography color="text.secondary">{t("no_bookings")}</Typography>
+                  <Typography color="text.secondary">{t("booking.noBookings")}</Typography>
                 ) : (
                   <TableContainer
                     sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}
@@ -164,10 +166,12 @@ export function MyBookingsPage() {
                     <Table size="small">
                       <TableHead>
                         <TableRow sx={{ bgcolor: "action.hover" }}>
-                          <TableCell sx={{ fontWeight: 700 }}>{t("time")}</TableCell>
-                          <TableCell sx={{ fontWeight: 700 }}>{t("court")}</TableCell>
-                          <TableCell sx={{ fontWeight: 700 }}>{t("customer")}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, width: 130 }}>{t("cancel")}</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>{t("common.time")}</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>{t("common.court")}</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>{t("common.customer")}</TableCell>
+                          <TableCell sx={{ fontWeight: 700, width: 130 }}>
+                            {t("common.cancel")}
+                          </TableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -189,7 +193,7 @@ export function MyBookingsPage() {
                                   startIcon={<CancelIcon />}
                                   onClick={() => setCancelTarget({ booking, type: "weekly" })}
                                 >
-                                  {t("cancel")}
+                                  {t("common.cancel")}
                                 </Button>
                               )}
                             </TableCell>
@@ -204,10 +208,10 @@ export function MyBookingsPage() {
 
             <Box>
               <Typography variant="h1" sx={{ mb: 2 }}>
-                {t("my_bookings")}
+                {t("booking.myBookings")}
               </Typography>
               {oneOffBookings.length === 0 ? (
-                <Typography color="text.secondary">{t("no_bookings")}</Typography>
+                <Typography color="text.secondary">{t("booking.noBookings")}</Typography>
               ) : (
                 <TableContainer
                   sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}
@@ -215,10 +219,14 @@ export function MyBookingsPage() {
                   <Table size="small">
                     <TableHead>
                       <TableRow sx={{ bgcolor: "action.hover" }}>
-                        <TableCell sx={{ fontWeight: 700 }}>{t("time")}</TableCell>
-                        <TableCell sx={{ fontWeight: 700 }}>{t("court")}</TableCell>
-                        {isAdmin && <TableCell sx={{ fontWeight: 700 }}>{t("customer")}</TableCell>}
-                        <TableCell sx={{ fontWeight: 700, width: 130 }}>{t("cancel")}</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>{t("common.time")}</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>{t("common.court")}</TableCell>
+                        {isAdmin && (
+                          <TableCell sx={{ fontWeight: 700 }}>{t("common.customer")}</TableCell>
+                        )}
+                        <TableCell sx={{ fontWeight: 700, width: 130 }}>
+                          {t("common.cancel")}
+                        </TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -240,7 +248,7 @@ export function MyBookingsPage() {
                                 startIcon={<CancelIcon />}
                                 onClick={() => setCancelTarget({ booking, type: "oneOff" })}
                               >
-                                {t("cancel")}
+                                {t("common.cancel")}
                               </Button>
                             )}
                           </TableCell>
@@ -256,9 +264,9 @@ export function MyBookingsPage() {
 
         <ConfirmDialog
           open={cancelTarget !== null}
-          title={t("cancel")}
-          message={t("book_cancel_confirm")}
-          confirmLabel={t("cancel")}
+          title={t("common.cancel")}
+          message={t("booking.bookCancelConfirm")}
+          confirmLabel={t("common.cancel")}
           loading={cancelling}
           onConfirm={() => void confirmCancel()}
           onCancel={() => setCancelTarget(null)}

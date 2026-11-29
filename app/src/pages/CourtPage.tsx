@@ -20,10 +20,11 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
-import { t } from "../i18n/localize";
+import { translateError } from "../i18n";
 import { intToTime, parseTimeStr } from "../utils/dateTime";
 
 interface CourtFormState {
@@ -70,6 +71,7 @@ function parseNonNegativeInt(raw: string): number | null {
 
 export function CourtPage() {
   const { courts, refreshCourts } = useApp();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const params = useParams<{ courtId: string }>();
   const courtId = params.courtId ?? "new";
@@ -206,12 +208,12 @@ export function CourtPage() {
     <Card sx={{ maxWidth: 680, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         <Typography variant="h1" sx={{ mb: 2.5 }}>
-          {isNew ? t("new_court") : t("edit_court")}
+          {isNew ? t("court.newCourt") : t("court.editCourt")}
         </Typography>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {t(error)}
+            {translateError(t, error)}
           </Alert>
         )}
 
@@ -224,7 +226,7 @@ export function CourtPage() {
             <Stack spacing={2.5}>
               <TextField
                 id="name"
-                label={t("name")}
+                label={t("common.name")}
                 value={form.name}
                 onChange={(e) => setField("name", e.target.value)}
                 required
@@ -233,10 +235,10 @@ export function CourtPage() {
               />
 
               <FormControl fullWidth disabled={saving}>
-                <InputLabel id="court-group-label">{t("group")}</InputLabel>
+                <InputLabel id="court-group-label">{t("court.group")}</InputLabel>
                 <Select
                   labelId="court-group-label"
-                  label={t("group")}
+                  label={t("court.group")}
                   value={groups.includes(form.group) ? form.group : ""}
                   onChange={(e) => setField("group", e.target.value)}
                 >
@@ -252,11 +254,11 @@ export function CourtPage() {
               </FormControl>
 
               <FormControl fullWidth disabled={saving}>
-                <InputLabel id="court-targets-label">{t("targets")}</InputLabel>
+                <InputLabel id="court-targets-label">{t("court.targets")}</InputLabel>
                 <Select
                   multiple
                   labelId="court-targets-label"
-                  label={t("targets")}
+                  label={t("court.targets")}
                   value={form.targets}
                   onChange={(e) => {
                     const value = e.target.value;
@@ -288,11 +290,11 @@ export function CourtPage() {
                     disabled={saving}
                   />
                 }
-                label={t("hour_precision")}
+                label={t("court.hourPrecision")}
               />
 
               <TextField
-                label={t("booking_text")}
+                label={t("court.bookingText")}
                 value={form.booking_text}
                 onChange={(e) => setField("booking_text", e.target.value)}
                 multiline
@@ -308,7 +310,7 @@ export function CourtPage() {
                   variant="subtitle2"
                   sx={{ display: "block", mb: 0.75, fontWeight: 600 }}
                 >
-                  {t("max_booking_length")}
+                  {t("court.maxBookingLength")}
                 </Typography>
                 <TextField
                   id="max_booking_length"
@@ -330,7 +332,7 @@ export function CourtPage() {
                   variant="subtitle2"
                   sx={{ display: "block", mb: 0.75, fontWeight: 600 }}
                 >
-                  {t("max_bookings")}
+                  {t("court.maxBookings")}
                 </Typography>
                 <TextField
                   id="max_bookings"
@@ -352,7 +354,7 @@ export function CourtPage() {
                   variant="subtitle2"
                   sx={{ display: "block", mb: 0.75, fontWeight: 600 }}
                 >
-                  {t("cancellation_period")}
+                  {t("court.cancellationPeriod")}
                 </Typography>
                 <TextField
                   id="cancellation_period"
@@ -369,7 +371,7 @@ export function CourtPage() {
 
               <Box>
                 <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  {t("available_week_days")}
+                  {t("court.availableWeekDays")}
                 </Typography>
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
                   <TextField
@@ -396,7 +398,7 @@ export function CourtPage() {
 
               <Box>
                 <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  {t("available_saturday")}
+                  {t("court.availableSaturday")}
                 </Typography>
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
                   <TextField
@@ -423,7 +425,7 @@ export function CourtPage() {
 
               <Box>
                 <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  {t("available_sunday")}
+                  {t("court.availableSunday")}
                 </Typography>
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
                   <TextField
@@ -455,7 +457,7 @@ export function CourtPage() {
                   startIcon={<SaveIcon />}
                   disabled={saving}
                 >
-                  {t("save")}
+                  {t("common.save")}
                 </Button>
                 <Button
                   type="button"
@@ -464,7 +466,7 @@ export function CourtPage() {
                   disabled={saving}
                   onClick={() => void navigate("/courts")}
                 >
-                  {t("cancel")}
+                  {t("common.cancel")}
                 </Button>
               </Stack>
             </Stack>
