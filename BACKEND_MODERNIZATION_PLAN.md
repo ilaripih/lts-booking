@@ -64,10 +64,10 @@ Upgrade the `lts-booking` Go backend and development stack to MongoDB 9 and Go 1
     - Sparse `{ parent: 1 }` (`sparse: true`) for linked-court child booking updates and cancellations.
   - Verify indexes are created idempotently on startup and exercised properly on MongoDB 9 (`explain()` verified `IXSCAN` across all key queries).
 
-- [ ] **5. Backend Test Suite (>= 80% Coverage)**
+- [x] **5. Backend Test Suite (>= 80% Coverage)**
   - Build isolated test harness (`testutil_test.go`) running against MongoDB 9.
   - Add thorough unit and HTTP integration tests across `auth_test.go`, `users_test.go`, `courts_test.go`, `bookings_test.go`, `settings_test.go`, and `server_test.go` (including regression tests for all fixed bugs, routing method enforcement, permissions, linked/recurring bookings, cancellations, CSV export, and index creation).
-  - Verify `go test -race -cover ./...` passes with >= 80% total statement coverage.
+  - Verify `go test -race -cover ./...` passes with >= 80% total statement coverage (achieved `84.8%`).
 
 - [ ] **6. Linting, Vulnerability Scanning & GitHub Actions CI**
   - Add `.golangci.yml` (golangci-lint v2 configuration) and fix all lint findings.
