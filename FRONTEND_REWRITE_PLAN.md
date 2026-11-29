@@ -54,7 +54,7 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
   - Configure Vitest (`vitest.config.ts`) with `jsdom`, `@testing-library/react`, `@testing-library/user-event`, and `@testing-library/jest-dom`.
   - Add unit tests for `dateTime.ts`, `localize.ts`, and `api/client.ts`.
   - Add component tests for `LoginPage`, `CalendarPage`, `BookPage`, `CourtPage`, `SettingsPage`, `RequiredUserDetailsPage`, and `MyBookingsPage` (including regression tests for fixed bugs).
-- [ ] **9. Playwright E2E Test Suite**
+- [x] **9. Playwright E2E Test Suite**
   - Configure `@playwright/test` (`app/playwright.config.ts`) and add comprehensive E2E specs under `app/e2e/`.
   - Verify full E2E suite runs cleanly against `docker compose up --build`.
 - [ ] **10. GitHub Actions CI Workflow**

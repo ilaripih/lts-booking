@@ -1,0 +1,66 @@
+import { expect, test } from "@playwright/test";
+import { attachErrorCollectors, loginAs } from "./helpers";
+
+test.describe("Admin Management Views", () => {
+  test("verifies courts, users, required user details, all bookings, my bookings, and help pages", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+
+    await loginAs(page, "admin", "admin123");
+    await expect(page).toHaveURL(/\/calendar$/);
+
+    // Courts & Court Editor (including numeric constraint inputs with full labels)
+    await page.goto("/courts");
+    await expect(page.getByText("Sisäkentät").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Koko halli (1+2)" })).toBeVisible();
+
+    await page.getByRole("link", { name: "Kenttä 1", exact: true }).click();
+    await expect(page).toHaveURL(/\/court\/[a-f0-9]+$/);
+    await expect(page.getByLabel("Nimi")).toHaveValue("Kenttä 1");
+    await expect(page.getByLabel("Varauksen maksimikesto (tuntia)")).toHaveAttribute(
+      "type",
+      "number",
+    );
+    await expect(
+      page.getByLabel("Voimassaolevien varausten maksimimäärä per käyttäjä"),
+    ).toHaveAttribute("type", "number");
+    await expect(
+      page.getByLabel("Viimeinen peruutusmahdollisuus (tunteja ennen varauksen alkua)"),
+    ).toHaveAttribute("type", "number");
+
+    // Users list, User detail, and editing another user's settings
+    await page.goto("/users");
+    await expect(page.getByRole("link", { name: "matti" })).toBeVisible();
+    await page.getByRole("link", { name: "matti" }).click();
+    await expect(page).toHaveURL(/\/user\/matti$/);
+    await expect(page.getByRole("heading", { name: "Käyttäjän tiedot" })).toBeVisible();
+    await expect(page.getByText("LTS-101")).toBeVisible();
+
+    await page.getByRole("link", { name: "Muokkaa tietoja" }).click();
+    await expect(page).toHaveURL(/\/settings\/matti$/);
+    await expect(page.getByLabel("Nimi")).toHaveValue("Matti Meikäläinen");
+    await expect(page.getByRole("link", { name: "Vaihda salasana" })).toHaveCount(0);
+
+    // Required user details DataGrid
+    await page.goto("/required-user-details");
+    await expect(page.getByText("Jäsenyystyyppi = Aikuisjäsen")).toBeVisible();
+
+    // All bookings DataGrid
+    await page.goto("/all-bookings");
+    await expect(page.getByText("Matti Meikäläinen").first()).toBeVisible();
+    await expect(page.getByText("Kenttä 1").first()).toBeVisible();
+
+    // Admin My Bookings (weekly + one-off)
+    await page.goto("/my-bookings");
+    await expect(page.getByRole("heading", { name: "Vakiovuorot" })).toBeVisible();
+    await expect(page.getByText("Juniorivalmennus")).toBeVisible();
+    await expect(page.getByText("Seuran turnaus")).toBeVisible();
+
+    // Admin Help editor
+    await page.goto("/help");
+    await expect(page.getByLabel("Ohjeistus-teksti")).toBeVisible();
+
+    errors.expectClean();
+  });
+});

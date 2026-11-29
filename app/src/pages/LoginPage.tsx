@@ -12,13 +12,13 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { t } from "../i18n/localize";
-import type { User } from "../types/api";
+import type { SessionUser } from "../types/api";
 
-function isUserDetailsMissing(user: User): boolean {
+function isUserDetailsMissing(user: SessionUser): boolean {
   return (
     !user.name || !user.email || !user.street_address || !user.postal_code || !user.phone_number
   );
@@ -26,7 +26,6 @@ function isUserDetailsMissing(user: User): boolean {
 
 export function LoginPage() {
   const { user, sessionLoading, setUser } = useApp();
-  const navigate = useNavigate();
   const location = useLocation();
 
   const [username, setUsername] = useState("");
@@ -34,6 +33,7 @@ export function LoginPage() {
   const [openRegistration, setOpenRegistration] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [postLoginPath, setPostLoginPath] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -62,30 +62,30 @@ export function LoginPage() {
   }
 
   if (user) {
-    return <Navigate to="/calendar" replace />;
+    const target =
+      postLoginPath ?? (isUserDetailsMissing(user) ? `/settings/${user.username}` : "/calendar");
+    return <Navigate to={target} replace />;
   }
 
-  function handleSuccess(loggedInUser: User) {
+  function handleSuccess(loggedInUser: SessionUser) {
     setError("");
-    setUser(loggedInUser);
     if (isUserDetailsMissing(loggedInUser)) {
-      void navigate(`/settings/${loggedInUser.username}`, { replace: true });
-      return;
+      setPostLoginPath(`/settings/${loggedInUser.username}`);
+    } else {
+      const fromState = location.state;
+      const redirectPath =
+        typeof fromState === "object" &&
+        fromState !== null &&
+        "from" in fromState &&
+        typeof fromState.from === "string" &&
+        fromState.from.startsWith("/") &&
+        fromState.from !== "/login" &&
+        fromState.from !== "/logout"
+          ? fromState.from
+          : "/calendar";
+      setPostLoginPath(redirectPath);
     }
-
-    const fromState = location.state;
-    const redirectPath =
-      typeof fromState === "object" &&
-      fromState !== null &&
-      "from" in fromState &&
-      typeof fromState.from === "string" &&
-      fromState.from.startsWith("/") &&
-      fromState.from !== "/login" &&
-      fromState.from !== "/logout"
-        ? fromState.from
-        : "/calendar";
-
-    void navigate(redirectPath, { replace: true });
+    setUser(loggedInUser);
   }
 
   async function submitAuth(mode: "login" | "signup") {
