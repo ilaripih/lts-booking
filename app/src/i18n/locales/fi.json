@@ -36,6 +36,7 @@
     "mySettings": "Omat tiedot",
     "myBookings": "Omat varaukset",
     "allBookings": "Kaikki varaukset",
+    "statistics": "Tilastot",
     "customization": "Mukauttaminen",
     "help": "Apua",
     "login": "Kirjaudu sisään",
@@ -173,6 +174,40 @@
     "logoDeleted": "Logo poistettiin onnistuneesti",
     "noCustomLogo": "Ei mukautettua logoa"
   },
+  "statistics": {
+    "title": "Tilastot",
+    "courts": "Kohteet",
+    "allCourts": "Kaikki kohteet",
+    "selectAllCourts": "Valitse kaikki",
+    "noCourtsSelected": "Valitse vähintään yksi kohde nähdäksesi tilastot.",
+    "totalBookings": "Varauksia",
+    "totalHours": "Varatut tunnit",
+    "hoursPerDay": "Tunteja / päivä",
+    "utilizationRate": "Käyttöaste",
+    "orgHours": "Organisaation tunnit",
+    "userBookings": "Käyttäjien varaukset",
+    "orgBookings": "Organisaation varaukset",
+    "hourlyUtilizationTitle": "Käyttöaste viikonpäivän ja kellonajan mukaan",
+    "hourlyUtilizationSubtitle": "Varattujen kenttäminuuttien osuus käytettävissä olleista kenttäminuuteista tunneittain valituilla kohteilla (Suomen aikaa). Kaikissa kaavioissa on sama asteikko.",
+    "noOpeningHours": "Valituilla kohteilla ei ole aukiolotunteja valitulla aikavälillä.",
+    "daysCount_one": "{{count}} päivä",
+    "daysCount_other": "{{count}} päivää",
+    "userAndOrgCount": "{{user}} käyttäjien · {{org}} organisaation",
+    "ofAvailableHours": "{{available}} h käytettävissä",
+    "orgShare": "{{percent}} kaikista · {{count}} varausta",
+    "avgPerDay": "ka. {{hours}} h/pv",
+    "totalLabel": "Yhteensä",
+    "availableLabel": "Käytettävissä",
+    "weekdays": {
+      "0": "Sunnuntai",
+      "1": "Maanantai",
+      "2": "Tiistai",
+      "3": "Keskiviikko",
+      "4": "Torstai",
+      "5": "Perjantai",
+      "6": "Lauantai"
+    }
+  },
   "help": {
     "title": "Apua",
     "helpText": "Ohjeistus-teksti",
@@ -210,6 +245,7 @@
     "invalid_system_name": "Virheellinen järjestelmän nimi (maks. 100 merkkiä)",
     "invalid_color": "Virheellinen värikoodi (käytä muotoa #RRGGBB)",
     "invalid_logo_format": "Virheellinen kuvatiedosto. Käytä turvallista PNG- tai SVG-tiedostoa.",
-    "logo_too_large": "Logotiedosto on liian suuri (maks. 512 kt)"
+    "logo_too_large": "Logotiedosto on liian suuri (maks. 512 kt)",
+    "invalid_date_range": "Alkupäivän täytyy olla ennen loppupäivää tai sama kuin loppupäivä"
   }
 }

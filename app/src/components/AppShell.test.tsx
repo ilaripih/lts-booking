@@ -16,6 +16,7 @@ describe("AppShell", () => {
     expect(screen.getByText("Ajanvaraus")).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(container.querySelector('[data-testid="SportsTennisIcon"]')).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Tilastot" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Mukauttaminen" })).not.toBeInTheDocument();
   });
 
@@ -58,6 +59,7 @@ describe("AppShell", () => {
       expect(header.querySelector('[data-testid="SportsTennisIcon"]')).toBeNull();
     }
 
+    expect(screen.getAllByRole("link", { name: "Tilastot" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Mukauttaminen" }).length).toBeGreaterThan(0);
   });
 
