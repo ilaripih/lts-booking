@@ -1,0 +1,126 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
+import { CustomizationPage } from "./CustomizationPage";
+
+describe("CustomizationPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("loads customization settings, saves system name and colors, and updates AppContext", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(
+      makeSettings({
+        system_name: "",
+        primary_color: "",
+        secondary_color: "",
+        logo_version: "",
+      }),
+    );
+    const updateSpy = vi.spyOn(api, "updateSettings").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    const { appContext } = renderWithProviders(<CustomizationPage />, {
+      appContext: { isAdmin: true },
+    });
+
+    const nameInput = await screen.findByLabelText("Järjestelmän nimi");
+    await user.type(nameInput, "LTS ajanvaraus");
+
+    const primaryInput = screen.getByLabelText("Pääväri");
+    await user.clear(primaryInput);
+    await user.type(primaryInput, "#004488");
+
+    const secondaryInput = screen.getByLabelText("Toissijainen väri");
+    await user.clear(secondaryInput);
+    await user.type(secondaryInput, "#118844");
+
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith({
+        system_name: "LTS ajanvaraus",
+        primary_color: "#004488",
+        secondary_color: "#118844",
+      });
+    });
+
+    expect(appContext.setCustomization).toHaveBeenCalledWith(
+      expect.objectContaining({
+        system_name: "LTS ajanvaraus",
+        primary_color: "#004488",
+        secondary_color: "#118844",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Mukautukset tallennettiin onnistuneesti",
+    );
+  });
+
+  it("validates hex color format before submitting", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
+    const updateSpy = vi.spyOn(api, "updateSettings").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithProviders(<CustomizationPage />, { appContext: { isAdmin: true } });
+
+    const primaryInput = await screen.findByLabelText("Pääväri");
+    await user.clear(primaryInput);
+    await user.type(primaryInput, "blue");
+
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Virheellinen värikoodi (käytä muotoa #RRGGBB)",
+    );
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it("uploads and deletes custom logo with confirmation", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(
+      makeSettings({ system_name: "LTS ajanvaraus", logo_version: "" }),
+    );
+    const uploadSpy = vi.spyOn(api, "uploadLogo").mockResolvedValue({ logo_version: "hash999" });
+    const deleteSpy = vi.spyOn(api, "deleteLogo").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    const { container, appContext } = renderWithProviders(<CustomizationPage />, {
+      appContext: { isAdmin: true },
+    });
+
+    expect(await screen.findByText("Ei mukautettua logoa")).toBeInTheDocument();
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(fileInput).not.toBeNull();
+    const logoFile = new File(["<svg xmlns='http://www.w3.org/2000/svg'/>"], "club.svg", {
+      type: "image/svg+xml",
+    });
+    if (fileInput) {
+      await user.upload(fileInput, logoFile);
+    }
+
+    await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledWith(logoFile);
+    });
+    expect(appContext.setCustomization).toHaveBeenCalledWith(
+      expect.objectContaining({ logo_version: "hash999" }),
+    );
+    expect(screen.getByRole("img", { name: "LTS ajanvaraus" })).toHaveAttribute(
+      "src",
+      "/api/logo?v=hash999",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Poista logo" }));
+    await user.click(await screen.findByRole("button", { name: "Vahvista" }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalled();
+    });
+    expect(appContext.setCustomization).toHaveBeenCalledWith(
+      expect.objectContaining({ logo_version: "" }),
+    );
+    expect(await screen.findByText("Ei mukautettua logoa")).toBeInTheDocument();
+  });
+});

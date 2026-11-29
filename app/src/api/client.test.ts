@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, getErrorCode } from "./client";
+import { api, ApiError, getErrorCode, getLogoUrl } from "./client";
 
 describe("api client", () => {
   afterEach(() => {
@@ -23,7 +23,7 @@ describe("api client", () => {
     );
   });
 
-  it("normalizes Go null slices into empty arrays", async () => {
+  it("normalizes Go null slices and missing customization strings", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response("null", { status: 200 }))
       .mockResolvedValueOnce(new Response("null", { status: 200 }))
@@ -44,6 +44,42 @@ describe("api client", () => {
     const settings = await api.getSettings();
     expect(settings.groups).toEqual([]);
     expect(settings.user_details).toEqual([]);
+    expect(settings.system_name).toBe("");
+    expect(settings.primary_color).toBe("");
+    expect(settings.secondary_color).toBe("");
+    expect(settings.logo_version).toBe("");
+  });
+
+  it("uploads and deletes logo and formats versioned logo URL", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ logo_version: "deadbeef" }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(new Response("", { status: 200 }));
+
+    const file = new File([new Uint8Array([1, 2, 3])], "club.png", { type: "image/png" });
+    const uploaded = await api.uploadLogo(file);
+    expect(uploaded).toEqual({ logo_version: "deadbeef" });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/upload_logo",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "same-origin",
+        body: expect.any(FormData),
+      }),
+    );
+
+    await api.deleteLogo();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/delete_logo",
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    expect(getLogoUrl("")).toBeNull();
+    expect(getLogoUrl("deadbeef")).toBe("/api/logo?v=deadbeef");
   });
 
   it("handles empty 200 responses on void endpoints", async () => {

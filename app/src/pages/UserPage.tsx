@@ -247,7 +247,7 @@ export function UserPage() {
                 >
                   <Table size="small">
                     <TableHead>
-                      <TableRow sx={{ bgcolor: "grey.100" }}>
+                      <TableRow sx={{ bgcolor: "action.hover" }}>
                         <TableCell sx={{ fontWeight: 700 }}>{t("time")}</TableCell>
                         <TableCell sx={{ fontWeight: 700 }}>{t("court")}</TableCell>
                         {isAdminUser && (

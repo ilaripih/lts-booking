@@ -163,7 +163,7 @@ export function MyBookingsPage() {
                   >
                     <Table size="small">
                       <TableHead>
-                        <TableRow sx={{ bgcolor: "grey.100" }}>
+                        <TableRow sx={{ bgcolor: "action.hover" }}>
                           <TableCell sx={{ fontWeight: 700 }}>{t("time")}</TableCell>
                           <TableCell sx={{ fontWeight: 700 }}>{t("court")}</TableCell>
                           <TableCell sx={{ fontWeight: 700 }}>{t("customer")}</TableCell>
@@ -214,7 +214,7 @@ export function MyBookingsPage() {
                 >
                   <Table size="small">
                     <TableHead>
-                      <TableRow sx={{ bgcolor: "grey.100" }}>
+                      <TableRow sx={{ bgcolor: "action.hover" }}>
                         <TableCell sx={{ fontWeight: 700 }}>{t("time")}</TableCell>
                         <TableCell sx={{ fontWeight: 700 }}>{t("court")}</TableCell>
                         {isAdmin && <TableCell sx={{ fontWeight: 700 }}>{t("customer")}</TableCell>}

@@ -157,6 +157,27 @@
     "fields": "Kentät",
     "add_group": "Lisää kategoria",
     "previous_day": "Edellinen päivä",
-    "next_day": "Seuraava päivä"
+    "next_day": "Seuraava päivä",
+    "customization": "Mukauttaminen",
+    "system_name": "Järjestelmän nimi",
+    "system_name_help": "Näytetään yläpalkissa ja selaimen välilehdellä. Tyhjänä käytetään oletusnimeä \"Ajanvaraus\".",
+    "color_scheme": "Väriteema",
+    "primary_color": "Pääväri",
+    "secondary_color": "Toissijainen väri",
+    "reset_default_colors": "Palauta oletusvärit",
+    "color_preview": "Esikatselu",
+    "customization_updated": "Mukautukset tallennettiin onnistuneesti",
+    "logo": "Logo",
+    "logo_help": "Näytetään sivuston kuvakkeena (favicon), kirjautumissivulla ja valikossa. Sallitut muodot: PNG ja SVG (maks. 512 kt).",
+    "upload_logo": "Lataa logo",
+    "delete_logo": "Poista logo",
+    "delete_logo_confirm": "Haluatko varmasti poistaa mukautetun logon?",
+    "logo_uploaded": "Logo tallennettiin onnistuneesti",
+    "logo_deleted": "Logo poistettiin onnistuneesti",
+    "no_custom_logo": "Ei mukautettua logoa",
+    "invalid_system_name": "Virheellinen järjestelmän nimi (maks. 100 merkkiä)",
+    "invalid_color": "Virheellinen värikoodi (käytä muotoa #RRGGBB)",
+    "invalid_logo_format": "Virheellinen kuvatiedosto. Käytä turvallista PNG- tai SVG-tiedostoa.",
+    "logo_too_large": "Logotiedosto on liian suuri (maks. 512 kt)"
   }
 }

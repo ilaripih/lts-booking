@@ -1,6 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { api } from "../api/client";
-import type { Court, SessionUser } from "../types/api";
+import { api, getLogoUrl } from "../api/client";
+import { t } from "../i18n/localize";
+import { DEFAULT_PRIMARY_COLOR, HEX_COLOR_PATTERN } from "../theme";
+import type { Court, SessionUser, SystemCustomization } from "../types/api";
+
+export const DEFAULT_CUSTOMIZATION: SystemCustomization = {
+  system_name: "",
+  primary_color: "",
+  secondary_color: "",
+  logo_version: "",
+};
 
 export interface AppContextValue {
   user: SessionUser | null;
@@ -8,19 +17,48 @@ export interface AppContextValue {
   sessionLoading: boolean;
   courts: Court[];
   courtsLoading: boolean;
+  customization: SystemCustomization;
   setUser: (user: SessionUser | null) => void;
+  setCustomization: (customization: SystemCustomization) => void;
   refreshSession: () => Promise<void>;
   refreshCourts: () => Promise<void>;
+  refreshCustomization: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
+
+function syncDocumentMetadata(customization: SystemCustomization): void {
+  const title = customization.system_name || t("lts_booking");
+  document.title = title;
+
+  const logoUrl = getLogoUrl(customization.logo_version);
+  let iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!iconLink) {
+    iconLink = document.createElement("link");
+    iconLink.rel = "icon";
+    document.head.appendChild(iconLink);
+  }
+  iconLink.href = logoUrl ?? "/favicon.ico";
+
+  const themeColor = HEX_COLOR_PATTERN.test(customization.primary_color)
+    ? customization.primary_color
+    : DEFAULT_PRIMARY_COLOR;
+  let themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!themeColorMeta) {
+    themeColorMeta = document.createElement("meta");
+    themeColorMeta.name = "theme-color";
+    document.head.appendChild(themeColorMeta);
+  }
+  themeColorMeta.content = themeColor;
+}
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [courts, setCourts] = useState<Court[]>([]);
   const [courtsLoading, setCourtsLoading] = useState(true);
+  const [customization, setCustomization] = useState<SystemCustomization>(DEFAULT_CUSTOMIZATION);
 
   async function refreshSession() {
     try {
@@ -44,6 +82,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function refreshCustomization() {
+    try {
+      const settings = await api.getSettings();
+      setCustomization({
+        system_name: settings.system_name,
+        primary_color: settings.primary_color,
+        secondary_color: settings.secondary_color,
+        logo_version: settings.logo_version,
+      });
+    } catch {
+      // Keep previous customization state if fetch fails temporarily.
+    }
+  }
+
   async function logout() {
     try {
       await api.logout();
@@ -56,9 +108,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     async function loadInitial() {
-      const [sessionResult, courtsResult] = await Promise.allSettled([
+      const [sessionResult, courtsResult, settingsResult] = await Promise.allSettled([
         api.getSession(),
         api.getCourts(),
+        api.getSettings(),
       ]);
 
       if (!active) {
@@ -76,6 +129,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCourts(courtsResult.value);
       }
       setCourtsLoading(false);
+
+      if (settingsResult.status === "fulfilled") {
+        setCustomization({
+          system_name: settingsResult.value.system_name,
+          primary_color: settingsResult.value.primary_color,
+          secondary_color: settingsResult.value.secondary_color,
+          logo_version: settingsResult.value.logo_version,
+        });
+      }
     }
 
     void loadInitial();
@@ -84,6 +146,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    syncDocumentMetadata(customization);
+  }, [customization]);
 
   const isAdmin = user?.level === "admin";
 
@@ -95,9 +161,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         sessionLoading,
         courts,
         courtsLoading,
+        customization,
         setUser,
+        setCustomization,
         refreshSession,
         refreshCourts,
+        refreshCustomization,
         logout,
       }}
     >

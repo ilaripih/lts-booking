@@ -70,7 +70,14 @@ export interface CustomUserDetail {
   restricted: boolean;
 }
 
-export interface Settings {
+export interface SystemCustomization {
+  system_name: string;
+  primary_color: string;
+  secondary_color: string;
+  logo_version: string;
+}
+
+export interface Settings extends SystemCustomization {
   _id?: string;
   open_registration: boolean;
   user_details: CustomUserDetail[];

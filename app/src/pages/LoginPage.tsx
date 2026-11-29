@@ -13,7 +13,7 @@ import {
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { api, getErrorCode, getLogoUrl } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { t } from "../i18n/localize";
 import type { SessionUser } from "../types/api";
@@ -25,7 +25,7 @@ function isUserDetailsMissing(user: SessionUser): boolean {
 }
 
 export function LoginPage() {
-  const { user, sessionLoading, setUser } = useApp();
+  const { user, sessionLoading, setUser, customization } = useApp();
   const location = useLocation();
 
   const [username, setUsername] = useState("");
@@ -34,6 +34,9 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [postLoginPath, setPostLoginPath] = useState<string | null>(null);
+
+  const logoUrl = getLogoUrl(customization.logo_version);
+  const appTitle = customization.system_name || t("lts_booking");
 
   useEffect(() => {
     let active = true;
@@ -118,6 +121,23 @@ export function LoginPage() {
   return (
     <Card sx={{ maxWidth: 480, mx: "auto", mt: { xs: 1, sm: 4 } }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
+        {logoUrl && (
+          <Box sx={{ display: "flex", justifyContent: "center", mb: 2.5 }}>
+            <Box
+              component="img"
+              src={logoUrl}
+              alt={appTitle}
+              sx={{
+                maxHeight: 88,
+                maxWidth: "100%",
+                width: "auto",
+                objectFit: "contain",
+                display: "block",
+              }}
+            />
+          </Box>
+        )}
+
         <Typography variant="h1" sx={{ mb: 1.5 }}>
           {t("login_or_sign_up")}
         </Typography>

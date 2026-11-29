@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
-import { renderWithProviders } from "../test/renderWithProviders";
+import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
 import type { User } from "../types/api";
 import { LoginPage } from "./LoginPage";
 
@@ -29,25 +29,34 @@ describe("LoginPage", () => {
   });
 
   it("shows signup button only when open_registration is enabled", async () => {
-    vi.spyOn(api, "getSettings").mockResolvedValue({
-      open_registration: true,
-      groups: [],
-      user_details: [],
-      help_text: "",
-    });
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: true }));
 
     renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
 
     expect(await screen.findByRole("button", { name: "Rekisteröidy" })).toBeInTheDocument();
   });
 
-  it("shows localized validation error when fields are empty", async () => {
-    vi.spyOn(api, "getSettings").mockResolvedValue({
-      open_registration: false,
-      groups: [],
-      user_details: [],
-      help_text: "",
+  it("renders custom logo on login page when logo_version is set", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
+
+    renderWithProviders(<LoginPage />, {
+      initialEntries: ["/login"],
+      appContext: {
+        customization: {
+          system_name: "LTS ajanvaraus",
+          primary_color: "",
+          secondary_color: "",
+          logo_version: "abc123",
+        },
+      },
     });
+
+    const img = await screen.findByRole("img", { name: "LTS ajanvaraus" });
+    expect(img).toHaveAttribute("src", "/api/logo?v=abc123");
+  });
+
+  it("shows localized validation error when fields are empty", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
 
     const user = userEvent.setup();
     renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
@@ -58,12 +67,7 @@ describe("LoginPage", () => {
   });
 
   it("redirects to /settings/:username when user email is missing", async () => {
-    vi.spyOn(api, "getSettings").mockResolvedValue({
-      open_registration: false,
-      groups: [],
-      user_details: [],
-      help_text: "",
-    });
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
     vi.spyOn(api, "login").mockResolvedValue(makeUser({ username: "pekka", email: "" }));
 
     const user = userEvent.setup();
@@ -85,12 +89,7 @@ describe("LoginPage", () => {
   });
 
   it("displays backend error when account is disabled", async () => {
-    vi.spyOn(api, "getSettings").mockResolvedValue({
-      open_registration: false,
-      groups: [],
-      user_details: [],
-      help_text: "",
-    });
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
     vi.spyOn(api, "login").mockRejectedValue(new ApiError(401, "account_disabled"));
 
     const user = userEvent.setup();

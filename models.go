@@ -87,4 +87,16 @@ type Settings struct {
 	UserDetails      []CustomUserDetail `json:"user_details" bson:"user_details"`
 	Groups           []string           `json:"groups" bson:"groups"`
 	HelpText         string             `json:"help_text" bson:"help_text"`
+	SystemName       string             `json:"system_name" bson:"system_name"`
+	PrimaryColor     string             `json:"primary_color" bson:"primary_color"`
+	SecondaryColor   string             `json:"secondary_color" bson:"secondary_color"`
+	LogoVersion      string             `json:"logo_version" bson:"logo_version"`
+}
+
+type Asset struct {
+	ID          string    `bson:"_id"`
+	ContentType string    `bson:"content_type"`
+	Data        []byte    `bson:"data"`
+	Hash        string    `bson:"hash"`
+	UpdatedAt   time.Time `bson:"updated_at"`
 }

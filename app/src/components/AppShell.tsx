@@ -6,6 +6,7 @@ import LoginIcon from "@mui/icons-material/Login";
 import LogoutIcon from "@mui/icons-material/Logout";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import MenuIcon from "@mui/icons-material/Menu";
+import PaletteIcon from "@mui/icons-material/Palette";
 import PeopleIcon from "@mui/icons-material/People";
 import SportsTennisIcon from "@mui/icons-material/SportsTennis";
 import {
@@ -23,8 +24,10 @@ import {
   Toolbar,
   Typography,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import { useState, type ReactNode } from "react";
 import { Link as RouterLink, useLocation } from "react-router";
+import { getLogoUrl } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { t } from "../i18n/localize";
 
@@ -38,9 +41,12 @@ interface NavItem {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, isAdmin } = useApp();
+  const { user, isAdmin, customization } = useApp();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const appTitle = customization.system_name || t("lts_booking");
+  const logoUrl = getLogoUrl(customization.logo_version);
 
   const navItems: NavItem[] = [
     {
@@ -89,6 +95,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             icon: <ListAltIcon />,
             matchPrefix: "/all-bookings",
           },
+          {
+            label: t("customization"),
+            to: "/customization",
+            icon: <PaletteIcon />,
+            matchPrefix: "/customization",
+          },
         ]
       : []),
     {
@@ -134,8 +146,29 @@ export function AppShell({ children }: { children: ReactNode }) {
   const drawerContent = (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <Toolbar sx={{ px: 2.5, gap: 1.5 }}>
-        <SportsTennisIcon color="primary" />
-        <Typography variant="h6" component="div" sx={{ fontWeight: 700, color: "text.primary" }}>
+        {logoUrl ? (
+          <Box
+            component="img"
+            src={logoUrl}
+            alt={appTitle}
+            sx={{
+              maxHeight: 36,
+              maxWidth: 120,
+              width: "auto",
+              objectFit: "contain",
+              flexShrink: 0,
+              display: "block",
+            }}
+          />
+        ) : (
+          <SportsTennisIcon color="primary" />
+        )}
+        <Typography
+          variant="h6"
+          component="div"
+          noWrap
+          sx={{ fontWeight: 700, color: "text.primary", minWidth: 0 }}
+        >
           {t("menu")}
         </Typography>
       </Toolbar>
@@ -150,19 +183,31 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={item.to}
                 selected={selected}
                 onClick={() => setMobileOpen(false)}
-                sx={{
+                sx={(theme) => ({
                   borderRadius: 2,
                   "&.Mui-selected": {
-                    bgcolor: "rgba(30, 86, 160, 0.1)",
-                    color: "primary.main",
+                    bgcolor: alpha(
+                      theme.palette.primary.main,
+                      theme.palette.mode === "dark" ? 0.22 : 0.1,
+                    ),
+                    color:
+                      theme.palette.mode === "dark"
+                        ? theme.palette.primary.light
+                        : theme.palette.primary.main,
                     "& .MuiListItemIcon-root": {
-                      color: "primary.main",
+                      color:
+                        theme.palette.mode === "dark"
+                          ? theme.palette.primary.light
+                          : theme.palette.primary.main,
                     },
                     "&:hover": {
-                      bgcolor: "rgba(30, 86, 160, 0.15)",
+                      bgcolor: alpha(
+                        theme.palette.primary.main,
+                        theme.palette.mode === "dark" ? 0.3 : 0.15,
+                      ),
                     },
                   },
-                }}
+                })}
               >
                 <ListItemIcon sx={{ minWidth: 38 }}>{item.icon}</ListItemIcon>
                 <ListItemText
@@ -205,12 +250,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
       <AppBar
         position="fixed"
-        sx={{
+        sx={(theme) => ({
           width: { md: `calc(100% - ${DRAWER_WIDTH}px)` },
           ml: { md: `${DRAWER_WIDTH}px` },
           bgcolor: "primary.main",
-          borderBottom: "1px solid rgba(255, 255, 255, 0.12)",
-        }}
+          color: "primary.contrastText",
+          borderBottom: `1px solid ${alpha(theme.palette.primary.contrastText, 0.14)}`,
+        })}
       >
         <Toolbar>
           <IconButton
@@ -223,17 +269,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             <MenuIcon />
           </IconButton>
           <Typography variant="h6" noWrap component="div" sx={{ fontWeight: 700, flexGrow: 1 }}>
-            {t("lts_booking")}
+            {appTitle}
           </Typography>
           {user && (
             <Chip
               label={user.name || user.username}
               size="small"
-              sx={{
-                bgcolor: "rgba(255, 255, 255, 0.18)",
-                color: "common.white",
+              sx={(theme) => ({
+                bgcolor: alpha(theme.palette.primary.contrastText, 0.16),
+                color: "primary.contrastText",
                 fontWeight: 600,
-              }}
+              })}
             />
           )}
         </Toolbar>
@@ -266,7 +312,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             "& .MuiDrawer-paper": {
               boxSizing: "border-box",
               width: DRAWER_WIDTH,
-              borderRight: "1px solid rgba(15, 23, 42, 0.08)",
+              borderRight: "1px solid",
+              borderColor: "divider",
             },
           }}
         >
