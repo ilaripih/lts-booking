@@ -19,7 +19,7 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
 - [x] **1. Dev Environment (Backend & MongoDB) & Mock Data**
   - Add idempotent MongoDB mock data seeding (`mock-data/seed.js`) with realistic Finnish users (`admin`/`admin123`, `matti`/`password123`, `liisa`/`password123`, `pekka`/`password123`, `vanha`/`password123`), courts (with groups, hour precision, linked targets), custom user details (including dropdown, dependency, unique, restricted), settings, and dynamic relative-date one-off + weekly recurring bookings.
   - Add `Dockerfile.dev` and update `docker-compose.yml` so MongoDB, automatic mock seeding, and the Go backend start cleanly with healthchecks.
-- [ ] **2. Frontend Scaffold, Docker Dev Service & Oxc Tooling Setup**
+- [x] **2. Frontend Scaffold, Docker Dev Service & Oxc Tooling Setup**
   - Replace legacy Polymer/Bower/ESLint files in `app/` with a clean Vite 8 + React 19 + TypeScript + MUI 9 scaffold (keeping existing brand image assets in `app/public/`).
   - Add `app/Dockerfile.dev` and wire the `frontend` Vite dev service into `docker-compose.yml` on `http://localhost:8080` with `/api` proxying and HMR.
   - Configure Oxc React Compiler (`@vitejs/plugin-react` `{ compiler: true }` + `oxc-transform-react`), Oxlint (`.oxlintrc.json` with `oxlint-tsgolint` type-aware & React Compiler rules), and Oxfmt (`.oxfmtrc.json`).
