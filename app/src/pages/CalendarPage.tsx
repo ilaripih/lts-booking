@@ -466,7 +466,7 @@ export function CalendarPage() {
                                     whiteSpace: "nowrap",
                                   })}
                                 >
-                                  {cell.booking.title}
+                                  {cell.booking.title || t("booked")}
                                 </MuiLink>
                               ) : (
                                 <Typography
@@ -481,7 +481,7 @@ export function CalendarPage() {
                                     whiteSpace: "nowrap",
                                   }}
                                 >
-                                  {cell.booking.title}
+                                  {cell.booking.title || t("booked")}
                                 </Typography>
                               ))}
                           </TableCell>

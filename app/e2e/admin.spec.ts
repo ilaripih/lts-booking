@@ -10,6 +10,11 @@ test.describe("Admin Management Views", () => {
     await loginAs(page, "admin", "admin123");
     await expect(page).toHaveURL(/\/calendar$/);
 
+    // Admin sees all booking titles, including regular users' names and custom titles.
+    await expect(page.getByRole("link", { name: "Matti Meikäläinen" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Liisa Virtanen" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Juniorivalmennus" }).first()).toBeVisible();
+
     // Courts & Court Editor (including numeric constraint inputs with full labels)
     await page.goto("/courts");
     await expect(page.getByText("Sisäkentät").first()).toBeVisible();
