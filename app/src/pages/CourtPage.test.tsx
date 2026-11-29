@@ -1,0 +1,114 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import { renderWithProviders } from "../test/renderWithProviders";
+import type { Court } from "../types/api";
+import { CourtPage } from "./CourtPage";
+
+const EXISTING_COURT: Court = {
+  _id: "507f1f77bcf86cd799439011",
+  name: "Kenttä 1",
+  booking_text: "Sisäkenttä",
+  max_booking_length: 2,
+  max_bookings: 4,
+  cancellation_period: 12,
+  week_days_open: 420,
+  week_days_close: 1320,
+  saturday_open: 480,
+  saturday_close: 1260,
+  sunday_open: 540,
+  sunday_close: 1200,
+  group: "Sisäkentät",
+  targets: [],
+  hour_precision: false,
+};
+
+describe("CourtPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders full labels and numerical inputs for booking constraints", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue({
+      open_registration: true,
+      groups: ["Sisäkentät", "Ulkokentät"],
+      user_details: [],
+      help_text: "",
+    });
+    vi.spyOn(api, "getCourt").mockResolvedValue(EXISTING_COURT);
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/court/:courtId" element={<CourtPage />} />
+      </Routes>,
+      {
+        initialEntries: [`/court/${EXISTING_COURT._id}`],
+        appContext: { isAdmin: true, courts: [EXISTING_COURT] },
+      },
+    );
+
+    const maxLengthInput = await screen.findByLabelText("Varauksen maksimikesto (tuntia)");
+    const maxBookingsInput = screen.getByLabelText(
+      "Voimassaolevien varausten maksimimäärä per käyttäjä",
+    );
+    const cancellationInput = screen.getByLabelText(
+      "Viimeinen peruutusmahdollisuus (tunteja ennen varauksen alkua)",
+    );
+
+    expect(maxLengthInput).toHaveAttribute("type", "number");
+    expect(maxLengthInput).toHaveValue(2);
+    expect(maxBookingsInput).toHaveAttribute("type", "number");
+    expect(maxBookingsInput).toHaveValue(4);
+    expect(cancellationInput).toHaveAttribute("type", "number");
+    expect(cancellationInput).toHaveValue(12);
+  });
+
+  it("validates HH:MM format and submits numeric values to saveCourt", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue({
+      open_registration: true,
+      groups: ["Sisäkentät"],
+      user_details: [],
+      help_text: "",
+    });
+    const saveSpy = vi.spyOn(api, "saveCourt").mockResolvedValue({ _id: "newid123" });
+
+    const user = userEvent.setup();
+    const { appContext } = renderWithProviders(
+      <Routes>
+        <Route path="/court/:courtId" element={<CourtPage />} />
+        <Route path="/courts" element={<div>Courts List</div>} />
+      </Routes>,
+      {
+        initialEntries: ["/court/new"],
+        appContext: { isAdmin: true, courts: [EXISTING_COURT] },
+      },
+    );
+
+    const nameInput = await screen.findByLabelText(/Nimi/i);
+    await user.type(nameInput, "Padel 2");
+
+    const maxLengthInput = screen.getByLabelText("Varauksen maksimikesto (tuntia)");
+    await user.clear(maxLengthInput);
+    await user.type(maxLengthInput, "3");
+
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          _id: "new",
+          name: "Padel 2",
+          max_booking_length: 3,
+          max_bookings: 4,
+          cancellation_period: 12,
+          week_days_open: 420,
+          week_days_close: 1320,
+        }),
+      );
+    });
+    expect(appContext.refreshCourts).toHaveBeenCalled();
+    expect(await screen.findByText("Courts List")).toBeInTheDocument();
+  });
+});

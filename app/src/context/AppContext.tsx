@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { api } from "../api/client";
 import type { Court, SessionUser } from "../types/api";
 
-interface AppContextValue {
+export interface AppContextValue {
   user: SessionUser | null;
   isAdmin: boolean;
   sessionLoading: boolean;
@@ -14,7 +14,7 @@ interface AppContextValue {
   logout: () => Promise<void>;
 }
 
-const AppContext = createContext<AppContextValue | null>(null);
+export const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);

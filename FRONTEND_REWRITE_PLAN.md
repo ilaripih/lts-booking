@@ -50,3 +50,12 @@ Complete rewrite of the `lts-booking` frontend from deprecated Polymer to a mode
   - Run Oxlint (including type-aware & React Compiler rules), Oxfmt check, and Vite production build (`npm run build`).
   - Run `docker compose up --build` and verify full end-to-end flow: MongoDB seeding, Go backend API, Vite frontend serving on `http://localhost:8080`, login as admin and regular user, calendar, booking, editing, courts, users, and settings.
   - Open Pull Request against `master`.
+- [x] **8. Vitest Unit & Component Tests**
+  - Configure Vitest (`vitest.config.ts`) with `jsdom`, `@testing-library/react`, `@testing-library/user-event`, and `@testing-library/jest-dom`.
+  - Add unit tests for `dateTime.ts`, `localize.ts`, and `api/client.ts`.
+  - Add component tests for `LoginPage`, `CalendarPage`, `BookPage`, `CourtPage`, `SettingsPage`, `RequiredUserDetailsPage`, and `MyBookingsPage` (including regression tests for fixed bugs).
+- [ ] **9. Playwright E2E Test Suite**
+  - Configure `@playwright/test` (`app/playwright.config.ts`) and add comprehensive E2E specs under `app/e2e/`.
+  - Verify full E2E suite runs cleanly against `docker compose up --build`.
+- [ ] **10. GitHub Actions CI Workflow**
+  - Add `.github/workflows/ci.yml` running Oxlint, Oxfmt check, TypeScript typecheck, Vite build, Vitest unit/component tests, and Playwright E2E tests against Docker Compose.

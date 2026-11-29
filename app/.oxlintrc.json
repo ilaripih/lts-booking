@@ -16,5 +16,5 @@
   "env": {
     "browser": true
   },
-  "ignorePatterns": ["dist/**", "images_*/**"]
+  "ignorePatterns": ["dist/**", "images_*/**", "playwright-report/**", "test-results/**"]
 }
