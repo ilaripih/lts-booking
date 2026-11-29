@@ -301,38 +301,71 @@ export function CourtPage() {
                 disabled={saving}
               />
 
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              <Box>
+                <Typography
+                  component="label"
+                  htmlFor="max_booking_length"
+                  variant="subtitle2"
+                  sx={{ display: "block", mb: 0.75, fontWeight: 600 }}
+                >
+                  {t("max_booking_length")}
+                </Typography>
                 <TextField
                   id="max_booking_length"
-                  label={t("max_booking_length")}
+                  type="number"
+                  size="small"
                   value={form.max_booking_length}
                   onChange={(e) => setField("max_booking_length", e.target.value)}
                   required
-                  fullWidth
                   disabled={saving}
-                  slotProps={{ htmlInput: { inputMode: "numeric" } }}
+                  sx={{ width: 160 }}
+                  slotProps={{ htmlInput: { min: 0, step: 1, inputMode: "numeric" } }}
                 />
+              </Box>
+
+              <Box>
+                <Typography
+                  component="label"
+                  htmlFor="max_bookings"
+                  variant="subtitle2"
+                  sx={{ display: "block", mb: 0.75, fontWeight: 600 }}
+                >
+                  {t("max_bookings")}
+                </Typography>
                 <TextField
                   id="max_bookings"
-                  label={t("max_bookings")}
+                  type="number"
+                  size="small"
                   value={form.max_bookings}
                   onChange={(e) => setField("max_bookings", e.target.value)}
                   required
-                  fullWidth
                   disabled={saving}
-                  slotProps={{ htmlInput: { inputMode: "numeric" } }}
+                  sx={{ width: 160 }}
+                  slotProps={{ htmlInput: { min: 0, step: 1, inputMode: "numeric" } }}
                 />
+              </Box>
+
+              <Box>
+                <Typography
+                  component="label"
+                  htmlFor="cancellation_period"
+                  variant="subtitle2"
+                  sx={{ display: "block", mb: 0.75, fontWeight: 600 }}
+                >
+                  {t("cancellation_period")}
+                </Typography>
                 <TextField
                   id="cancellation_period"
-                  label={t("cancellation_period")}
+                  type="number"
+                  size="small"
                   value={form.cancellation_period}
                   onChange={(e) => setField("cancellation_period", e.target.value)}
                   required
-                  fullWidth
                   disabled={saving}
-                  slotProps={{ htmlInput: { inputMode: "numeric" } }}
+                  sx={{ width: 160 }}
+                  slotProps={{ htmlInput: { min: 0, step: 1, inputMode: "numeric" } }}
                 />
-              </Stack>
+              </Box>
 
               <Box>
                 <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
