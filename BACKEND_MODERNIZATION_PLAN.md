@@ -25,7 +25,7 @@ Upgrade the `lts-booking` Go backend and development stack to MongoDB 9 and Go 1
   - Update `mock-data/seed.js` for `mongosh` compatibility (`countDocuments()` instead of deprecated `count()`).
   - Update `.dockerignore` for plan/test files.
 
-- [ ] **2. Upgrade & Replace Go Dependencies (`mongo-driver/v2`, `gorilla/sessions`, `x/crypto`)**
+- [x] **2. Upgrade & Replace Go Dependencies (`mongo-driver/v2`, `gorilla/sessions`, `x/crypto`)**
   - Replace unmaintained `gopkg.in/mgo.v2` with official `go.mongodb.org/mongo-driver/v2` (`v2.10.1`).
   - Upgrade `github.com/gorilla/sessions` to `v1.4.0` and remove deprecated `github.com/gorilla/context` (`context.ClearHandler`).
   - Upgrade `golang.org/x/crypto` to `v0.59.0`.

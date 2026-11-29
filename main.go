@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/csv"
 	"encoding/json"
@@ -8,18 +9,19 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/gorilla/context"
 	"github.com/gorilla/sessions"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"golang.org/x/crypto/acme/autocert"
 	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/mgo.v2"
-	"gopkg.in/mgo.v2/bson"
 )
 
 type CustomField struct {
@@ -43,7 +45,7 @@ type User struct {
 }
 
 type Court struct {
-	Id                 bson.ObjectId   `json:"_id" bson:"_id"`
+	Id                 bson.ObjectID   `json:"_id" bson:"_id"`
 	Name               string          `json:"name" bson:"name"`
 	BookingText        string          `json:"booking_text" bson:"booking_text"`
 	MaxBookingLength   int             `json:"max_booking_length" bson:"max_booking_length"`
@@ -57,7 +59,7 @@ type Court struct {
 	SundayClose        int             `json:"sunday_close" bson:"sunday_close"`
 	CreatedAt          time.Time       `bson:"created_at" json:"-"`
 	Group              string          `json:"group" bson:"group"`
-	Targets            []bson.ObjectId `json:"targets" bson:"targets"`
+	Targets            []bson.ObjectID `json:"targets" bson:"targets"`
 	HourPrecision      bool            `json:"hour_precision" bson:"hour_precision"`
 }
 
@@ -67,10 +69,10 @@ type Cancellation struct {
 }
 
 type Booking struct {
-	Id            bson.ObjectId  `json:"_id" bson:"_id"`
+	Id            bson.ObjectID  `json:"_id" bson:"_id"`
 	UserName      string         `json:"username" bson:"username"`
 	Title         string         `json:"title" bson:"title"`
-	CourtId       bson.ObjectId  `json:"court_id" bson:"court_id"`
+	CourtId       bson.ObjectID  `json:"court_id" bson:"court_id"`
 	Begin         time.Time      `json:"begin" bson:"begin"`
 	End           time.Time      `json:"end" bson:"end"`
 	CreatedAt     time.Time      `bson:"created_at" json:"-"`
@@ -78,7 +80,7 @@ type Booking struct {
 	ExpiresAt     *time.Time     `bson:"expires_at" json:"expires_at"`
 	PaymentType   string         `bson:"payment_type" json:"payment_type"`
 	WeekDay       int            `bson:"weekday" json:"weekday"`
-	Parent        *bson.ObjectId `json:"parent" bson:"parent"`
+	Parent        *bson.ObjectID `json:"parent" bson:"parent,omitempty"`
 	Cancellations []Cancellation `json:"cancellations" bson:"cancellations"`
 	ExtraInfo     string         `json:"extra_info" bson:"extra_info"`
 }
@@ -94,18 +96,18 @@ type CustomUserDetail struct {
 	Options    []string              `json:"options" bson:"options"`
 	Dependency *UserDetailDependency `json:"dependency" bson:"dependency"`
 	Unique     bool                  `json:"unique" bson:"unique"`
-	Restricted bool                  `json:"restricted"`
+	Restricted bool                  `json:"restricted" bson:"restricted"`
 }
 
 type Settings struct {
-	Id               bson.ObjectId      `json:"_id" bson:"_id"`
+	Id               bson.ObjectID      `json:"_id" bson:"_id"`
 	OpenRegistration bool               `json:"open_registration" bson:"open_registration"`
 	UserDetails      []CustomUserDetail `json:"user_details" bson:"user_details"`
 	Groups           []string           `json:"groups" bson:"groups"`
 	HelpText         string             `json:"help_text" bson:"help_text"`
 }
 
-var mongo *mgo.Session
+var mongoDB *mongo.Database
 var appDir = "./app"
 var store = sessions.NewCookieStore([]byte("lts-cookie-store"))
 var loc *time.Location
@@ -120,13 +122,11 @@ func checkPasswordHash(password, hash string) bool {
 	return err == nil
 }
 
-func getUser(username string) (*User, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+func getUser(ctx context.Context, username string) (*User, error) {
+	c := mongoDB.Collection("users")
 
 	var user User
-	err := c.Find(bson.M{"username": username}).One(&user)
+	err := c.FindOne(ctx, bson.M{"username": username}).Decode(&user)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func getUser(username string) (*User, error) {
 func saveSession(w http.ResponseWriter, r *http.Request, user *User) error {
 	sess, err := store.Get(r, "user")
 	if err != nil {
-		log.Println("Could not save user session")
+		log.Println("Could not get user session:", err)
 		return err
 	}
 
@@ -148,12 +148,15 @@ func saveSession(w http.ResponseWriter, r *http.Request, user *User) error {
 	sess.Values["phone_number"] = user.PhoneNumber
 	sess.Values["lts_member"] = user.LtsMember
 	sess.Values["level"] = user.Level
-	sess.Save(r, w)
+	if err := sess.Save(r, w); err != nil {
+		log.Println("Could not save user session:", err)
+		return err
+	}
 
 	return nil
 }
 
-func myHandler(fn func(http.ResponseWriter, *http.Request, map[string]interface{}, *sessions.Session) (int, error), auth string, required ...string) http.HandlerFunc {
+func myHandler(fn func(http.ResponseWriter, *http.Request, map[string]any, *sessions.Session) (int, error), auth string, required ...string) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sess, err := store.Get(r, "user")
 		if err != nil {
@@ -175,7 +178,7 @@ func myHandler(fn func(http.ResponseWriter, *http.Request, map[string]interface{
 
 		defer r.Body.Close()
 
-		var m map[string]interface{}
+		var m map[string]any
 		if r.Header.Get("Content-Type") == "application/json" {
 			decoder := json.NewDecoder(r.Body)
 			if err := decoder.Decode(&m); err != nil {
@@ -185,7 +188,7 @@ func myHandler(fn func(http.ResponseWriter, *http.Request, map[string]interface{
 			}
 		}
 		if m == nil {
-			m = make(map[string]interface{})
+			m = make(map[string]any)
 		}
 
 		if err := r.ParseForm(); err != nil {
@@ -225,14 +228,12 @@ func myHandler(fn func(http.ResponseWriter, *http.Request, map[string]interface{
 	})
 }
 
-func getSettings(isAdmin bool) (*Settings, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("settings")
+func getSettings(ctx context.Context, isAdmin bool) (*Settings, error) {
+	c := mongoDB.Collection("settings")
 
 	var settings Settings
-	if err := c.Find(nil).One(&settings); err != nil {
-		if err.Error() == "not found" {
+	if err := c.FindOne(ctx, bson.M{}).Decode(&settings); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
 			settings.OpenRegistration = true
 		} else {
 			return nil, err
@@ -253,9 +254,10 @@ func getSettings(isAdmin bool) (*Settings, error) {
 	return &settings, nil
 }
 
-func signupHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func signupHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	isAdmin := (sess.Values["level"] == "admin")
-	settings, err := getSettings(isAdmin)
+	settings, err := getSettings(ctx, isAdmin)
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -273,10 +275,8 @@ func signupHandler(w http.ResponseWriter, r *http.Request, m map[string]interfac
 		return http.StatusBadRequest, errors.New("short_password")
 	}
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
-	count, err := c.Find(bson.M{"username": username}).Count()
+	c := mongoDB.Collection("users")
+	count, err := c.CountDocuments(ctx, bson.M{"username": username})
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -295,13 +295,18 @@ func signupHandler(w http.ResponseWriter, r *http.Request, m map[string]interfac
 	user.Password = hashedPassword
 	user.CreatedAt = now
 	user.Level = "user"
-	err = c.Insert(&user)
+	_, err = c.InsertOne(ctx, &user)
 	if err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return http.StatusBadRequest, errors.New("user_already_exists")
+		}
 		return http.StatusInternalServerError, err
 	}
 
 	if !isAdmin {
-		saveSession(w, r, &user)
+		if err := saveSession(w, r, &user); err != nil {
+			return http.StatusInternalServerError, err
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 
@@ -314,11 +319,11 @@ func signupHandler(w http.ResponseWriter, r *http.Request, m map[string]interfac
 	return http.StatusOK, nil
 }
 
-func loginHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func loginHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	username := m["username"].(string)
 	password := m["password"].(string)
 
-	user, err := getUser(username)
+	user, err := getUser(r.Context(), username)
 	if err != nil || !checkPasswordHash(password, user.Password) {
 		return http.StatusUnauthorized, errors.New("invalid_credentials")
 	}
@@ -326,7 +331,9 @@ func loginHandler(w http.ResponseWriter, r *http.Request, m map[string]interface
 		return http.StatusUnauthorized, errors.New("account_disabled")
 	}
 
-	saveSession(w, r, user)
+	if err := saveSession(w, r, user); err != nil {
+		return http.StatusInternalServerError, err
+	}
 	w.Header().Set("Content-Type", "application/json")
 
 	encoder := json.NewEncoder(w)
@@ -346,9 +353,12 @@ func logoutHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess.Values = make(map[interface{}]interface{})
+	sess.Values = make(map[any]any)
 	sess.Options.MaxAge = -1
-	sess.Save(r, w)
+	if err := sess.Save(r, w); err != nil {
+		log.Println("Could not save user session:", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 func sessionHandler(w http.ResponseWriter, r *http.Request) {
@@ -362,7 +372,7 @@ func sessionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	encoder := json.NewEncoder(w)
 
-	m := make(map[string]interface{})
+	m := make(map[string]any)
 	if _, ok := session.Values["username"]; ok {
 		for key, value := range session.Values {
 			m[key.(string)] = value
@@ -376,8 +386,8 @@ func sessionHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func checkUniqueField(username, key, value string) error {
-	settings, err := getSettings(true)
+func checkUniqueField(ctx context.Context, username, key, value string) error {
+	settings, err := getSettings(ctx, true)
 	if err != nil || len(settings.UserDetails) == 0 {
 		return nil
 	}
@@ -392,11 +402,9 @@ func checkUniqueField(username, key, value string) error {
 		return nil
 	}
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+	c := mongoDB.Collection("users")
 	var user User
-	if err := c.Find(bson.M{
+	if err := c.FindOne(ctx, bson.M{
 		"username": bson.M{"$ne": username},
 		"custom": bson.M{
 			"$elemMatch": bson.M{
@@ -404,8 +412,8 @@ func checkUniqueField(username, key, value string) error {
 				"value": value,
 			},
 		},
-	}).One(&user); err != nil {
-		if err.Error() == "not found" {
+	}).Decode(&user); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
 			return nil
 		}
 		return err
@@ -413,8 +421,8 @@ func checkUniqueField(username, key, value string) error {
 	return errors.New("value_not_unique")
 }
 
-func getRestrictedFields() (map[string]bool, error) {
-	settings, err := getSettings(true)
+func getRestrictedFields(ctx context.Context) (map[string]bool, error) {
+	settings, err := getSettings(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -430,9 +438,9 @@ func getRestrictedFields() (map[string]bool, error) {
 	return ret, nil
 }
 
-func addRestrictedFields(arr []interface{}, restricted map[string]bool, c *mgo.Collection, username string) ([]interface{}, error) {
+func addRestrictedFields(ctx context.Context, arr []any, restricted map[string]bool, c *mongo.Collection, username string) ([]any, error) {
 	var user User
-	if err := c.Find(bson.M{"username": username}).One(&user); err != nil {
+	if err := c.FindOne(ctx, bson.M{"username": username}).Decode(&user); err != nil {
 		return nil, err
 	}
 
@@ -444,16 +452,15 @@ func addRestrictedFields(arr []interface{}, restricted map[string]bool, c *mgo.C
 	return arr, nil
 }
 
-func updateUserHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func updateUserHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	name := m["name"].(string)
 	email := m["email"].(string)
 	streetAddress := m["street_address"].(string)
 	postalCode := m["postal_code"].(string)
 	phoneNumber := m["phone_number"].(string)
 
-	var restrictedFields map[string]bool
-	var err error
-	restrictedFields, err = getRestrictedFields()
+	restrictedFields, err := getRestrictedFields(ctx)
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -464,20 +471,11 @@ func updateUserHandler(w http.ResponseWriter, r *http.Request, m map[string]inte
 	if !ok {
 		reqUsername = myUsername
 	}
-	if reqUsername == myUsername {
-		sess.Values["name"] = name
-		sess.Values["email"] = email
-		sess.Values["street_address"] = streetAddress
-		sess.Values["postal_code"] = postalCode
-		sess.Values["phone_number"] = phoneNumber
-		sess.Save(r, w)
-	} else if !isAdmin {
+	if reqUsername != myUsername && !isAdmin {
 		return http.StatusForbidden, errors.New("unauthorized")
 	}
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+	c := mongoDB.Collection("users")
 
 	updateObj := bson.M{
 		"name":           name,
@@ -487,20 +485,22 @@ func updateUserHandler(w http.ResponseWriter, r *http.Request, m map[string]inte
 		"phone_number":   phoneNumber,
 	}
 	if val, ok := m["custom"]; ok {
-		customArr := val.([]interface{})
+		customArr := val.([]any)
 		for _, v := range customArr {
-			obj := v.(map[string]interface{})
+			obj := v.(map[string]any)
 			objName := obj["name"].(string)
 			objVal := obj["value"].(string)
 			if !isAdmin && restrictedFields[objName] {
 				return http.StatusForbidden, fmt.Errorf("Only admin can set %q", objName)
 			}
-			if err := checkUniqueField(sess.Values["username"].(string), objName, objVal); err != nil {
-				return http.StatusBadRequest, err
+			if objVal != "" {
+				if err := checkUniqueField(ctx, reqUsername, objName, objVal); err != nil {
+					return http.StatusBadRequest, err
+				}
 			}
 		}
 		if !isAdmin {
-			customArr, err = addRestrictedFields(customArr, restrictedFields, c, reqUsername)
+			customArr, err = addRestrictedFields(ctx, customArr, restrictedFields, c, reqUsername)
 			if err != nil {
 				return http.StatusInternalServerError, err
 			}
@@ -508,27 +508,41 @@ func updateUserHandler(w http.ResponseWriter, r *http.Request, m map[string]inte
 		updateObj["custom"] = customArr
 	}
 
-	if err = c.Update(bson.M{"username": reqUsername}, bson.M{"$set": updateObj}); err != nil {
+	res, err := c.UpdateOne(ctx, bson.M{"username": reqUsername}, bson.M{"$set": updateObj})
+	if err != nil {
 		return http.StatusInternalServerError, err
+	}
+	if res.MatchedCount == 0 {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	if reqUsername == myUsername {
+		sess.Values["name"] = name
+		sess.Values["email"] = email
+		sess.Values["street_address"] = streetAddress
+		sess.Values["postal_code"] = postalCode
+		sess.Values["phone_number"] = phoneNumber
+		if err := sess.Save(r, w); err != nil {
+			return http.StatusInternalServerError, err
+		}
 	}
 
 	return http.StatusOK, nil
 }
 
-func updateUserPasswordHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func updateUserPasswordHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	newPassword := m["new_password"].(string)
 
 	if len(newPassword) < 6 {
 		return http.StatusBadRequest, errors.New("short_password")
 	}
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+	c := mongoDB.Collection("users")
 
 	checkCurrentPassword := true
 	isAdmin := (sess.Values["level"] == "admin")
-	username := sess.Values["username"]
+	username := sess.Values["username"].(string)
 	if isAdmin {
 		if val, ok := m["username"]; ok {
 			username = val.(string)
@@ -538,11 +552,11 @@ func updateUserPasswordHandler(w http.ResponseWriter, r *http.Request, m map[str
 
 	if checkCurrentPassword {
 		currentPassword := m["current_password"].(string)
-		var user bson.M
-		if err := c.Find(bson.M{"username": username}).One(&user); err != nil {
+		var user User
+		if err := c.FindOne(ctx, bson.M{"username": username}).Decode(&user); err != nil {
 			return http.StatusInternalServerError, err
 		}
-		if !checkPasswordHash(currentPassword, user["password"].(string)) {
+		if !checkPasswordHash(currentPassword, user.Password) {
 			return http.StatusUnauthorized, errors.New("invalid_current_password")
 		}
 	}
@@ -552,22 +566,32 @@ func updateUserPasswordHandler(w http.ResponseWriter, r *http.Request, m map[str
 		return http.StatusInternalServerError, err
 	}
 
-	if err := c.Update(bson.M{"username": username}, bson.M{
+	res, err := c.UpdateOne(ctx, bson.M{"username": username}, bson.M{
 		"$set": bson.M{"password": hashedPassword},
-	}); err != nil {
+	})
+	if err != nil {
 		return http.StatusInternalServerError, err
+	}
+	if res.MatchedCount == 0 {
+		return http.StatusNotFound, errors.New("not_found")
 	}
 
 	return http.StatusOK, nil
 }
 
-func courtsHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("courts")
+func courtsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
+	c := mongoDB.Collection("courts")
+
+	opts := options.Find().SetSort(bson.D{{Key: "group", Value: 1}, {Key: "name", Value: 1}})
+	cur, err := c.Find(ctx, bson.M{}, opts)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	defer cur.Close(ctx)
 
 	var courts []Court
-	if err := c.Find(bson.M{}).Sort("group", "name").All(&courts); err != nil {
+	if err := cur.All(ctx, &courts); err != nil {
 		return http.StatusInternalServerError, err
 	}
 
@@ -580,19 +604,17 @@ func courtsHandler(w http.ResponseWriter, r *http.Request, m map[string]interfac
 	return http.StatusOK, nil
 }
 
-func courtHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func courtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	idStr := m["_id"].(string)
-	if !bson.IsObjectIdHex(idStr) {
+	id, err := bson.ObjectIDFromHex(idStr)
+	if err != nil {
 		return http.StatusNotFound, errors.New("not_found")
 	}
-	id := bson.ObjectIdHex(idStr)
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("courts")
+	c := mongoDB.Collection("courts")
 
 	var court Court
-	if err := c.Find(bson.M{"_id": id}).One(&court); err != nil {
+	if err := c.FindOne(r.Context(), bson.M{"_id": id}).Decode(&court); err != nil {
 		return http.StatusNotFound, errors.New("not_found")
 	}
 
@@ -605,13 +627,12 @@ func courtHandler(w http.ResponseWriter, r *http.Request, m map[string]interface
 	return http.StatusOK, nil
 }
 
-func saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("courts")
+func saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
+	c := mongoDB.Collection("courts")
 
 	idStr := m["_id"].(string)
-	var id bson.ObjectId
+	var id bson.ObjectID
 	data := bson.M{
 		"name":                m["name"].(string),
 		"booking_text":        m["booking_text"].(string),
@@ -629,33 +650,45 @@ func saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]inter
 	}
 
 	if val, ok := m["targets"]; ok {
-		targets := val.([]interface{})
-		newTargets := make([]bson.ObjectId, len(targets))
+		targets := val.([]any)
+		newTargets := make([]bson.ObjectID, len(targets))
 		for i, target := range targets {
 			targetStr := target.(string)
-			if !bson.IsObjectIdHex(targetStr) {
+			targetID, err := bson.ObjectIDFromHex(targetStr)
+			if err != nil {
 				return http.StatusNotFound, errors.New("not_found")
 			}
-			newTargets[i] = bson.ObjectIdHex(targetStr)
+			newTargets[i] = targetID
 		}
 		data["targets"] = newTargets
 	}
 
 	if idStr == "new" {
-		id = bson.NewObjectId()
+		id = bson.NewObjectID()
 		data["_id"] = id
 		now := time.Now()
-		data["created_at"] = &now
-		if err := c.Insert(data); err != nil {
-			return http.StatusInternalServerError, errors.New("already_exists")
+		data["created_at"] = now
+		if _, err := c.InsertOne(ctx, data); err != nil {
+			if mongo.IsDuplicateKeyError(err) {
+				return http.StatusBadRequest, errors.New("already_exists")
+			}
+			return http.StatusInternalServerError, err
 		}
 	} else {
-		if !bson.IsObjectIdHex(idStr) {
+		var err error
+		id, err = bson.ObjectIDFromHex(idStr)
+		if err != nil {
 			return http.StatusNotFound, errors.New("not_found")
 		}
 
-		id = bson.ObjectIdHex(idStr)
-		if err := c.Update(bson.M{"_id": id}, bson.M{"$set": data}); err != nil {
+		res, err := c.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": data})
+		if err != nil {
+			if mongo.IsDuplicateKeyError(err) {
+				return http.StatusBadRequest, errors.New("already_exists")
+			}
+			return http.StatusInternalServerError, err
+		}
+		if res.MatchedCount == 0 {
 			return http.StatusNotFound, errors.New("not_found")
 		}
 	}
@@ -669,43 +702,43 @@ func saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]inter
 	return http.StatusOK, nil
 }
 
-func deleteCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func deleteCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	idStr := m["_id"].(string)
-	if !bson.IsObjectIdHex(idStr) {
+	id, err := bson.ObjectIDFromHex(idStr)
+	if err != nil {
 		return http.StatusNotFound, errors.New("not_found")
 	}
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("courts")
-
-	id := bson.ObjectIdHex(idStr)
-	if err := c.RemoveId(id); err != nil {
-		return http.StatusBadRequest, err
+	c := mongoDB.Collection("courts")
+	res, err := c.DeleteOne(r.Context(), bson.M{"_id": id})
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if res.DeletedCount == 0 {
+		return http.StatusBadRequest, errors.New("not_found")
 	}
 
 	return http.StatusOK, nil
 }
 
-func bookingHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func bookingHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	idStr := m["_id"].(string)
-	if !bson.IsObjectIdHex(idStr) {
+	id, err := bson.ObjectIDFromHex(idStr)
+	if err != nil {
 		return http.StatusNotFound, errors.New("not_found")
 	}
 
 	find := bson.M{
-		"_id": bson.ObjectIdHex(idStr),
+		"_id": id,
 	}
 	if sess.Values["level"] != "admin" {
 		find["username"] = sess.Values["username"]
 	}
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("bookings")
+	c := mongoDB.Collection("bookings")
 
 	var booking bson.M
-	if err := c.Find(find).One(&booking); err != nil {
+	if err := c.FindOne(r.Context(), find).Decode(&booking); err != nil {
 		return http.StatusNotFound, err
 	}
 
@@ -718,7 +751,8 @@ func bookingHandler(w http.ResponseWriter, r *http.Request, m map[string]interfa
 	return http.StatusOK, nil
 }
 
-func bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	beginStr := m["date_begin"].(string)
 	endStr := m["date_end"].(string)
 	const shortForm = "2006-01-02 15:04:05"
@@ -735,9 +769,7 @@ func bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interf
 		recurring = val.(bool)
 	}
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("bookings")
+	c := mongoDB.Collection("bookings")
 
 	find := bson.M{
 		"end": bson.M{"$lte": end},
@@ -754,10 +786,10 @@ func bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interf
 		find["begin"] = bson.M{"$gte": begin}
 	} else {
 		find["$or"] = []bson.M{
-			bson.M{
+			{
 				"begin": bson.M{"$gte": begin},
 			},
-			bson.M{
+			{
 				"weekday": int(begin.Weekday()),
 				"expires_at": bson.M{
 					"$not": bson.M{"$lte": end},
@@ -768,13 +800,14 @@ func bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interf
 
 	if val, ok := m["booking_type"]; ok {
 		bookingType := val.(string)
-		if bookingType == "one-off" {
-			find["weekday"] = bson.M{"$in": []interface{}{
+		switch bookingType {
+		case "one-off":
+			find["weekday"] = bson.M{"$in": []any{
 				nil, false, -1,
 			}}
-		} else if bookingType == "weekly" {
+		case "weekly":
 			find["weekday"] = bson.M{"$gte": 0}
-		} else {
+		default:
 			return http.StatusBadRequest, errors.New("invalid booking_type")
 		}
 	}
@@ -792,10 +825,11 @@ func bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interf
 	}
 	if val, ok := m["court_id"]; ok {
 		idStr := val.(string)
-		if !bson.IsObjectIdHex(idStr) {
+		courtID, err := bson.ObjectIDFromHex(idStr)
+		if err != nil {
 			return http.StatusNotFound, errors.New("not_found")
 		}
-		find["court_id"] = bson.ObjectIdHex(idStr)
+		find["court_id"] = courtID
 	}
 	isAdmin := (sess.Values["level"] == "admin")
 	if isAdmin {
@@ -818,16 +852,25 @@ func bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interf
 		}
 	}
 
-	sortDir := ""
+	sortOrder := 1
 	if val, ok := m["sort_desc"]; ok {
 		sortDesc := val.(bool)
 		if sortDesc {
-			sortDir = "-"
+			sortOrder = -1
 		}
 	}
 
+	opts := options.Find().
+		SetSort(bson.D{{Key: "begin", Value: sortOrder}}).
+		SetProjection(fields)
+	cur, err := c.Find(ctx, find, opts)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	defer cur.Close(ctx)
+
 	var bookings []bson.M
-	if err := c.Find(find).Sort(sortDir + "begin").Select(fields).All(&bookings); err != nil {
+	if err := cur.All(ctx, &bookings); err != nil {
 		return http.StatusInternalServerError, err
 	}
 
@@ -869,7 +912,7 @@ func generateTimestamp(date string, t int) (time.Time, error) {
 	return ts, nil
 }
 
-func hasFullUserDetails(sess *sessions.Session) bool {
+func hasFullUserDetails(ctx context.Context, sess *sessions.Session) bool {
 	required := []string{
 		"username",
 		"name",
@@ -885,16 +928,14 @@ func hasFullUserDetails(sess *sessions.Session) bool {
 		}
 	}
 
-	settings, err := getSettings(false)
+	settings, err := getSettings(ctx, false)
 	if err != nil || len(settings.UserDetails) == 0 {
 		return true
 	}
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+	c := mongoDB.Collection("users")
 	var user User
-	if err := c.Find(bson.M{"username": sess.Values["username"]}).One(&user); err != nil {
+	if err := c.FindOne(ctx, bson.M{"username": sess.Values["username"]}).Decode(&user); err != nil {
 		return false
 	}
 
@@ -931,16 +972,15 @@ func hasFullUserDetails(sess *sessions.Session) bool {
 	return true
 }
 
-func isCourtBooked(id bson.ObjectId, begin, end time.Time, c *mgo.Collection) (bool, error) {
-	var bookings []Booking
-	if err := c.Find(bson.M{
+func isCourtBooked(ctx context.Context, id bson.ObjectID, begin, end time.Time, c *mongo.Collection) (bool, error) {
+	cur, err := c.Find(ctx, bson.M{
 		"court_id": id,
 		"begin":    bson.M{"$lt": end},
 		"$or": []bson.M{
-			bson.M{
+			{
 				"end": bson.M{"$gt": begin},
 			},
-			bson.M{
+			{
 				"weekday": int(begin.Weekday()),
 				"expires_at": bson.M{
 					"$not": bson.M{"$lte": end},
@@ -955,7 +995,14 @@ func isCourtBooked(id bson.ObjectId, begin, end time.Time, c *mgo.Collection) (b
 				},
 			},
 		},
-	}).All(&bookings); err != nil {
+	})
+	if err != nil {
+		return false, err
+	}
+	defer cur.Close(ctx)
+
+	var bookings []Booking
+	if err := cur.All(ctx, &bookings); err != nil {
 		return false, err
 	}
 
@@ -976,9 +1023,10 @@ func isCourtBooked(id bson.ObjectId, begin, end time.Time, c *mgo.Collection) (b
 
 var bookHandlerMutex sync.Mutex
 
-func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	isAdmin := (sess.Values["level"] == "admin")
-	if !isAdmin && !hasFullUserDetails(sess) {
+	if !isAdmin && !hasFullUserDetails(ctx, sess) {
 		return http.StatusUnauthorized, errors.New("missing_user_details")
 	}
 
@@ -993,10 +1041,10 @@ func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{
 		extraInfo = extraInfoRaw.(string)
 	}
 
-	if !bson.IsObjectIdHex(courtIdStr) {
+	courtId, err := bson.ObjectIDFromHex(courtIdStr)
+	if err != nil {
 		return http.StatusNotFound, errors.New("not_found")
 	}
-	courtId := bson.ObjectIdHex(courtIdStr)
 
 	begin, err := generateTimestamp(dateStr, beginNum)
 	if err != nil {
@@ -1009,7 +1057,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{
 
 	now := time.Now()
 
-	if begin.After(end) || now.After(begin) {
+	if !begin.Before(end) || now.After(begin) {
 		return http.StatusBadRequest, errors.New("court_unavailable")
 	}
 
@@ -1023,16 +1071,14 @@ func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{
 	fieldOpen := dayPrefix + "_open"
 	fieldClose := dayPrefix + "_close"
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("courts")
+	courtsCol := mongoDB.Collection("courts")
+	bookingsCol := mongoDB.Collection("bookings")
 
 	var court Court
-	if err := c.Find(bson.M{"_id": courtId}).One(&court); err != nil {
+	if err := courtsCol.FindOne(ctx, bson.M{"_id": courtId}).Decode(&court); err != nil {
 		return http.StatusNotFound, err
 	}
-	courtIds := court.Targets
-	courtIds = append(courtIds, courtId)
+	courtIds := append(append([]bson.ObjectID{}, court.Targets...), courtId)
 
 	dayOfWeek := -1
 	title := sess.Values["name"]
@@ -1052,21 +1098,20 @@ func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{
 	defer bookHandlerMutex.Unlock()
 
 	for _, cId := range courtIds {
-		c = s.DB("").C("courts")
-		if err := c.Find(bson.M{
+		var targetCourt Court
+		if err := courtsCol.FindOne(ctx, bson.M{
 			"_id":      cId,
 			fieldOpen:  bson.M{"$lte": beginNum},
 			fieldClose: bson.M{"$gte": endNum},
-		}).One(&court); err != nil {
+		}).Decode(&targetCourt); err != nil {
 			return http.StatusBadRequest, errors.New("court_unavailable")
 		}
 
-		if !isAdmin && court.MaxBookingLength*60 < (endNum-beginNum) {
+		if !isAdmin && targetCourt.MaxBookingLength*60 < (endNum-beginNum) {
 			return http.StatusBadRequest, errors.New("max_booking_length_exceeded")
 		}
 
-		c = s.DB("").C("bookings")
-		isBooked, err := isCourtBooked(cId, begin, end, c)
+		isBooked, err := isCourtBooked(ctx, cId, begin, end, bookingsCol)
 		if err != nil {
 			return http.StatusInternalServerError, err
 		}
@@ -1076,21 +1121,21 @@ func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{
 
 		if !isAdmin {
 			// find number of future bookings to this court
-			count, err := c.Find(bson.M{
+			count, err := bookingsCol.CountDocuments(ctx, bson.M{
 				"username": sess.Values["username"],
 				"court_id": cId,
 				"begin":    bson.M{"$gt": now},
-			}).Count()
+			})
 			if err != nil {
 				return http.StatusInternalServerError, err
 			}
-			if count >= court.MaxBookings {
+			if int(count) >= targetCourt.MaxBookings {
 				return http.StatusBadRequest, errors.New("max_bookings_exceeded")
 			}
 		}
 	}
 
-	parentId := bson.NewObjectId()
+	parentId := bson.NewObjectID()
 	for _, cId := range courtIds {
 		booking := bson.M{
 			"username":   sess.Values["username"],
@@ -1098,19 +1143,19 @@ func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{
 			"court_id":   cId,
 			"begin":      begin,
 			"end":        end,
-			"created_at": &now,
+			"created_at": now,
 			"weekday":    dayOfWeek,
 			"extra_info": extraInfo,
 		}
-		var id bson.ObjectId
+		var id bson.ObjectID
 		if cId != courtId {
-			id = bson.NewObjectId()
-			booking["parent"] = &parentId
+			id = bson.NewObjectID()
+			booking["parent"] = parentId
 		} else {
 			id = parentId
 		}
 		booking["_id"] = id
-		if err := c.Insert(booking); err != nil {
+		if _, err := bookingsCol.InsertOne(ctx, booking); err != nil {
 			return http.StatusInternalServerError, err
 		}
 	}
@@ -1118,16 +1163,15 @@ func bookHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{
 	return http.StatusOK, nil
 }
 
-func cancelBookingHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func cancelBookingHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	idStr := m["_id"].(string)
-	if !bson.IsObjectIdHex(idStr) {
+	id, err := bson.ObjectIDFromHex(idStr)
+	if err != nil {
 		return http.StatusNotFound, errors.New("not_found")
 	}
-	id := bson.ObjectIdHex(idStr)
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("bookings")
+	bookingsCol := mongoDB.Collection("bookings")
 
 	date, ok := m["date"]
 	if ok && sess.Values["level"] == "admin" {
@@ -1141,10 +1185,10 @@ func cancelBookingHandler(w http.ResponseWriter, r *http.Request, m map[string]i
 			return http.StatusBadRequest, err
 		}
 
-		if _, err := c.UpdateAll(bson.M{
+		res, err := bookingsCol.UpdateMany(ctx, bson.M{
 			"$or": []bson.M{
-				bson.M{"_id": id},
-				bson.M{"parent": id},
+				{"_id": id},
+				{"parent": id},
 			},
 		}, bson.M{
 			"$push": bson.M{
@@ -1153,47 +1197,55 @@ func cancelBookingHandler(w http.ResponseWriter, r *http.Request, m map[string]i
 					"end":   end,
 				},
 			},
-		}); err != nil {
+		})
+		if err != nil {
 			return http.StatusBadRequest, err
+		}
+		if res.MatchedCount == 0 {
+			return http.StatusNotFound, errors.New("not_found")
 		}
 
 		return http.StatusOK, nil
 	}
 
 	var booking Booking
-	if err := c.Find(bson.M{"_id": id}).One(&booking); err != nil {
+	if err := bookingsCol.FindOne(ctx, bson.M{"_id": id}).Decode(&booking); err != nil {
 		return http.StatusNotFound, err
 	}
 
-	c = s.DB("").C("courts")
+	courtsCol := mongoDB.Collection("courts")
 	var court Court
-	if err := c.Find(bson.M{"_id": booking.CourtId}).One(&court); err != nil {
+	if err := courtsCol.FindOne(ctx, bson.M{"_id": booking.CourtId}).Decode(&court); err != nil {
 		return http.StatusInternalServerError, err
 	}
 
-	c = s.DB("").C("bookings")
 	fields := bson.M{"_id": id}
 	if sess.Values["level"] != "admin" {
 		fields["username"] = sess.Values["username"]
 		fields["begin"] = bson.M{"$gt": time.Now().Add(time.Hour * time.Duration(court.CancellationPeriod))}
 	}
 
-	if err := c.Remove(fields); err != nil {
-		return http.StatusBadRequest, err
+	res, err := bookingsCol.DeleteOne(ctx, fields)
+	if err != nil {
+		return http.StatusInternalServerError, err
 	}
-	if _, err := c.RemoveAll(bson.M{"parent": id}); err != nil {
+	if res.DeletedCount == 0 {
+		return http.StatusBadRequest, errors.New("not_found")
+	}
+	if _, err := bookingsCol.DeleteMany(ctx, bson.M{"parent": id}); err != nil {
 		return http.StatusInternalServerError, err
 	}
 
 	return http.StatusOK, nil
 }
 
-func setBookingPaymentHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func setBookingPaymentHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	idStr := m["_id"].(string)
-	if !bson.IsObjectIdHex(idStr) {
+	id, err := bson.ObjectIDFromHex(idStr)
+	if err != nil {
 		return http.StatusNotFound, errors.New("not_found")
 	}
-	id := bson.ObjectIdHex(idStr)
 	values := bson.M{}
 
 	paymentType := m["payment_type"]
@@ -1202,7 +1254,7 @@ func setBookingPaymentHandler(w http.ResponseWriter, r *http.Request, m map[stri
 		values["paid_at"] = nil
 	} else {
 		ts := time.Now()
-		values["paid_at"] = &ts
+		values["paid_at"] = ts
 	}
 	values["payment_type"] = paymentType
 
@@ -1221,31 +1273,30 @@ func setBookingPaymentHandler(w http.ResponseWriter, r *http.Request, m map[stri
 	}
 	values["expires_at"] = expiresAtPtr
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("bookings")
-
-	if _, err := c.UpdateAll(bson.M{
+	c := mongoDB.Collection("bookings")
+	res, err := c.UpdateMany(ctx, bson.M{
 		"$or": []bson.M{
-			bson.M{"_id": id},
-			bson.M{"parent": id},
+			{"_id": id},
+			{"parent": id},
 		},
-	}, bson.M{"$set": values}); err != nil {
-		return http.StatusNotFound, err
+	}, bson.M{"$set": values})
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if res.MatchedCount == 0 {
+		return http.StatusNotFound, errors.New("not_found")
 	}
 
 	return http.StatusOK, nil
 }
 
-func userHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func userHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	username := m["username"].(string)
 
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+	c := mongoDB.Collection("users")
 
 	var user User
-	if err := c.Find(bson.M{"username": username}).One(&user); err != nil {
+	if err := c.FindOne(r.Context(), bson.M{"username": username}).Decode(&user); err != nil {
 		return http.StatusNotFound, err
 	}
 
@@ -1258,14 +1309,19 @@ func userHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{
 	return http.StatusOK, nil
 }
 
-func usersHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+func usersHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
+	c := mongoDB.Collection("users")
+
+	cur, err := c.Find(ctx, bson.M{})
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	defer cur.Close(ctx)
 
 	var users []User
-	if err := c.Find(nil).All(&users); err != nil {
-		return http.StatusNotFound, err
+	if err := cur.All(ctx, &users); err != nil {
+		return http.StatusInternalServerError, err
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1277,31 +1333,38 @@ func usersHandler(w http.ResponseWriter, r *http.Request, m map[string]interface
 	return http.StatusOK, nil
 }
 
-func deleteUserHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+func deleteUserHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	c := mongoDB.Collection("users")
 
-	if err := c.Remove(bson.M{"username": m["username"].(string)}); err != nil {
-		return http.StatusBadRequest, err
+	res, err := c.DeleteOne(r.Context(), bson.M{"username": m["username"].(string)})
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if res.DeletedCount == 0 {
+		return http.StatusBadRequest, errors.New("not_found")
 	}
 
 	return http.StatusOK, nil
 }
 
-func usersCsvHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+func usersCsvHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
+	c := mongoDB.Collection("users")
 
-	settings, err := getSettings(true)
+	settings, err := getSettings(ctx, true)
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
 
+	cur, err := c.Find(ctx, bson.M{})
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	defer cur.Close(ctx)
+
 	var users []User
-	if err := c.Find(nil).All(&users); err != nil {
-		return http.StatusNotFound, err
+	if err := cur.All(ctx, &users); err != nil {
+		return http.StatusInternalServerError, err
 	}
 
 	w.Header().Set("Content-Disposition", "attachment; filename=users.csv")
@@ -1339,26 +1402,29 @@ func usersCsvHandler(w http.ResponseWriter, r *http.Request, m map[string]interf
 			user.CreatedAt.In(loc).Format("02.01.2006 15:04:05"),
 		}
 		for _, f1 := range settings.UserDetails {
+			val := ""
 			for _, f2 := range user.Custom {
 				if f2.Name == f1.Name {
-					record = append(record, f2.Value)
+					val = f2.Value
 					break
 				}
 			}
+			record = append(record, val)
 		}
 		if err := csvWriter.Write(record); err != nil {
 			return http.StatusInternalServerError, err
 		}
 	}
 	csvWriter.Flush()
+	if err := csvWriter.Error(); err != nil {
+		return http.StatusInternalServerError, err
+	}
 
 	return http.StatusOK, nil
 }
 
-func userDetailsHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+func userDetailsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	c := mongoDB.Collection("users")
 
 	myUsername := sess.Values["username"]
 	reqUsername, ok := m["username"]
@@ -1372,7 +1438,7 @@ func userDetailsHandler(w http.ResponseWriter, r *http.Request, m map[string]int
 	}
 
 	var user User
-	if err := c.Find(bson.M{"username": reqUsername}).One(&user); err != nil {
+	if err := c.FindOne(r.Context(), bson.M{"username": reqUsername}).Decode(&user); err != nil {
 		return http.StatusNotFound, err
 	}
 
@@ -1385,9 +1451,9 @@ func userDetailsHandler(w http.ResponseWriter, r *http.Request, m map[string]int
 	return http.StatusOK, nil
 }
 
-func settingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
+func settingsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	isAdmin := (sess.Values["level"] == "admin")
-	settings, err := getSettings(isAdmin)
+	settings, err := getSettings(r.Context(), isAdmin)
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -1401,8 +1467,8 @@ func settingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interf
 	return http.StatusOK, nil
 }
 
-func validateGroups(groups interface{}) error {
-	values, ok := groups.([]interface{})
+func validateGroups(groups any) error {
+	values, ok := groups.([]any)
 	if !ok {
 		return errors.New("Invalid type for groups")
 	}
@@ -1426,10 +1492,8 @@ func validateGroups(groups interface{}) error {
 	return nil
 }
 
-func updateSettingsHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("settings")
+func updateSettingsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	c := mongoDB.Collection("settings")
 
 	obj := bson.M{}
 	if val, ok := m["open_registration"]; ok {
@@ -1459,26 +1523,32 @@ func updateSettingsHandler(w http.ResponseWriter, r *http.Request, m map[string]
 		obj["restricted"] = val
 	}
 
-	if _, err := c.Upsert(nil, bson.M{"$set": obj}); err != nil {
-		return http.StatusNotFound, err
+	if len(obj) == 0 {
+		return http.StatusOK, nil
+	}
+
+	if _, err := c.UpdateOne(r.Context(), bson.M{}, bson.M{"$set": obj}, options.UpdateOne().SetUpsert(true)); err != nil {
+		return http.StatusInternalServerError, err
 	}
 
 	return http.StatusOK, nil
 }
 
-func updateUserDisabledHandler(w http.ResponseWriter, r *http.Request, m map[string]interface{}, sess *sessions.Session) (int, error) {
-	s := mongo.Copy()
-	defer s.Close()
-	c := s.DB("").C("users")
+func updateUserDisabledHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	c := mongoDB.Collection("users")
 
-	if err := c.Update(bson.M{
+	res, err := c.UpdateOne(r.Context(), bson.M{
 		"username": m["username"].(string),
 	}, bson.M{
 		"$set": bson.M{
 			"disabled": m["disabled"].(bool),
 		},
-	}); err != nil {
+	})
+	if err != nil {
 		return http.StatusInternalServerError, err
+	}
+	if res.MatchedCount == 0 {
+		return http.StatusNotFound, errors.New("not_found")
 	}
 
 	return http.StatusOK, nil
@@ -1488,34 +1558,55 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, appDir+"/index.html")
 }
 
-func addIndexes(s *mgo.Session) error {
-	m := make(map[string][]mgo.Index)
+func addIndexes(ctx context.Context, db *mongo.Database) error {
+	indexes := map[string][]mongo.IndexModel{
+		"users": {
+			{
+				Keys:    bson.D{{Key: "username", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+		},
+		"courts": {
+			{
+				Keys:    bson.D{{Key: "name", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+		},
+		"bookings": {
+			{
+				Keys: bson.D{{Key: "begin", Value: 1}},
+			},
+			{
+				Keys: bson.D{{Key: "end", Value: 1}},
+			},
+		},
+	}
 
-	m["users"] = append(m["users"], mgo.Index{
-		Key:    []string{"username"},
-		Unique: true,
-	})
-	m["courts"] = append(m["courts"], mgo.Index{
-		Key:    []string{"name"},
-		Unique: true,
-	})
-	m["bookings"] = append(m["bookings"], mgo.Index{
-		Key:    []string{"begin"},
-		Unique: false,
-	})
-	m["bookings"] = append(m["bookings"], mgo.Index{
-		Key:    []string{"end"},
-		Unique: false,
-	})
-
-	for c, indexes := range m {
-		for _, index := range indexes {
-			if err := s.DB("").C(c).EnsureIndex(index); err != nil {
-				return err
-			}
+	for colName, models := range indexes {
+		if _, err := db.Collection(colName).Indexes().CreateMany(ctx, models); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func parseMongoURI(rawURI string) (string, string, error) {
+	if rawURI == "" {
+		rawURI = "mongodb://localhost:27017/lts-booking"
+	} else if !strings.Contains(rawURI, "://") {
+		rawURI = "mongodb://" + rawURI
+	}
+
+	parsed, err := url.Parse(rawURI)
+	if err != nil {
+		return "", "", err
+	}
+
+	dbName := strings.TrimPrefix(parsed.Path, "/")
+	if dbName == "" {
+		dbName = "lts-booking"
+	}
+	return rawURI, dbName, nil
 }
 
 func main() {
@@ -1526,20 +1617,33 @@ func main() {
 		log.Panic("Unable to set IANA location:", err)
 	}
 
-	mongoURI := os.Getenv("MONGO_URL")
-	if mongoURI == "" {
-		mongoURI = "localhost/lts-booking"
+	mongoURI, dbName, err := parseMongoURI(os.Getenv("MONGO_URL"))
+	if err != nil {
+		log.Panic("Invalid MONGO_URL:", err)
 	}
-	log.Printf("Connecting to MongoDB at %s", mongoURI)
-	mongo, err = mgo.Dial(mongoURI)
+	log.Printf("Connecting to MongoDB at %s (database: %s)", mongoURI, dbName)
+
+	mongoClient, err := mongo.Connect(options.Client().ApplyURI(mongoURI))
 	if err != nil {
 		log.Panic("Unable to establish MongoDB connection:", err)
 	}
-	defer mongo.Close()
-	mongo.SetMode(mgo.Monotonic, true)
-	log.Println("Connected to MongoDB at localhost")
+	defer func() {
+		disconnectCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := mongoClient.Disconnect(disconnectCtx); err != nil {
+			log.Println("Error disconnecting MongoDB:", err)
+		}
+	}()
 
-	if err := addIndexes(mongo); err != nil {
+	initCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := mongoClient.Ping(initCtx, nil); err != nil {
+		log.Panic("Unable to ping MongoDB:", err)
+	}
+	mongoDB = mongoClient.Database(dbName)
+	log.Println("Connected to MongoDB")
+
+	if err := addIndexes(initCtx, mongoDB); err != nil {
 		log.Panic("Unable to add MongoDB index:", err)
 	}
 
@@ -1586,13 +1690,17 @@ func main() {
 	port := os.Getenv("LTS_BOOKING_PORT")
 	if port != "" {
 		log.Println("Listening at localhost:" + port)
-		err = http.ListenAndServe(":"+port, context.ClearHandler(http.DefaultServeMux))
+		err = http.ListenAndServe(":"+port, http.DefaultServeMux)
 	} else {
-		go http.ListenAndServe(":http", certManager.HTTPHandler(nil))
+		go func() {
+			if httpErr := http.ListenAndServe(":http", certManager.HTTPHandler(nil)); httpErr != nil {
+				log.Println("HTTP redirect server error:", httpErr)
+			}
+		}()
 
 		server := &http.Server{
 			Addr:    ":https",
-			Handler: context.ClearHandler(http.DefaultServeMux),
+			Handler: http.DefaultServeMux,
 			TLSConfig: &tls.Config{
 				GetCertificate: certManager.GetCertificate,
 			},
