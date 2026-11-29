@@ -1,0 +1,187 @@
+import LoginIcon from "@mui/icons-material/Login";
+import PersonAddIcon from "@mui/icons-material/PersonAdd";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  CircularProgress,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useEffect, useState, type FormEvent } from "react";
+import { Navigate, useLocation } from "react-router";
+import { api, getErrorCode } from "../api/client";
+import { useApp } from "../context/AppContext";
+import { t } from "../i18n/localize";
+import type { SessionUser } from "../types/api";
+
+function isUserDetailsMissing(user: SessionUser): boolean {
+  return (
+    !user.name || !user.email || !user.street_address || !user.postal_code || !user.phone_number
+  );
+}
+
+export function LoginPage() {
+  const { user, sessionLoading, setUser } = useApp();
+  const location = useLocation();
+
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [openRegistration, setOpenRegistration] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [postLoginPath, setPostLoginPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSettings() {
+      try {
+        const settings = await api.getSettings();
+        if (active) {
+          setOpenRegistration(settings.open_registration);
+        }
+      } catch {
+        // Keep default false if settings fail to load.
+      }
+    }
+    void loadSettings();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (sessionLoading) {
+    return (
+      <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (user) {
+    const target =
+      postLoginPath ?? (isUserDetailsMissing(user) ? `/settings/${user.username}` : "/calendar");
+    return <Navigate to={target} replace />;
+  }
+
+  function handleSuccess(loggedInUser: SessionUser) {
+    setError("");
+    if (isUserDetailsMissing(loggedInUser)) {
+      setPostLoginPath(`/settings/${loggedInUser.username}`);
+    } else {
+      const fromState = location.state;
+      const redirectPath =
+        typeof fromState === "object" &&
+        fromState !== null &&
+        "from" in fromState &&
+        typeof fromState.from === "string" &&
+        fromState.from.startsWith("/") &&
+        fromState.from !== "/login" &&
+        fromState.from !== "/logout"
+          ? fromState.from
+          : "/calendar";
+      setPostLoginPath(redirectPath);
+    }
+    setUser(loggedInUser);
+  }
+
+  async function submitAuth(mode: "login" | "signup") {
+    const trimmedUser = username.trim();
+    if (!trimmedUser || !password) {
+      setError("missing_parameter");
+      return;
+    }
+
+    setSubmitting(true);
+    setError("");
+    try {
+      const result =
+        mode === "login"
+          ? await api.login(trimmedUser, password)
+          : await api.signup(trimmedUser, password);
+      handleSuccess(result);
+    } catch (err) {
+      setError(getErrorCode(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submitAuth("login");
+  }
+
+  return (
+    <Card sx={{ maxWidth: 480, mx: "auto", mt: { xs: 1, sm: 4 } }}>
+      <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
+        <Typography variant="h1" sx={{ mb: 1.5 }}>
+          {t("login_or_sign_up")}
+        </Typography>
+
+        {openRegistration && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+            {t("login_register_help")}
+          </Typography>
+        )}
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 2.5 }}>
+            {t(error)}
+          </Alert>
+        )}
+
+        <Box component="form" onSubmit={handleFormSubmit} noValidate>
+          <Stack spacing={2.5}>
+            <TextField
+              id="username"
+              label={t("username")}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              fullWidth
+              autoComplete="username"
+              disabled={submitting}
+            />
+            <TextField
+              id="password"
+              type="password"
+              label={t("password")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              fullWidth
+              autoComplete="current-password"
+              disabled={submitting}
+            />
+
+            <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
+              <Button
+                type="submit"
+                variant="contained"
+                startIcon={<LoginIcon />}
+                disabled={submitting}
+              >
+                {t("login")}
+              </Button>
+              {openRegistration && (
+                <Button
+                  type="button"
+                  variant="outlined"
+                  startIcon={<PersonAddIcon />}
+                  disabled={submitting}
+                  onClick={() => void submitAuth("signup")}
+                >
+                  {t("sign_up")}
+                </Button>
+              )}
+            </Stack>
+          </Stack>
+        </Box>
+      </CardContent>
+    </Card>
+  );
+}

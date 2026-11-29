@@ -1,0 +1,128 @@
+export interface CustomField {
+  name: string;
+  value: string;
+}
+
+export interface SessionUser {
+  username: string;
+  name: string;
+  email: string;
+  street_address: string;
+  postal_code: string;
+  phone_number: string;
+  lts_member?: boolean;
+  level: string;
+}
+
+export interface User extends SessionUser {
+  created_at: string;
+  disabled: boolean;
+  custom: CustomField[];
+}
+
+export interface Court {
+  _id: string;
+  name: string;
+  booking_text: string;
+  max_booking_length: number;
+  max_bookings: number;
+  cancellation_period: number;
+  week_days_open: number;
+  week_days_close: number;
+  saturday_open: number;
+  saturday_close: number;
+  sunday_open: number;
+  sunday_close: number;
+  group: string;
+  targets: string[];
+  hour_precision: boolean;
+}
+
+export type PaymentType = "not_paid" | "cash" | "bank_transfer" | "mobilepay" | "game_pass";
+
+export interface Booking {
+  _id: string;
+  username?: string;
+  title: string;
+  court_id: string;
+  begin: string;
+  end: string;
+  created_at?: string;
+  paid_at?: string | null;
+  expires_at?: string | null;
+  payment_type?: string;
+  weekday?: number;
+  parent?: string | null;
+  extra_info?: string;
+}
+
+export interface UserDetailDependency {
+  name: string;
+  value: string;
+}
+
+export interface CustomUserDetail {
+  name: string;
+  type: 0 | 1;
+  options: string[];
+  dependency?: UserDetailDependency | null;
+  unique: boolean;
+  restricted: boolean;
+}
+
+export interface Settings {
+  _id?: string;
+  open_registration: boolean;
+  user_details: CustomUserDetail[];
+  groups: string[];
+  help_text: string;
+}
+
+export interface BookingsQuery {
+  date_begin: string;
+  date_end: string;
+  recurring?: boolean;
+  booking_type?: "one-off" | "weekly";
+  court_id?: string;
+  username?: string;
+  my_bookings?: boolean;
+  sort_desc?: boolean;
+}
+
+export interface SaveCourtPayload {
+  _id: string;
+  name: string;
+  booking_text: string;
+  max_booking_length: number;
+  max_bookings: number;
+  cancellation_period: number;
+  week_days_open: number;
+  week_days_close: number;
+  saturday_open: number;
+  saturday_close: number;
+  sunday_open: number;
+  sunday_close: number;
+  group: string;
+  targets: string[];
+  hour_precision: boolean;
+}
+
+export interface BookCourtPayload {
+  court_id: string;
+  date: string;
+  time_begin: number;
+  time_end: number;
+  recurring: boolean;
+  extra_info: string;
+  title?: string;
+}
+
+export interface UpdateUserPayload {
+  username?: string;
+  name: string;
+  email: string;
+  street_address: string;
+  postal_code: string;
+  phone_number: string;
+  custom?: CustomField[];
+}

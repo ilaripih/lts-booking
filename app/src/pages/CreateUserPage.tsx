@@ -1,0 +1,106 @@
+import PersonAddIcon from "@mui/icons-material/PersonAdd";
+import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from "@mui/material";
+import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
+import { api, getErrorCode } from "../api/client";
+import { t } from "../i18n/localize";
+
+export function CreateUserPage() {
+  const navigate = useNavigate();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername || !password) {
+      setError("missing_parameter");
+      return;
+    }
+    if (trimmedUsername.length < 4) {
+      setError("invalid_username");
+      return;
+    }
+    if (password.length < 6) {
+      setError("short_password");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.signup(trimmedUsername, password);
+      void navigate("/users");
+    } catch (err) {
+      setError(getErrorCode(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card sx={{ maxWidth: 520, mx: "auto" }}>
+      <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
+        <Typography variant="h1" sx={{ mb: 1.5 }}>
+          {t("create_user")}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+          {t("create_user_help")}
+        </Typography>
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 2.5 }}>
+            {t(error)}
+          </Alert>
+        )}
+
+        <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
+          <Stack spacing={2.5}>
+            <TextField
+              id="username"
+              label={t("username")}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              fullWidth
+              disabled={saving}
+            />
+            <TextField
+              id="password"
+              type="password"
+              label={t("password")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              fullWidth
+              helperText={t("short_password")}
+              disabled={saving}
+            />
+            <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
+              <Button
+                type="submit"
+                variant="contained"
+                startIcon={<PersonAddIcon />}
+                disabled={saving}
+              >
+                {t("save")}
+              </Button>
+              <Button
+                type="button"
+                variant="text"
+                color="inherit"
+                disabled={saving}
+                onClick={() => void navigate("/users")}
+              >
+                {t("cancel")}
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,0 +1,16 @@
+FROM golang:1.24-bookworm
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY main.go ./
+RUN go build -o /usr/local/bin/lts-booking .
+
+ENV LTS_BOOKING_PORT=8080
+ENV TZ=Europe/Helsinki
+
+EXPOSE 8080
+
+CMD ["lts-booking"]

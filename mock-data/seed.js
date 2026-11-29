@@ -1,0 +1,531 @@
+// Idempotent mock data seed script for local development.
+// Run via: mongo mongodb://mongo:27017/lts-booking /seed.js
+
+if (db.users.count() > 0 || db.courts.count() > 0) {
+  print("Database already contains data, skipping mock seed.");
+  quit(0);
+}
+
+print("Seeding lts-booking development database...");
+
+// Pre-computed bcrypt hashes (cost 10, compatible with Go's bcrypt.CompareHashAndPassword)
+// admin123
+const ADMIN_HASH = "$2a$10$L8Zbiezaq/X7YWwIllqLWeUd/R.xePKGXQru.6GuHbsXGSnlvrDvS";
+// password123
+const USER_HASH = "$2a$10$maNVPc7o9Kr4ceGspCu3CukiEQ1s.QY2EAS6ma/fmMrCJnYiy8qzS";
+
+function dateAt(dayOffset, hour, minute) {
+  const now = new Date();
+  return new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + dayOffset,
+    hour,
+    minute || 0,
+    0,
+    0,
+  );
+}
+
+// 1. Settings
+db.settings.insertOne({
+  _id: ObjectId(),
+  open_registration: true,
+  groups: ["Sisäkentät", "Ulkokentät", "Padel"],
+  help_text: [
+    "Tervetuloa Lappeenrannan Tennisseuran ajanvarausjärjestelmään!",
+    "",
+    "Ohjeet:",
+    "1. Selaa vapaita vuoroja Kalenteri-näkymässä valitsemalla kategoria ja päivämäärä.",
+    "2. Kirjaudu sisään tai rekisteröi uusi käyttäjätunnus varataksesi vuoron.",
+    "3. Täydennä yhteystietosi Omat tiedot -sivulla ennen ensimmäistä varausta.",
+    "4. Voit tarkastella ja peruuttaa omia varauksiasi Omat varaukset -sivulla.",
+    "",
+    "Kehitysympäristön testitunnukset:",
+    "- Pääkäyttäjä: admin / admin123",
+    "- Käyttäjä: matti / password123",
+    "- Käyttäjä: liisa / password123",
+    "- Puutteelliset tiedot: pekka / password123",
+    "- Lukittu tili: vanha / password123",
+  ].join("\n"),
+  user_details: [
+    {
+      name: "Jäsenyystyyppi",
+      type: 1,
+      options: ["Aikuisjäsen", "Juniorijäsen", "Ei jäsen"],
+      dependency: null,
+      unique: false,
+      restricted: false,
+    },
+    {
+      name: "Jäsennumero",
+      type: 0,
+      options: [],
+      dependency: {
+        name: "Jäsenyystyyppi",
+        value: "Aikuisjäsen",
+      },
+      unique: true,
+      restricted: false,
+    },
+    {
+      name: "Avainkortin numero",
+      type: 0,
+      options: [],
+      dependency: null,
+      unique: true,
+      restricted: true,
+    },
+  ],
+});
+
+// 2. Users
+db.users.insertMany([
+  {
+    username: "admin",
+    name: "Ylläpitäjä",
+    email: "admin@lts.fi",
+    street_address: "Tenniskatu 1",
+    postal_code: "53100",
+    phone_number: "040 100 0000",
+    lts_member: true,
+    level: "admin",
+    password: ADMIN_HASH,
+    created_at: dateAt(-90, 9, 0),
+    disabled: false,
+    custom: [
+      { name: "Jäsenyystyyppi", value: "Aikuisjäsen" },
+      { name: "Jäsennumero", value: "LTS-001" },
+      { name: "Avainkortin numero", value: "KEY-001" },
+    ],
+  },
+  {
+    username: "matti",
+    name: "Matti Meikäläinen",
+    email: "matti@example.fi",
+    street_address: "Kauppakatu 12 A 4",
+    postal_code: "53100",
+    phone_number: "040 123 4567",
+    lts_member: true,
+    level: "user",
+    password: USER_HASH,
+    created_at: dateAt(-45, 14, 30),
+    disabled: false,
+    custom: [
+      { name: "Jäsenyystyyppi", value: "Aikuisjäsen" },
+      { name: "Jäsennumero", value: "LTS-101" },
+      { name: "Avainkortin numero", value: "KEY-101" },
+    ],
+  },
+  {
+    username: "liisa",
+    name: "Liisa Virtanen",
+    email: "liisa@example.fi",
+    street_address: "Valtakatu 28",
+    postal_code: "53100",
+    phone_number: "050 987 6543",
+    lts_member: true,
+    level: "user",
+    password: USER_HASH,
+    created_at: dateAt(-30, 11, 15),
+    disabled: false,
+    custom: [
+      { name: "Jäsenyystyyppi", value: "Juniorijäsen" },
+      { name: "Avainkortin numero", value: "KEY-102" },
+    ],
+  },
+  {
+    username: "pekka",
+    name: "Pekka Pelaaja",
+    email: "pekka@example.fi",
+    street_address: "",
+    postal_code: "",
+    phone_number: "",
+    lts_member: false,
+    level: "user",
+    password: USER_HASH,
+    created_at: dateAt(-10, 16, 0),
+    disabled: false,
+    custom: [],
+  },
+  {
+    username: "vanha",
+    name: "Vanha Käyttäjä",
+    email: "vanha@example.fi",
+    street_address: "Koulukatu 5",
+    postal_code: "53100",
+    phone_number: "044 555 1234",
+    lts_member: false,
+    level: "user",
+    password: USER_HASH,
+    created_at: dateAt(-120, 10, 0),
+    disabled: true,
+    custom: [{ name: "Jäsenyystyyppi", value: "Ei jäsen" }],
+  },
+]);
+
+// 3. Courts
+const court1Id = ObjectId();
+const court2Id = ObjectId();
+const hallId = ObjectId();
+const clay1Id = ObjectId();
+const clay2Id = ObjectId();
+const padel1Id = ObjectId();
+
+db.courts.insertMany([
+  {
+    _id: court1Id,
+    name: "Kenttä 1",
+    booking_text: "Sisäkenttä 1 (kovapinta). Peruutus viimeistään 12h ennen vuoron alkua.",
+    max_booking_length: 2,
+    max_bookings: 4,
+    cancellation_period: 12,
+    week_days_open: 420, // 07:00
+    week_days_close: 1320, // 22:00
+    saturday_open: 480, // 08:00
+    saturday_close: 1260, // 21:00
+    sunday_open: 540, // 09:00
+    sunday_close: 1200, // 20:00
+    created_at: dateAt(-90, 9, 0),
+    group: "Sisäkentät",
+    targets: [],
+    hour_precision: false,
+  },
+  {
+    _id: court2Id,
+    name: "Kenttä 2",
+    booking_text: "Sisäkenttä 2 (kovapinta). Varaukset vain tasatunnein.",
+    max_booking_length: 2,
+    max_bookings: 4,
+    cancellation_period: 12,
+    week_days_open: 420,
+    week_days_close: 1320,
+    saturday_open: 480,
+    saturday_close: 1260,
+    sunday_open: 540,
+    sunday_close: 1200,
+    created_at: dateAt(-90, 9, 5),
+    group: "Sisäkentät",
+    targets: [],
+    hour_precision: true,
+  },
+  {
+    _id: hallId,
+    name: "Koko halli (1+2)",
+    booking_text: "Varaa molemmat sisäkentät samanaikaisesti esim. tapahtumia varten.",
+    max_booking_length: 2,
+    max_bookings: 2,
+    cancellation_period: 24,
+    week_days_open: 420,
+    week_days_close: 1320,
+    saturday_open: 480,
+    saturday_close: 1260,
+    sunday_open: 540,
+    sunday_close: 1200,
+    created_at: dateAt(-90, 9, 10),
+    group: "Sisäkentät",
+    targets: [court1Id, court2Id],
+    hour_precision: true,
+  },
+  {
+    _id: clay1Id,
+    name: "Massakenttä 1",
+    booking_text: "Ulkokenttä 1 (massa). Muista harjata kenttä vuoron päätteeksi.",
+    max_booking_length: 2,
+    max_bookings: 4,
+    cancellation_period: 6,
+    week_days_open: 420,
+    week_days_close: 1260, // 21:00
+    saturday_open: 480,
+    saturday_close: 1200, // 20:00
+    sunday_open: 480,
+    sunday_close: 1200,
+    created_at: dateAt(-80, 10, 0),
+    group: "Ulkokentät",
+    targets: [],
+    hour_precision: false,
+  },
+  {
+    _id: clay2Id,
+    name: "Massakenttä 2",
+    booking_text: "Ulkokenttä 2 (massa). Muista harjata kenttä vuoron päätteeksi.",
+    max_booking_length: 2,
+    max_bookings: 4,
+    cancellation_period: 6,
+    week_days_open: 420,
+    week_days_close: 1260,
+    saturday_open: 480,
+    saturday_close: 1200,
+    sunday_open: 480,
+    sunday_close: 1200,
+    created_at: dateAt(-80, 10, 5),
+    group: "Ulkokentät",
+    targets: [],
+    hour_precision: false,
+  },
+  {
+    _id: padel1Id,
+    name: "Padel 1",
+    booking_text: "Padel-kenttä. Mailoja voi lainata klubitalolta.",
+    max_booking_length: 2,
+    max_bookings: 3,
+    cancellation_period: 12,
+    week_days_open: 420,
+    week_days_close: 1320,
+    saturday_open: 480,
+    saturday_close: 1320,
+    sunday_open: 540,
+    sunday_close: 1260,
+    created_at: dateAt(-60, 12, 0),
+    group: "Padel",
+    targets: [],
+    hour_precision: false,
+  },
+]);
+
+// 4. Bookings (relative to current date so calendar & all-bookings are immediately populated)
+const todayWeekday = dateAt(0, 12, 0).getDay();
+const tomorrowWeekday = dateAt(1, 12, 0).getDay();
+const linkedParentId = ObjectId();
+
+db.bookings.insertMany([
+  // Today's one-off bookings
+  {
+    _id: ObjectId(),
+    username: "matti",
+    title: "Matti Meikäläinen",
+    court_id: court1Id,
+    begin: dateAt(0, 10, 0),
+    end: dateAt(0, 11, 0),
+    created_at: dateAt(-2, 12, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: -1,
+    extra_info: "Kaksinpeli",
+  },
+  {
+    _id: ObjectId(),
+    username: "liisa",
+    title: "Liisa Virtanen",
+    court_id: court1Id,
+    begin: dateAt(0, 14, 0),
+    end: dateAt(0, 15, 30),
+    created_at: dateAt(-1, 18, 0),
+    paid_at: dateAt(-1, 18, 5),
+    expires_at: null,
+    payment_type: "mobilepay",
+    weekday: -1,
+    extra_info: "",
+  },
+  {
+    _id: ObjectId(),
+    username: "matti",
+    title: "Matti Meikäläinen",
+    court_id: court2Id,
+    begin: dateAt(0, 17, 0),
+    end: dateAt(0, 18, 0),
+    created_at: dateAt(-3, 9, 30),
+    paid_at: dateAt(-2, 10, 0),
+    expires_at: null,
+    payment_type: "game_pass",
+    weekday: -1,
+    extra_info: "Harjoitusvuoro",
+  },
+  {
+    _id: ObjectId(),
+    username: "liisa",
+    title: "Liisa Virtanen",
+    court_id: padel1Id,
+    begin: dateAt(0, 18, 0),
+    end: dateAt(0, 19, 0),
+    created_at: dateAt(-1, 15, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: -1,
+    extra_info: "Nelinpeli",
+  },
+
+  // Tomorrow's one-off bookings
+  {
+    _id: ObjectId(),
+    username: "matti",
+    title: "Matti Meikäläinen",
+    court_id: court1Id,
+    begin: dateAt(1, 9, 0),
+    end: dateAt(1, 10, 0),
+    created_at: dateAt(-1, 20, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: -1,
+    extra_info: "",
+  },
+  {
+    _id: ObjectId(),
+    username: "liisa",
+    title: "Liisa Virtanen",
+    court_id: clay1Id,
+    begin: dateAt(1, 16, 0),
+    end: dateAt(1, 17, 30),
+    created_at: dateAt(-2, 11, 0),
+    paid_at: dateAt(-1, 9, 0),
+    expires_at: null,
+    payment_type: "bank_transfer",
+    weekday: -1,
+    extra_info: "Harjoitusottelu",
+  },
+
+  // Linked court booking (+2 days, 12:00-13:00 on Koko halli + child records on Kenttä 1 & Kenttä 2)
+  {
+    _id: linkedParentId,
+    username: "admin",
+    title: "Seuran turnaus",
+    court_id: hallId,
+    begin: dateAt(2, 12, 0),
+    end: dateAt(2, 13, 0),
+    created_at: dateAt(-4, 10, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: -1,
+    extra_info: "Sisäinen harjoitusturnaus",
+  },
+  {
+    _id: ObjectId(),
+    username: "admin",
+    title: "Seuran turnaus",
+    court_id: court1Id,
+    begin: dateAt(2, 12, 0),
+    end: dateAt(2, 13, 0),
+    created_at: dateAt(-4, 10, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: -1,
+    parent: linkedParentId,
+    extra_info: "Sisäinen harjoitusturnaus",
+  },
+  {
+    _id: ObjectId(),
+    username: "admin",
+    title: "Seuran turnaus",
+    court_id: court2Id,
+    begin: dateAt(2, 12, 0),
+    end: dateAt(2, 13, 0),
+    created_at: dateAt(-4, 10, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: -1,
+    parent: linkedParentId,
+    extra_info: "Sisäinen harjoitusturnaus",
+  },
+
+  // Upcoming booking (+3 days)
+  {
+    _id: ObjectId(),
+    username: "matti",
+    title: "Matti Meikäläinen",
+    court_id: padel1Id,
+    begin: dateAt(3, 17, 30),
+    end: dateAt(3, 19, 0),
+    created_at: dateAt(0, 8, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: -1,
+    extra_info: "",
+  },
+
+  // Recent past bookings (for All Bookings report)
+  {
+    _id: ObjectId(),
+    username: "matti",
+    title: "Matti Meikäläinen",
+    court_id: court1Id,
+    begin: dateAt(-1, 16, 0),
+    end: dateAt(-1, 17, 0),
+    created_at: dateAt(-5, 13, 0),
+    paid_at: dateAt(-1, 15, 45),
+    expires_at: null,
+    payment_type: "cash",
+    weekday: -1,
+    extra_info: "",
+  },
+  {
+    _id: ObjectId(),
+    username: "liisa",
+    title: "Liisa Virtanen",
+    court_id: court2Id,
+    begin: dateAt(-3, 18, 0),
+    end: dateAt(-3, 19, 0),
+    created_at: dateAt(-7, 10, 0),
+    paid_at: dateAt(-3, 17, 50),
+    expires_at: null,
+    payment_type: "mobilepay",
+    weekday: -1,
+    extra_info: "",
+  },
+  {
+    _id: ObjectId(),
+    username: "matti",
+    title: "Matti Meikäläinen",
+    court_id: clay1Id,
+    begin: dateAt(-6, 11, 0),
+    end: dateAt(-6, 12, 30),
+    created_at: dateAt(-9, 14, 0),
+    paid_at: dateAt(-6, 10, 30),
+    expires_at: null,
+    payment_type: "bank_transfer",
+    weekday: -1,
+    extra_info: "Valmennus",
+  },
+  {
+    _id: ObjectId(),
+    username: "liisa",
+    title: "Liisa Virtanen",
+    court_id: padel1Id,
+    begin: dateAt(-10, 15, 0),
+    end: dateAt(-10, 16, 0),
+    created_at: dateAt(-14, 19, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: -1,
+    extra_info: "",
+  },
+
+  // Weekly recurring bookings (started 7/6 days ago so they match today/tomorrow & future weeks)
+  {
+    _id: ObjectId(),
+    username: "admin",
+    title: "Juniorivalmennus",
+    court_id: court1Id,
+    begin: dateAt(-7, 19, 0),
+    end: dateAt(-7, 20, 0),
+    created_at: dateAt(-14, 9, 0),
+    paid_at: null,
+    expires_at: null,
+    payment_type: "",
+    weekday: todayWeekday,
+    extra_info: "Viikoittainen junioriryhmä",
+  },
+  {
+    _id: ObjectId(),
+    username: "admin",
+    title: "Naisten iltavuoro",
+    court_id: clay2Id,
+    begin: dateAt(-6, 18, 0),
+    end: dateAt(-6, 19, 0),
+    created_at: dateAt(-14, 9, 15),
+    paid_at: dateAt(-10, 12, 0),
+    expires_at: dateAt(60, 23, 59),
+    payment_type: "bank_transfer",
+    weekday: tomorrowWeekday,
+    extra_info: "Kausivuoro",
+  },
+]);
+
+print("Mock data seeded successfully!");

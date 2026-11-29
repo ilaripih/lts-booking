@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+import { attachErrorCollectors, loginAs } from "./helpers";
+
+test.describe("Calendar & Booking Flow", () => {
+  test("displays seeded courts and bookings on public calendar and filters by group", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+
+    await page.goto("/calendar");
+    await expect(page.getByRole("heading", { name: "Kalenteri" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
+    await expect(page.getByText("Juniorivalmennus").first()).toBeVisible();
+
+    await page.getByRole("combobox", { name: "Kategoria" }).click();
+    await page.getByRole("option", { name: "Padel" }).click();
+
+    await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
+
+    errors.expectClean();
+  });
+
+  test("lets a regular user book a future court slot, inspect it, and cancel it", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+
+    await loginAs(page, "matti", "password123");
+    await expect(page).toHaveURL(/\/calendar$/);
+
+    // Advance 3 days to ensure open future bookable slots past cancellation period.
+    const nextDayBtn = page.getByRole("button", { name: "Seuraava päivä" });
+    await nextDayBtn.click();
+    await nextDayBtn.click();
+    await nextDayBtn.click();
+
+    const firstBookLink = page.getByRole("link", { name: "varaa" }).first();
+    await expect(firstBookLink).toBeVisible();
+    await firstBookLink.click();
+
+    await expect(page).toHaveURL(/\/book\/.+\/\d{4}-\d{2}-\d{2}\/\d+$/);
+    await page.getByLabel("Lisätiedot").fill("Playwright E2E testivaraus");
+    await page.getByRole("button", { name: "Tallenna" }).click();
+    await expect(page.getByText("Varaus tehtiin onnistuneesti")).toBeVisible();
+
+    await page.goto("/my-bookings");
+    const cancelBtn = page.getByRole("button", { name: "Peruuta" }).first();
+    await expect(cancelBtn).toBeVisible();
+    await cancelBtn.click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Peruuta" }).last().click();
+    await expect(page.getByText("Varaus peruutettiin onnistuneesti")).toBeVisible();
+
+    errors.expectClean();
+  });
+});
