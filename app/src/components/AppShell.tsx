@@ -39,6 +39,14 @@ import { LANGUAGE_LABELS, normalizeLanguage, setAppLanguage, SUPPORTED_LANGUAGES
 
 const DRAWER_WIDTH = 250;
 
+// Available height for a full-height page Card inside <main> so its bottom margin
+// matches the top/left/right padding of <main> (xs: 56px toolbar + 2*12px padding;
+// sm+: 64px toolbar + 2*24px padding).
+export const FULL_HEIGHT_PAGE_CARD_HEIGHT = {
+  xs: "calc(100dvh - 80px)",
+  sm: "calc(100dvh - 112px)",
+} as const;
+
 interface NavItem {
   label: string;
   to: string;
@@ -262,7 +270,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
+    <Box sx={{ display: "flex", minHeight: "100dvh", bgcolor: "background.default" }}>
       <AppBar
         position="fixed"
         sx={(theme) => ({
@@ -377,7 +385,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           flexGrow: 1,
           width: { xs: "100%", md: `calc(100% - ${DRAWER_WIDTH}px)` },
           p: { xs: 1.5, sm: 3 },
-          mt: "64px",
+          mt: { xs: "56px", sm: "64px" },
         }}
       >
         {children}

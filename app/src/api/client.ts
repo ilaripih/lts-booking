@@ -1,9 +1,12 @@
 import type {
   BookCourtPayload,
   Booking,
+  BookingsPageQuery,
+  BookingsPageResponse,
   BookingsQuery,
   Court,
   CustomUserDetail,
+  PaginationLinks,
   SaveCourtPayload,
   SessionUser,
   Settings,
@@ -61,12 +64,31 @@ async function apiPost<T>(path: string, body?: object): Promise<T> {
   return JSON.parse(text) as T;
 }
 
+async function apiGet<T>(path: string): Promise<T> {
+  const response = await fetch(path, {
+    method: "GET",
+    credentials: "same-origin",
+  });
+
+  const text = await response.text();
+  if (!response.ok) {
+    throw new ApiError(response.status, text.trim() || `HTTP ${response.status}`);
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Single JSON boundary for typed API responses.
+  return JSON.parse(text) as T;
+}
+
 interface RawUser extends Omit<User, "custom"> {
   custom: User["custom"] | null;
 }
 
 interface RawCourt extends Omit<Court, "targets"> {
   targets: string[] | null;
+}
+
+interface RawBookingsPageResponse extends Omit<BookingsPageResponse, "bookings" | "links"> {
+  bookings: Booking[] | null;
+  links?: PaginationLinks | null;
 }
 
 interface RawSettings extends Omit<
@@ -92,6 +114,14 @@ function normalizeCourt(raw: RawCourt): Court {
   return {
     ...raw,
     targets: raw.targets ?? [],
+  };
+}
+
+function normalizeBookingsPage(raw: RawBookingsPageResponse): BookingsPageResponse {
+  return {
+    ...raw,
+    bookings: raw.bookings ?? [],
+    links: raw.links ?? {},
   };
 }
 
@@ -210,6 +240,49 @@ export const api = {
   async getBookings(query: BookingsQuery): Promise<Booking[]> {
     const raw = await apiPost<Booking[] | null>("/api/bookings", query);
     return raw ?? [];
+  },
+
+  async getBookingsPage(query: BookingsPageQuery): Promise<BookingsPageResponse> {
+    const params = new URLSearchParams();
+    params.set("date_begin", query.date_begin);
+    params.set("date_end", query.date_end);
+    if (query.limit !== undefined) {
+      params.set("limit", String(query.limit));
+    }
+    if (query.recurring !== undefined) {
+      params.set("recurring", String(query.recurring));
+    }
+    if (query.booking_type !== undefined) {
+      params.set("booking_type", query.booking_type);
+    }
+    if (query.court_id !== undefined) {
+      params.set("court_id", query.court_id);
+    }
+    if (query.username !== undefined) {
+      params.set("username", query.username);
+    }
+    if (query.my_bookings !== undefined) {
+      params.set("my_bookings", String(query.my_bookings));
+    }
+    if (query.sort_desc !== undefined) {
+      params.set("sort_desc", String(query.sort_desc));
+    }
+    if (query.after !== undefined) {
+      params.set("after", query.after);
+    }
+    if (query.before !== undefined) {
+      params.set("before", query.before);
+    }
+    const raw = await apiGet<RawBookingsPageResponse>(`/api/bookings?${params.toString()}`);
+    return normalizeBookingsPage(raw);
+  },
+
+  async getBookingsPageLink(link: string): Promise<BookingsPageResponse> {
+    if (link !== "/api/bookings" && !link.startsWith("/api/bookings?")) {
+      throw new ApiError(400, "invalid_cursor");
+    }
+    const raw = await apiGet<RawBookingsPageResponse>(link);
+    return normalizeBookingsPage(raw);
   },
 
   async getBooking(id: string): Promise<Booking> {

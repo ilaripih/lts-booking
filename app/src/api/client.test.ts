@@ -99,4 +99,64 @@ describe("api client", () => {
       expect(getErrorCode(err)).toBe("account_disabled");
     }
   });
+
+  it("fetches cursor-paginated bookings via GET and follows server cursor links", async () => {
+    const nextLink =
+      "/api/bookings?booking_type=one-off&date_begin=2026-05-01&date_end=2026-05-31&limit=25&sort_desc=true&after=abc";
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            bookings: null,
+            limit: 25,
+            has_next: true,
+            has_prev: false,
+            next_cursor: "abc",
+            links: { next: nextLink },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            bookings: [],
+            limit: 25,
+            has_next: false,
+            has_prev: true,
+            links: null,
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const first = await api.getBookingsPage({
+      date_begin: "2026-05-01",
+      date_end: "2026-05-31",
+      booking_type: "one-off",
+      sort_desc: true,
+      limit: 25,
+    });
+    expect(first.bookings).toEqual([]);
+    expect(first.links.next).toBe(nextLink);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/bookings?date_begin=2026-05-01&date_end=2026-05-31&limit=25&booking_type=one-off&sort_desc=true",
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+
+    const second = await api.getBookingsPageLink(nextLink);
+    expect(second.bookings).toEqual([]);
+    expect(second.links).toEqual({});
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      nextLink,
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+
+    await expect(api.getBookingsPageLink("https://evil.example/api/bookings")).rejects.toThrow(
+      ApiError,
+    );
+  });
 });

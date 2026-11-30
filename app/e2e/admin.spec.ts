@@ -51,10 +51,27 @@ test.describe("Admin Management Views", () => {
     await page.goto("/required-user-details");
     await expect(page.getByText("Jäsenyystyyppi = Aikuisjäsen")).toBeVisible();
 
-    // All bookings DataGrid
+    // All bookings DataGrid (server-side cursor pagination across multiple pages)
     await page.goto("/all-bookings");
     await expect(page.getByText("Matti Meikäläinen").first()).toBeVisible();
     await expect(page.getByText("Kenttä 1").first()).toBeVisible();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+
+    const cardBox = await page.locator("main .MuiCard-root").first().boundingBox();
+    const viewport = page.viewportSize();
+    expect(cardBox).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    if (cardBox && viewport) {
+      const bottomMargin = viewport.height - (cardBox.y + cardBox.height);
+      expect(bottomMargin).toBeGreaterThanOrEqual(20);
+      expect(bottomMargin).toBeLessThanOrEqual(28);
+    }
+
+    await page.getByRole("button", { name: "Mene seuraavalle sivulle" }).click();
+    await expect(page.getByText("26–50 / yli 50")).toBeVisible();
+
+    await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
 
     // Admin Statistics page (totals + weekday hourly utilization charts)
     await page.goto("/statistics");

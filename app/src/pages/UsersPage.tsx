@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { translateError } from "../i18n";
 import type { User } from "../types/api";
 import { formatDateTimeFi } from "../utils/dateTime";
@@ -130,8 +131,24 @@ export function UsersPage() {
 
   return (
     <>
-      <Card>
-        <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+      <Card
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          height: FULL_HEIGHT_PAGE_CARD_HEIGHT,
+          minHeight: 560,
+        }}
+      >
+        <CardContent
+          sx={{
+            p: { xs: 2, sm: 3 },
+            "&:last-child": { pb: { xs: 2, sm: 3 } },
+            display: "flex",
+            flexDirection: "column",
+            flex: 1,
+            minHeight: 0,
+          }}
+        >
           <Typography variant="h1" sx={{ mb: 2 }}>
             {t("user.users")}
           </Typography>
@@ -196,7 +213,9 @@ export function UsersPage() {
             </Button>
           </Stack>
 
-          <Box sx={{ height: 560, width: "100%" }}>
+          <Box
+            sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column" }}
+          >
             <DataGrid
               rows={visibleUsers}
               columns={columns}
@@ -207,6 +226,7 @@ export function UsersPage() {
               initialState={{
                 pagination: { paginationModel: { pageSize: 25, page: 0 } },
               }}
+              sx={{ "& .MuiDataGrid-footerContainer": { pr: 8 } }}
             />
           </Box>
         </CardContent>

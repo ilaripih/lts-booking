@@ -121,6 +121,7 @@ func TestEnsureIndexes(t *testing.T) {
 		"court_id_1_begin_1_end_1",
 		"username_1_begin_1_court_id_1",
 		"begin_1_end_1",
+		"begin_-1__id_-1",
 		"weekday_1_end_1",
 		"parent_1",
 	})

@@ -25,7 +25,9 @@
     "no": "no",
     "results": "results",
     "today": "today",
-    "language": "Language"
+    "language": "Language",
+    "paginationDisplayedRows": "{{from}}–{{to}} of {{count}}",
+    "paginationDisplayedRowsMore": "{{from}}–{{to}} of more than {{to}}"
   },
   "nav": {
     "appTitle": "Booking",
@@ -246,6 +248,7 @@
     "invalid_color": "Invalid color code (use #RRGGBB format)",
     "invalid_logo_format": "Invalid image file. Please use a safe PNG or SVG file.",
     "logo_too_large": "Logo file is too large (max 512 KB)",
-    "invalid_date_range": "Start date must be on or before end date"
+    "invalid_date_range": "Start date must be on or before end date",
+    "invalid_cursor": "Invalid pagination cursor"
   }
 }
