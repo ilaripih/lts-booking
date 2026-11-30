@@ -24,6 +24,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { translateError, type TranslationKey } from "../i18n";
 import type { CustomUserDetail } from "../types/api";
 
@@ -204,8 +205,23 @@ export function RequiredUserDetailsPage() {
   ];
 
   return (
-    <Card>
-      <CardContent sx={{ p: { xs: 2, sm: 3.5 } }}>
+    <Card
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        minHeight: FULL_HEIGHT_PAGE_CARD_HEIGHT,
+      }}
+    >
+      <CardContent
+        sx={{
+          p: { xs: 2, sm: 3.5 },
+          "&:last-child": { pb: { xs: 2, sm: 3.5 } },
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
         <Typography variant="h1" sx={{ mb: 2.5 }}>
           {t("user.requiredUserDetails")}
         </Typography>
@@ -226,7 +242,7 @@ export function RequiredUserDetailsPage() {
             <CircularProgress />
           </Box>
         ) : (
-          <Stack spacing={3}>
+          <Stack spacing={3} sx={{ flex: 1, minHeight: 0 }}>
             <Paper variant="outlined" sx={{ p: 2.5, bgcolor: "action.hover" }}>
               <Typography variant="h3" sx={{ mb: 2 }}>
                 {t("user.newField")}
@@ -339,7 +355,15 @@ export function RequiredUserDetailsPage() {
               </Stack>
             </Paper>
 
-            <Box sx={{ height: 360, width: "100%" }}>
+            <Box
+              sx={{
+                flex: 1,
+                minHeight: 300,
+                width: "100%",
+                display: "flex",
+                flexDirection: "column",
+              }}
+            >
               <DataGrid
                 rows={fields}
                 columns={columns}

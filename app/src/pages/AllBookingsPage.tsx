@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { useApp } from "../context/AppContext";
 import { translateError, translatePaymentType } from "../i18n";
 import type { Booking, PaginationLinks } from "../types/api";
@@ -332,8 +333,24 @@ export function AllBookingsPage() {
   }
 
   return (
-    <Card>
-      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+    <Card
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: FULL_HEIGHT_PAGE_CARD_HEIGHT,
+        minHeight: 520,
+      }}
+    >
+      <CardContent
+        sx={{
+          p: { xs: 2, sm: 3 },
+          "&:last-child": { pb: { xs: 2, sm: 3 } },
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
         <Typography variant="h1" sx={{ mb: 2.5 }}>
           {t("booking.bookings")}
         </Typography>
@@ -365,7 +382,9 @@ export function AllBookingsPage() {
           />
         </Stack>
 
-        <Box sx={{ height: 560, width: "100%" }}>
+        <Box
+          sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column" }}
+        >
           <DataGrid
             rows={rows}
             columns={columns}
