@@ -25,7 +25,9 @@
     "no": "no",
     "results": "results",
     "today": "today",
-    "language": "Language"
+    "language": "Language",
+    "paginationDisplayedRows": "{{from}}–{{to}} of {{count}}",
+    "paginationDisplayedRowsMore": "{{from}}–{{to}} of more than {{to}}"
   },
   "nav": {
     "appTitle": "Booking",

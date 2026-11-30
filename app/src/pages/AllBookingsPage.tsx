@@ -7,6 +7,7 @@ import {
   type GridSortDirection,
   type GridSortModel,
 } from "@mui/x-data-grid";
+import { enUS as dataGridEnUS, fiFI as dataGridFiFI } from "@mui/x-data-grid/locales";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
 import { useEffect, useRef, useState } from "react";
@@ -74,7 +75,7 @@ function getDefaultBeginDate(): string {
 
 export function AllBookingsPage() {
   const { courts } = useApp();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [dateBegin, setDateBegin] = useState<string>(() => getDefaultBeginDate());
   const [dateEnd, setDateEnd] = useState<string>(() => getHelsinkiTodayStr());
   const [sortDesc, setSortDesc] = useState(true);
@@ -381,6 +382,14 @@ export function AllBookingsPage() {
             paginationMeta={paginationMeta}
             rowCount={rowCount}
             pageSizeOptions={PAGE_SIZE_OPTIONS}
+            localeText={{
+              ...(i18n.language === "en" ? dataGridEnUS : dataGridFiFI).components.MuiDataGrid
+                .defaultProps.localeText,
+              paginationDisplayedRows: ({ from, to, count }) =>
+                count === -1
+                  ? t("common.paginationDisplayedRowsMore", { from, to })
+                  : t("common.paginationDisplayedRows", { from, to, count }),
+            }}
           />
         </Box>
       </CardContent>

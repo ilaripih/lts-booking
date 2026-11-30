@@ -25,7 +25,9 @@
     "no": "ei",
     "results": "tulosta",
     "today": "tänään",
-    "language": "Kieli"
+    "language": "Kieli",
+    "paginationDisplayedRows": "{{from}}–{{to}} / {{count}}",
+    "paginationDisplayedRowsMore": "{{from}}–{{to}} / yli {{to}}"
   },
   "nav": {
     "appTitle": "Ajanvaraus",

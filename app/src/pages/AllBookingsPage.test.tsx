@@ -101,6 +101,7 @@ describe("AllBookingsPage", () => {
     expect(await screen.findByText("Matti Meikäläinen")).toBeInTheDocument();
     expect(screen.getByText("Liisa Virtanen")).toBeInTheDocument();
     expect(screen.getAllByText("Kenttä 1").length).toBeGreaterThan(0);
+    expect(screen.getByText("1–25 / yli 25")).toBeInTheDocument();
 
     // Navigate to next page using server-provided cursor link.
     const nextButton = screen.getByRole("button", { name: "Mene seuraavalle sivulle" });
@@ -114,6 +115,7 @@ describe("AllBookingsPage", () => {
     });
     expect(await screen.findByText("Pekka Pelaaja")).toBeInTheDocument();
     expect(screen.queryByText("Matti Meikäläinen")).not.toBeInTheDocument();
+    expect(screen.getByText("26–26 / 26")).toBeInTheDocument();
     expect(nextButton).toBeDisabled();
 
     // Navigate back to previous page using server-provided prev cursor link.
