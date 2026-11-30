@@ -119,6 +119,7 @@ function SummaryStatCard({ label, value, subtitle, progressPercent }: SummarySta
       {progressPercent !== undefined && (
         <LinearProgress
           variant="determinate"
+          aria-label={label}
           value={Math.max(0, Math.min(100, progressPercent))}
           sx={{ mt: 1, height: 6, borderRadius: 3 }}
         />
@@ -277,7 +278,8 @@ export function StatisticsPage() {
         <Stack
           direction={{ xs: "column", md: "row" }}
           spacing={2}
-          sx={{ mb: 3, alignItems: { xs: "stretch", md: "center" }, flexWrap: "wrap", rowGap: 2 }}
+          useFlexGap
+          sx={{ mb: 3, alignItems: { xs: "stretch", md: "center" }, flexWrap: "wrap" }}
         >
           <DatePicker
             label={t("booking.beginDate")}
@@ -314,7 +316,10 @@ export function StatisticsPage() {
           )}
 
           {categoryCourts.length > 0 && (
-            <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 240 }, maxWidth: 340 }}>
+            <FormControl
+              size="small"
+              sx={{ minWidth: { xs: "100%", md: 240 }, maxWidth: { xs: "100%", md: 340 } }}
+            >
               <InputLabel id="statistics-courts-label">{t("statistics.courts")}</InputLabel>
               <Select<string[]>
                 labelId="statistics-courts-label"
@@ -368,8 +373,8 @@ export function StatisticsPage() {
         )}
 
         {courtsLoading || loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : courts.length === 0 ? (
           <Alert severity="info">{t("court.noCourts")}</Alert>
@@ -437,11 +442,13 @@ export function StatisticsPage() {
 
             <Stack
               direction="row"
-              spacing={3}
+              spacing={2.5}
+              useFlexGap
               sx={{ mb: 2.5, alignItems: "center", flexWrap: "wrap" }}
             >
               <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <Box
+                  aria-hidden="true"
                   sx={{
                     width: 16,
                     height: 12,
@@ -456,6 +463,7 @@ export function StatisticsPage() {
               </Stack>
               <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <Box
+                  aria-hidden="true"
                   sx={{
                     width: 16,
                     height: 12,
@@ -478,7 +486,8 @@ export function StatisticsPage() {
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    lg: "repeat(2, minmax(0, 1fr))",
+                    md: "repeat(2, minmax(0, 1fr))",
+                    xl: "repeat(3, minmax(0, 1fr))",
                   },
                   gap: 2.5,
                 }}

@@ -62,8 +62,8 @@ export function LoginPage() {
 
   if (sessionLoading) {
     return (
-      <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-        <CircularProgress />
+      <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+        <CircularProgress aria-label={t("common.loading")} />
       </Box>
     );
   }
@@ -191,11 +191,11 @@ export function LoginPage() {
               disabled={submitting}
             />
 
-            <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
+            <Stack direction="row" spacing={1.5} useFlexGap sx={{ pt: 0.5, flexWrap: "wrap" }}>
               <Button
                 type="submit"
                 variant="contained"
-                startIcon={<LoginIcon />}
+                startIcon={<LoginIcon aria-hidden="true" />}
                 disabled={submitting}
               >
                 {t("nav.login")}
@@ -204,7 +204,7 @@ export function LoginPage() {
                 <Button
                   type="button"
                   variant="outlined"
-                  startIcon={<PersonAddIcon />}
+                  startIcon={<PersonAddIcon aria-hidden="true" />}
                   disabled={submitting}
                   onClick={() => void submitAuth("signup")}
                 >

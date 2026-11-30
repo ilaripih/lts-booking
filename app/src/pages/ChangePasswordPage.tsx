@@ -92,8 +92,13 @@ export function ChangePasswordPage() {
               helperText={t("errors.short_password")}
               disabled={saving}
             />
-            <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
-              <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={saving}>
+            <Stack direction="row" spacing={1.5} useFlexGap sx={{ pt: 0.5, flexWrap: "wrap" }}>
+              <Button
+                type="submit"
+                variant="contained"
+                startIcon={<SaveIcon aria-hidden="true" />}
+                disabled={saving}
+              >
                 {t("common.save")}
               </Button>
               <Button

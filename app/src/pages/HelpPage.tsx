@@ -84,8 +84,8 @@ export function HelpPage() {
         )}
 
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : isAdmin ? (
           <Box component="form" onSubmit={(e) => void handleSubmit(e)}>

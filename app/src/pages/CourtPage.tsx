@@ -204,6 +204,30 @@ export function CourtPage() {
     }
   }
 
+  const scheduleRows = [
+    {
+      label: t("court.availableWeekDays"),
+      openKey: "week_days_open" as const,
+      closeKey: "week_days_close" as const,
+      openPlaceholder: "07:00",
+      closePlaceholder: "22:00",
+    },
+    {
+      label: t("court.availableSaturday"),
+      openKey: "saturday_open" as const,
+      closeKey: "saturday_close" as const,
+      openPlaceholder: "08:00",
+      closePlaceholder: "21:00",
+    },
+    {
+      label: t("court.availableSunday"),
+      openKey: "sunday_open" as const,
+      closeKey: "sunday_close" as const,
+      openPlaceholder: "09:00",
+      closePlaceholder: "20:00",
+    },
+  ];
+
   return (
     <Card sx={{ maxWidth: 680, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
@@ -218,8 +242,8 @@ export function CourtPage() {
         )}
 
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : (
           <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
@@ -294,6 +318,7 @@ export function CourtPage() {
               />
 
               <TextField
+                id="booking_text"
                 label={t("court.bookingText")}
                 value={form.booking_text}
                 onChange={(e) => setField("booking_text", e.target.value)}
@@ -320,7 +345,7 @@ export function CourtPage() {
                   onChange={(e) => setField("max_booking_length", e.target.value)}
                   required
                   disabled={saving}
-                  sx={{ width: 160 }}
+                  sx={{ width: { xs: "100%", sm: 160 } }}
                   slotProps={{ htmlInput: { min: 0, step: 1, inputMode: "numeric" } }}
                 />
               </Box>
@@ -342,7 +367,7 @@ export function CourtPage() {
                   onChange={(e) => setField("max_bookings", e.target.value)}
                   required
                   disabled={saving}
-                  sx={{ width: 160 }}
+                  sx={{ width: { xs: "100%", sm: 160 } }}
                   slotProps={{ htmlInput: { min: 0, step: 1, inputMode: "numeric" } }}
                 />
               </Box>
@@ -364,97 +389,63 @@ export function CourtPage() {
                   onChange={(e) => setField("cancellation_period", e.target.value)}
                   required
                   disabled={saving}
-                  sx={{ width: 160 }}
+                  sx={{ width: { xs: "100%", sm: 160 } }}
                   slotProps={{ htmlInput: { min: 0, step: 1, inputMode: "numeric" } }}
                 />
               </Box>
 
-              <Box>
-                <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  {t("court.availableWeekDays")}
-                </Typography>
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                  <TextField
-                    size="small"
-                    placeholder="07:00"
-                    value={form.week_days_open}
-                    onChange={(e) => setField("week_days_open", e.target.value)}
-                    disabled={saving}
-                    sx={{ width: 110 }}
-                    slotProps={{ htmlInput: { maxLength: 5 } }}
-                  />
-                  <Typography>—</Typography>
-                  <TextField
-                    size="small"
-                    placeholder="22:00"
-                    value={form.week_days_close}
-                    onChange={(e) => setField("week_days_close", e.target.value)}
-                    disabled={saving}
-                    sx={{ width: 110 }}
-                    slotProps={{ htmlInput: { maxLength: 5 } }}
-                  />
-                </Stack>
-              </Box>
+              {scheduleRows.map((row) => (
+                <Box key={row.openKey} component="fieldset" sx={{ border: "none", p: 0, m: 0 }}>
+                  <Typography
+                    component="legend"
+                    variant="subtitle2"
+                    sx={{ mb: 1.25, fontWeight: 600, p: 0 }}
+                  >
+                    {row.label}
+                  </Typography>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                    <TextField
+                      id={row.openKey}
+                      size="small"
+                      label={t("court.opensAt")}
+                      placeholder={row.openPlaceholder}
+                      value={form[row.openKey]}
+                      onChange={(e) => setField(row.openKey, e.target.value)}
+                      disabled={saving}
+                      sx={{ flex: { xs: 1, sm: "0 0 130px" } }}
+                      slotProps={{
+                        htmlInput: {
+                          maxLength: 5,
+                          "aria-label": `${row.label} – ${t("court.opensAt")}`,
+                        },
+                      }}
+                    />
+                    <Typography aria-hidden="true">—</Typography>
+                    <TextField
+                      id={row.closeKey}
+                      size="small"
+                      label={t("court.closesAt")}
+                      placeholder={row.closePlaceholder}
+                      value={form[row.closeKey]}
+                      onChange={(e) => setField(row.closeKey, e.target.value)}
+                      disabled={saving}
+                      sx={{ flex: { xs: 1, sm: "0 0 130px" } }}
+                      slotProps={{
+                        htmlInput: {
+                          maxLength: 5,
+                          "aria-label": `${row.label} – ${t("court.closesAt")}`,
+                        },
+                      }}
+                    />
+                  </Stack>
+                </Box>
+              ))}
 
-              <Box>
-                <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  {t("court.availableSaturday")}
-                </Typography>
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                  <TextField
-                    size="small"
-                    placeholder="08:00"
-                    value={form.saturday_open}
-                    onChange={(e) => setField("saturday_open", e.target.value)}
-                    disabled={saving}
-                    sx={{ width: 110 }}
-                    slotProps={{ htmlInput: { maxLength: 5 } }}
-                  />
-                  <Typography>—</Typography>
-                  <TextField
-                    size="small"
-                    placeholder="21:00"
-                    value={form.saturday_close}
-                    onChange={(e) => setField("saturday_close", e.target.value)}
-                    disabled={saving}
-                    sx={{ width: 110 }}
-                    slotProps={{ htmlInput: { maxLength: 5 } }}
-                  />
-                </Stack>
-              </Box>
-
-              <Box>
-                <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  {t("court.availableSunday")}
-                </Typography>
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                  <TextField
-                    size="small"
-                    placeholder="09:00"
-                    value={form.sunday_open}
-                    onChange={(e) => setField("sunday_open", e.target.value)}
-                    disabled={saving}
-                    sx={{ width: 110 }}
-                    slotProps={{ htmlInput: { maxLength: 5 } }}
-                  />
-                  <Typography>—</Typography>
-                  <TextField
-                    size="small"
-                    placeholder="20:00"
-                    value={form.sunday_close}
-                    onChange={(e) => setField("sunday_close", e.target.value)}
-                    disabled={saving}
-                    sx={{ width: 110 }}
-                    slotProps={{ htmlInput: { maxLength: 5 } }}
-                  />
-                </Stack>
-              </Box>
-
-              <Stack direction="row" spacing={1.5} sx={{ pt: 1 }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ pt: 1, flexWrap: "wrap" }}>
                 <Button
                   type="submit"
                   variant="contained"
-                  startIcon={<SaveIcon />}
+                  startIcon={<SaveIcon aria-hidden="true" />}
                   disabled={saving}
                 >
                   {t("common.save")}

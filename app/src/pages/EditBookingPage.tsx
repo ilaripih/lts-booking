@@ -8,20 +8,19 @@ import {
   Card,
   CardContent,
   CircularProgress,
+  Divider,
   FormControlLabel,
   Link as MuiLink,
   Radio,
   RadioGroup,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
@@ -47,9 +46,45 @@ const PAYMENT_OPTIONS: PaymentType[] = [
   "game_pass",
 ];
 
+function DetailRow({
+  label,
+  labelId,
+  children,
+}: {
+  label: string;
+  labelId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: { xs: "1fr", sm: "170px minmax(0, 1fr)" },
+        gap: { xs: 0.5, sm: 2 },
+        py: 1.25,
+        alignItems: "baseline",
+      }}
+    >
+      <Typography
+        component="dt"
+        id={labelId}
+        variant="body2"
+        sx={{ fontWeight: 700, color: "text.secondary" }}
+      >
+        {label}
+      </Typography>
+      <Box component="dd" sx={{ m: 0, minWidth: 0, overflowWrap: "break-word" }}>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
 export function EditBookingPage() {
   const { courts, isAdmin } = useApp();
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ bookingId: string }>();
@@ -210,103 +245,110 @@ export function EditBookingPage() {
         )}
 
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : !booking ? (
-          <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
+          <Button
+            variant="outlined"
+            startIcon={<CloseIcon aria-hidden="true" />}
+            onClick={handleClose}
+          >
             {t("common.close")}
           </Button>
         ) : (
           <Stack spacing={3}>
-            <Table size="small">
-              <TableBody>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 700, width: 160, pl: 0 }}>
-                    {t("common.date")}
-                  </TableCell>
-                  <TableCell>{formatBookingTimes(booking)}</TableCell>
-                </TableRow>
-                {isRecurringBooking(booking) && (
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("booking.lastDay")}</TableCell>
-                    <TableCell>
-                      <DatePicker
-                        label={t("common.date")}
-                        value={expiresAtStr ? parseDateStr(expiresAtStr) : null}
-                        onChange={handleExpiresChange}
-                        format="DD.MM.YYYY"
-                        disabled={!isAdmin || saving || deleted}
-                        slotProps={{
-                          field: { clearable: isAdmin && !saving && !deleted },
-                          textField: { size: "small", sx: { width: 210 } },
-                        }}
-                      />
-                    </TableCell>
-                  </TableRow>
-                )}
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.createdAt")}</TableCell>
-                  <TableCell>{formatDateTimeFi(booking.created_at)}</TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.court")}</TableCell>
-                  <TableCell>{courtName}</TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.customer")}</TableCell>
-                  <TableCell>
-                    {booking.title} ({t("booking.bookedBy")}{" "}
-                    {isAdmin && booking.username ? (
-                      <MuiLink component={RouterLink} to={`/user/${booking.username}`}>
-                        {booking.username}
-                      </MuiLink>
-                    ) : (
-                      (booking.username ?? "")
-                    )}
-                    )
-                  </TableCell>
-                </TableRow>
-                {booking.paid_at && (
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.paidAt")}</TableCell>
-                    <TableCell>{formatDateTimeFi(booking.paid_at)}</TableCell>
-                  </TableRow>
-                )}
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0, verticalAlign: "top", pt: 1.5 }}>
-                    {t("common.paymentType")}
-                  </TableCell>
-                  <TableCell>
-                    <RadioGroup
-                      row
-                      value={paymentType}
-                      onChange={(e) => setPaymentType(e.target.value)}
-                    >
-                      {PAYMENT_OPTIONS.map((opt) => (
-                        <FormControlLabel
-                          key={opt}
-                          value={opt}
-                          control={<Radio size="small" />}
-                          label={translatePaymentType(t, opt)}
-                          disabled={!isAdmin || saving || deleted}
-                        />
-                      ))}
-                    </RadioGroup>
-                  </TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.extraInfo")}</TableCell>
-                  <TableCell sx={{ whiteSpace: "pre-wrap" }}>{booking.extra_info || "—"}</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
+            <Box component="dl" sx={{ m: 0 }}>
+              <DetailRow label={t("common.date")}>
+                <Typography variant="body2">{formatBookingTimes(booking)}</Typography>
+              </DetailRow>
+              <Divider />
 
-            <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", gap: 1 }}>
+              {isRecurringBooking(booking) && (
+                <>
+                  <DetailRow label={t("booking.lastDay")}>
+                    <DatePicker
+                      label={t("booking.lastDay")}
+                      value={expiresAtStr ? parseDateStr(expiresAtStr) : null}
+                      onChange={handleExpiresChange}
+                      format="DD.MM.YYYY"
+                      disabled={!isAdmin || saving || deleted}
+                      slotProps={{
+                        field: { clearable: isAdmin && !saving && !deleted },
+                        textField: { size: "small", sx: { width: { xs: "100%", sm: 220 } } },
+                      }}
+                    />
+                  </DetailRow>
+                  <Divider />
+                </>
+              )}
+
+              <DetailRow label={t("common.createdAt")}>
+                <Typography variant="body2">{formatDateTimeFi(booking.created_at)}</Typography>
+              </DetailRow>
+              <Divider />
+
+              <DetailRow label={t("common.court")}>
+                <Typography variant="body2">{courtName}</Typography>
+              </DetailRow>
+              <Divider />
+
+              <DetailRow label={t("common.customer")}>
+                <Typography variant="body2">
+                  {booking.title} ({t("booking.bookedBy")}{" "}
+                  {isAdmin && booking.username ? (
+                    <MuiLink component={RouterLink} to={`/user/${booking.username}`}>
+                      {booking.username}
+                    </MuiLink>
+                  ) : (
+                    (booking.username ?? "")
+                  )}
+                  )
+                </Typography>
+              </DetailRow>
+              <Divider />
+
+              {booking.paid_at && (
+                <>
+                  <DetailRow label={t("common.paidAt")}>
+                    <Typography variant="body2">{formatDateTimeFi(booking.paid_at)}</Typography>
+                  </DetailRow>
+                  <Divider />
+                </>
+              )}
+
+              <DetailRow label={t("common.paymentType")} labelId="booking-payment-type-label">
+                <RadioGroup
+                  row={!isMobile}
+                  aria-labelledby="booking-payment-type-label"
+                  value={paymentType}
+                  onChange={(e) => setPaymentType(e.target.value)}
+                >
+                  {PAYMENT_OPTIONS.map((opt) => (
+                    <FormControlLabel
+                      key={opt}
+                      value={opt}
+                      control={<Radio size="small" />}
+                      label={translatePaymentType(t, opt)}
+                      disabled={!isAdmin || saving || deleted}
+                    />
+                  ))}
+                </RadioGroup>
+              </DetailRow>
+              <Divider />
+
+              <DetailRow label={t("common.extraInfo")}>
+                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+                  {booking.extra_info || "—"}
+                </Typography>
+              </DetailRow>
+            </Box>
+
+            <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: "wrap" }}>
               {isAdmin && !deleted && (
                 <Button
                   variant="contained"
-                  startIcon={<SaveIcon />}
+                  startIcon={<SaveIcon aria-hidden="true" />}
                   disabled={saving}
                   onClick={() => void handleSave()}
                 >
@@ -317,14 +359,18 @@ export function EditBookingPage() {
                 <Button
                   variant="contained"
                   color="error"
-                  startIcon={<DeleteIcon />}
+                  startIcon={<DeleteIcon aria-hidden="true" />}
                   disabled={saving || deleting}
                   onClick={() => setConfirmOpen(true)}
                 >
                   {t("booking.deleteBooking")}
                 </Button>
               )}
-              <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
+              <Button
+                variant="outlined"
+                startIcon={<CloseIcon aria-hidden="true" />}
+                onClick={handleClose}
+              >
                 {t("common.close")}
               </Button>
             </Stack>

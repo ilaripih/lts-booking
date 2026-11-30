@@ -85,7 +85,7 @@ describe("MyBookingsPage", () => {
     await user.click(cancelButtons[0]);
 
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getAllByRole("button", { name: "Peruuta" })[1]);
+    await user.click(within(dialog).getByRole("button", { name: "Peruuta varaus" }));
 
     await waitFor(() => {
       expect(cancelSpy).toHaveBeenCalledWith("weekly-1");

@@ -66,6 +66,7 @@ export function CreateUserPage() {
               label={t("common.username")}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              autoComplete="off"
               required
               fullWidth
               disabled={saving}
@@ -76,16 +77,17 @@ export function CreateUserPage() {
               label={t("common.password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
               required
               fullWidth
               helperText={t("errors.short_password")}
               disabled={saving}
             />
-            <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
+            <Stack direction="row" spacing={1.5} useFlexGap sx={{ pt: 0.5, flexWrap: "wrap" }}>
               <Button
                 type="submit"
                 variant="contained"
-                startIcon={<PersonAddIcon />}
+                startIcon={<PersonAddIcon aria-hidden="true" />}
                 disabled={saving}
               >
                 {t("common.save")}

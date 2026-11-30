@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   CircularProgress,
   FormControl,
   IconButton,
@@ -27,7 +28,7 @@ import {
 import { alpha } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
@@ -36,6 +37,7 @@ import { translateError } from "../i18n";
 import type { Booking, Court } from "../types/api";
 import { buildCalendarUrl, parseValidDateParam } from "../utils/calendarNavigation";
 import {
+  formatDateFi,
   formatDateStr,
   getDayScheduleKey,
   getHelsinkiMinutes,
@@ -46,6 +48,41 @@ import {
 
 const ALL_GROUPS_VALUE = "__all__";
 const REFRESH_INTERVAL_MS = 20_000;
+const TIME_COL_WIDTH = 74;
+const MIN_COURT_COL_WIDTH = 132;
+
+const VISUALLY_HIDDEN_SX = {
+  border: 0,
+  clip: "rect(0 0 0 0)",
+  height: "1px",
+  margin: "-1px",
+  overflow: "hidden",
+  padding: 0,
+  position: "absolute",
+  whiteSpace: "nowrap",
+  width: "1px",
+} as const;
+
+type WeekdayKey = "0" | "1" | "2" | "3" | "4" | "5" | "6";
+
+function toWeekdayKey(day: number): WeekdayKey {
+  switch (day) {
+    case 1:
+      return "1";
+    case 2:
+      return "2";
+    case 3:
+      return "3";
+    case 4:
+      return "4";
+    case 5:
+      return "5";
+    case 6:
+      return "6";
+    default:
+      return "0";
+  }
+}
 
 interface BookedRange {
   start: number;
@@ -227,58 +264,60 @@ export function CalendarPage() {
 
   const grid = buildGrid(dateStr, filteredCourts, bookings);
   const currentDayjs = parseDateStr(dateStr);
+  const weekdayLabel = t(`statistics.weekdays.${toWeekdayKey(currentDayjs.day())}`);
+  const formattedDate = formatDateFi(dateStr);
+  const tableMinWidth = TIME_COL_WIDTH + filteredCourts.length * MIN_COURT_COL_WIDTH;
+
   const returnTo = buildCalendarUrl({
     date: dateStr,
     group: effectiveGroup === ALL_GROUPS_VALUE ? undefined : effectiveGroup,
     todayStr,
   });
 
+  const latestParamsRef = useRef<URLSearchParams>(new URLSearchParams(searchParams));
+
+  useEffect(() => {
+    latestParamsRef.current = new URLSearchParams(searchParams);
+  }, [searchParams]);
+
+  function updateSearchParams(mutate: (params: URLSearchParams) => void) {
+    const next = new URLSearchParams(latestParamsRef.current);
+    mutate(next);
+    latestParamsRef.current = next;
+    setSearchParams(next, { replace: true });
+  }
+
   function setDateParam(nextDate: string) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (nextDate !== getHelsinkiTodayStr()) {
-          next.set("date", nextDate);
-        } else {
-          next.delete("date");
-        }
-        return next;
-      },
-      { replace: true },
-    );
+    updateSearchParams((next) => {
+      if (nextDate !== getHelsinkiTodayStr()) {
+        next.set("date", nextDate);
+      } else {
+        next.delete("date");
+      }
+    });
   }
 
   function setGroupParam(nextGroup: string) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (nextGroup && nextGroup !== ALL_GROUPS_VALUE) {
-          next.set("group", nextGroup);
-        } else {
-          next.delete("group");
-        }
-        return next;
-      },
-      { replace: true },
-    );
+    updateSearchParams((next) => {
+      if (nextGroup && nextGroup !== ALL_GROUPS_VALUE) {
+        next.set("group", nextGroup);
+      } else {
+        next.delete("group");
+      }
+    });
   }
 
   function shiftDays(delta: number) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        const today = getHelsinkiTodayStr();
-        const baseDate = parseValidDateParam(prev.get("date")) ?? today;
-        const nextDate = formatDateStr(parseDateStr(baseDate).add(delta, "day"));
-        if (nextDate !== today) {
-          next.set("date", nextDate);
-        } else {
-          next.delete("date");
-        }
-        return next;
-      },
-      { replace: true },
-    );
+    updateSearchParams((next) => {
+      const today = getHelsinkiTodayStr();
+      const baseDate = parseValidDateParam(next.get("date")) ?? today;
+      const nextDate = formatDateStr(parseDateStr(baseDate).add(delta, "day"));
+      if (nextDate !== today) {
+        next.set("date", nextDate);
+      } else {
+        next.delete("date");
+      }
+    });
   }
 
   function handleDateChange(value: Dayjs | null) {
@@ -289,8 +328,8 @@ export function CalendarPage() {
 
   return (
     <Card>
-      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-        <Typography variant="h1" sx={{ mb: 2.5 }}>
+      <CardContent sx={{ p: { xs: 1.5, sm: 2.5, md: 3 } }}>
+        <Typography variant="h1" sx={{ mb: 2 }}>
           {t("nav.calendar")}
         </Typography>
 
@@ -302,11 +341,16 @@ export function CalendarPage() {
 
         <Stack
           direction={{ xs: "column", md: "row" }}
-          spacing={2}
-          sx={{ mb: 3, alignItems: { xs: "stretch", md: "center" } }}
+          spacing={1.5}
+          useFlexGap
+          sx={{
+            mb: 2.5,
+            alignItems: { xs: "stretch", md: "center" },
+            flexWrap: "wrap",
+          }}
         >
           {groups.length > 0 && (
-            <FormControl size="small" sx={{ minWidth: 210 }}>
+            <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 200 } }}>
               <InputLabel id="calendar-group-label">{t("court.group")}</InputLabel>
               <Select
                 labelId="calendar-group-label"
@@ -324,51 +368,85 @@ export function CalendarPage() {
             </FormControl>
           )}
 
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-            <Tooltip title={t("calendar.previousDay")}>
-              <IconButton
-                aria-label={t("calendar.previousDay")}
-                onClick={() => shiftDays(-1)}
-                size="small"
-              >
-                <ChevronLeftIcon />
-              </IconButton>
-            </Tooltip>
-            <DatePicker
-              label={t("common.date")}
-              value={currentDayjs}
-              onChange={handleDateChange}
-              format="DD.MM.YYYY"
-              slotProps={{
-                textField: {
-                  size: "small",
-                  sx: { width: 185 },
-                },
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.25}
+            useFlexGap
+            sx={{ alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap" }}
+          >
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+              <Tooltip title={t("calendar.previousDay")}>
+                <IconButton
+                  aria-label={t("calendar.previousDay")}
+                  onClick={() => shiftDays(-1)}
+                  sx={{
+                    width: 40,
+                    height: 40,
+                    border: "1px solid",
+                    borderColor: "divider",
+                    borderRadius: 1.5,
+                    flexShrink: 0,
+                  }}
+                >
+                  <ChevronLeftIcon />
+                </IconButton>
+              </Tooltip>
+              <DatePicker
+                label={t("common.date")}
+                value={currentDayjs}
+                onChange={handleDateChange}
+                format="DD.MM.YYYY"
+                slotProps={{
+                  textField: {
+                    size: "small",
+                    sx: { flex: { xs: "1 1 auto", sm: "0 0 auto" }, width: { sm: 175 } },
+                  },
+                }}
+              />
+              <Tooltip title={t("calendar.nextDay")}>
+                <IconButton
+                  aria-label={t("calendar.nextDay")}
+                  onClick={() => shiftDays(1)}
+                  sx={{
+                    width: 40,
+                    height: 40,
+                    border: "1px solid",
+                    borderColor: "divider",
+                    borderRadius: 1.5,
+                    flexShrink: 0,
+                  }}
+                >
+                  <ChevronRightIcon />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+
+            <Stack
+              direction="row"
+              spacing={1.25}
+              useFlexGap
+              sx={{
+                alignItems: "center",
+                justifyContent: { xs: "space-between", sm: "flex-start" },
               }}
-            />
-            <Tooltip title={t("calendar.nextDay")}>
-              <IconButton
-                aria-label={t("calendar.nextDay")}
-                onClick={() => shiftDays(1)}
-                size="small"
-              >
-                <ChevronRightIcon />
-              </IconButton>
-            </Tooltip>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<TodayIcon />}
-              onClick={() => setDateParam(getHelsinkiTodayStr())}
             >
-              {t("common.today")}
-            </Button>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<TodayIcon aria-hidden="true" />}
+                onClick={() => setDateParam(getHelsinkiTodayStr())}
+                sx={{ minHeight: 40 }}
+              >
+                {t("common.today")}
+              </Button>
+              <Chip label={weekdayLabel} size="small" variant="outlined" sx={{ fontWeight: 600 }} />
+            </Stack>
           </Stack>
         </Stack>
 
         {courtsLoading || loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : filteredCourts.length === 0 ? (
           <Alert severity="info">{t("court.noCourts")}</Alert>
@@ -380,33 +458,60 @@ export function CalendarPage() {
               border: "1px solid",
               borderColor: "divider",
               borderRadius: 1.5,
-              overflowX: "auto",
+              overflow: "auto",
+              maxHeight: { xs: "calc(100dvh - 280px)", md: "calc(100dvh - 220px)" },
+              minHeight: 340,
             }}
           >
-            <Table size="small" sx={{ minWidth: 520, tableLayout: "fixed" }}>
+            <Table
+              stickyHeader
+              size="small"
+              aria-label={t("calendar.scheduleForDate", {
+                date: `${weekdayLabel} ${formattedDate}`,
+              })}
+              sx={{ minWidth: tableMinWidth, width: "100%", tableLayout: "fixed" }}
+            >
               <TableHead>
-                <TableRow sx={{ bgcolor: "action.hover" }}>
+                <TableRow>
                   <TableCell
-                    sx={{
-                      width: 78,
+                    component="th"
+                    scope="col"
+                    sx={(theme) => ({
+                      width: TIME_COL_WIDTH,
                       fontWeight: 700,
                       textAlign: "center",
+                      position: "sticky",
+                      left: 0,
+                      top: 0,
+                      zIndex: 4,
+                      bgcolor: theme.palette.mode === "dark" ? "#242a32" : theme.palette.grey[100],
                       borderRight: "1px solid",
                       borderColor: "divider",
-                    }}
+                      py: 1.25,
+                      px: 1,
+                    })}
                   >
                     {t("common.time")}
                   </TableCell>
                   {filteredCourts.map((court) => (
                     <TableCell
                       key={court._id}
-                      sx={{
+                      component="th"
+                      scope="col"
+                      sx={(theme) => ({
+                        minWidth: MIN_COURT_COL_WIDTH,
                         fontWeight: 700,
                         textAlign: "center",
+                        bgcolor:
+                          theme.palette.mode === "dark" ? "#242a32" : theme.palette.grey[100],
                         borderRight: "1px solid",
                         borderColor: "divider",
                         "&:last-of-type": { borderRight: "none" },
-                      }}
+                        py: 1.25,
+                        px: 1,
+                        lineHeight: 1.25,
+                        overflowWrap: "break-word",
+                      })}
                     >
                       {court.name}
                     </TableCell>
@@ -417,40 +522,46 @@ export function CalendarPage() {
                 {grid.map((row) => {
                   const isFullHour = row.time % 60 === 0;
                   const isHalfHour = !isFullHour;
+                  const timeLabel = intToTime(row.time);
                   return (
-                    <TableRow
-                      key={row.time}
-                      sx={(theme) => ({
-                        borderBottom: isHalfHour ? "1px solid" : "1px dashed",
-                        borderColor: isHalfHour
-                          ? theme.palette.mode === "dark"
-                            ? alpha(theme.palette.common.white, 0.24)
-                            : theme.palette.grey[400]
-                          : theme.palette.divider,
-                      })}
-                    >
+                    <TableRow key={row.time}>
                       <TableCell
+                        component="th"
+                        scope="row"
                         sx={(theme) => ({
                           py: 0.4,
                           px: 1,
                           textAlign: "center",
                           fontWeight: 600,
                           fontSize: "0.82rem",
-                          color: isFullHour ? "text.primary" : "transparent",
-                          userSelect: isFullHour ? "auto" : "none",
+                          color: "text.primary",
+                          position: "sticky",
+                          left: 0,
+                          zIndex: 2,
                           bgcolor:
-                            theme.palette.mode === "dark"
-                              ? alpha(theme.palette.common.white, 0.03)
-                              : theme.palette.grey[50],
+                            theme.palette.mode === "dark" ? "#20252c" : theme.palette.grey[50],
                           borderRight: "1px solid",
-                          borderColor: "divider",
-                          borderBottom: "none",
+                          borderRightColor: "divider",
+                          borderBottom: isHalfHour ? "1px solid" : "1px dashed",
+                          borderBottomColor: isHalfHour
+                            ? theme.palette.mode === "dark"
+                              ? alpha(theme.palette.common.white, 0.24)
+                              : theme.palette.grey[400]
+                            : theme.palette.divider,
                         })}
                       >
-                        {intToTime(row.time)}
+                        {isFullHour ? (
+                          timeLabel
+                        ) : (
+                          <Box component="span" sx={VISUALLY_HIDDEN_SX}>
+                            {timeLabel}
+                          </Box>
+                        )}
                       </TableCell>
                       {row.cells.map((cell, idx) => {
                         const court = filteredCourts[idx];
+                        const bookingText =
+                          cell.kind === "booked" ? cell.booking.title || t("calendar.booked") : "";
 
                         return (
                           <TableCell
@@ -460,7 +571,7 @@ export function CalendarPage() {
                               if (cell.kind === "unavailable") {
                                 bgcolor =
                                   theme.palette.mode === "dark"
-                                    ? alpha(theme.palette.common.white, 0.07)
+                                    ? alpha(theme.palette.common.white, 0.06)
                                     : theme.palette.grey[200];
                               } else if (cell.kind === "booked") {
                                 bgcolor = alpha(
@@ -470,14 +581,19 @@ export function CalendarPage() {
                               }
 
                               return {
-                                py: 0.4,
-                                px: 0.75,
+                                p: 0,
+                                height: { xs: 38, md: 30 },
                                 textAlign: "center",
                                 fontSize: "0.85rem",
                                 bgcolor,
                                 borderRight: "1px solid",
-                                borderColor: "divider",
-                                borderBottom: "none",
+                                borderRightColor: "divider",
+                                borderBottom: isHalfHour ? "1px solid" : "1px dashed",
+                                borderBottomColor: isHalfHour
+                                  ? theme.palette.mode === "dark"
+                                    ? alpha(theme.palette.common.white, 0.24)
+                                    : theme.palette.grey[400]
+                                  : theme.palette.divider,
                                 "&:last-of-type": { borderRight: "none" },
                                 ...(cell.kind === "bookable"
                                   ? {
@@ -485,7 +601,7 @@ export function CalendarPage() {
                                       "&:hover": {
                                         bgcolor: alpha(
                                           theme.palette.secondary.main,
-                                          theme.palette.mode === "dark" ? 0.24 : 0.09,
+                                          theme.palette.mode === "dark" ? 0.22 : 0.09,
                                         ),
                                       },
                                     }
@@ -500,11 +616,17 @@ export function CalendarPage() {
                                 state={{ returnTo }}
                                 underline="hover"
                                 sx={(theme) => ({
-                                  display: "block",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  width: "100%",
+                                  minWidth: 0,
+                                  minHeight: { xs: 38, md: 30 },
+                                  px: 0.75,
                                   color:
                                     theme.palette.mode === "dark"
                                       ? theme.palette.primary.light
-                                      : theme.palette.primary.main,
+                                      : theme.palette.primary.dark,
                                   fontWeight: 500,
                                 })}
                               >
@@ -518,34 +640,64 @@ export function CalendarPage() {
                                   to={`/edit-booking/${cell.booking._id}`}
                                   state={{ returnTo }}
                                   underline="hover"
+                                  title={bookingText}
                                   sx={(theme) => ({
-                                    display: "block",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    width: "100%",
+                                    minWidth: 0,
+                                    minHeight: { xs: 38, md: 30 },
+                                    px: 0.75,
                                     fontWeight: 600,
                                     color:
                                       theme.palette.mode === "dark"
                                         ? theme.palette.primary.light
                                         : theme.palette.primary.dark,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
                                   })}
                                 >
-                                  {cell.booking.title || t("calendar.booked")}
+                                  <Box
+                                    component="span"
+                                    sx={{
+                                      minWidth: 0,
+                                      maxWidth: "100%",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {bookingText}
+                                  </Box>
                                 </MuiLink>
                               ) : (
                                 <Typography
                                   component="span"
+                                  title={bookingText}
                                   sx={{
                                     fontStyle: "italic",
                                     fontSize: "0.8rem",
                                     color: "text.secondary",
-                                    display: "block",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    width: "100%",
+                                    minWidth: 0,
+                                    minHeight: { xs: 38, md: 30 },
+                                    px: 0.75,
                                   }}
                                 >
-                                  {cell.booking.title || t("calendar.booked")}
+                                  <Box
+                                    component="span"
+                                    sx={{
+                                      minWidth: 0,
+                                      maxWidth: "100%",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {bookingText}
+                                  </Box>
                                 </Typography>
                               ))}
                           </TableCell>

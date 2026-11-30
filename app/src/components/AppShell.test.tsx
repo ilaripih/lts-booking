@@ -88,4 +88,25 @@ describe("AppShell", () => {
     expect(screen.getAllByRole("link", { name: "Kalenteri" }).length).toBeGreaterThan(0);
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("fi");
   });
+
+  it("provides skip-to-content link, main landmark, and aria-current on active nav item", () => {
+    renderWithProviders(
+      <AppShell>
+        <div>Content</div>
+      </AppShell>,
+      { initialEntries: ["/help"] },
+    );
+
+    const skipLink = screen.getByRole("link", { name: "Siirry sisältöön" });
+    expect(skipLink).toHaveAttribute("href", "#main-content");
+
+    const main = screen.getByRole("main");
+    expect(main).toHaveAttribute("id", "main-content");
+
+    const helpLinks = screen.getAllByRole("link", { name: "Apua" });
+    expect(helpLinks.some((el) => el.getAttribute("aria-current") === "page")).toBe(true);
+
+    const calendarLinks = screen.getAllByRole("link", { name: "Kalenteri" });
+    expect(calendarLinks.every((el) => el.getAttribute("aria-current") === null)).toBe(true);
+  });
 });

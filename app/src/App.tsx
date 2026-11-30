@@ -33,12 +33,14 @@ function ThemedApp() {
   const { customization } = useApp();
   const { i18n } = useTranslation();
   const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
+  const currentLanguage = normalizeLanguage(i18n.language);
   const appTheme = createAppTheme({
     mode: prefersDarkMode ? "dark" : "light",
     primaryColor: customization.primary_color,
     secondaryColor: customization.secondary_color,
+    language: currentLanguage,
   });
-  const adapterLocale = normalizeLanguage(i18n.language) === "en" ? EN_LOCALE_NAME : FI_LOCALE_NAME;
+  const adapterLocale = currentLanguage === "en" ? EN_LOCALE_NAME : FI_LOCALE_NAME;
 
   return (
     <ThemeProvider theme={appTheme}>
