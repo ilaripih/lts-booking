@@ -96,6 +96,27 @@ export interface BookingsQuery {
   sort_desc?: boolean;
 }
 
+export interface BookingsPageQuery extends BookingsQuery {
+  limit?: number;
+  after?: string;
+  before?: string;
+}
+
+export interface PaginationLinks {
+  next?: string;
+  prev?: string;
+}
+
+export interface BookingsPageResponse {
+  bookings: Booking[];
+  limit: number;
+  has_next: boolean;
+  has_prev: boolean;
+  next_cursor?: string;
+  prev_cursor?: string;
+  links: PaginationLinks;
+}
+
 export interface SaveCourtPayload {
   _id: string;
   name: string;

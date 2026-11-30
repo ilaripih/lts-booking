@@ -107,6 +107,13 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 					{Key: "end", Value: 1},
 				},
 			},
+			// Optimizes cursor-paginated bookings queries sorted by (begin, _id) without in-memory sorting.
+			{
+				Keys: bson.D{
+					{Key: "begin", Value: -1},
+					{Key: "_id", Value: -1},
+				},
+			},
 			// Optimizes recurring weekly booking queries ($or branch in calendar and booking_type=weekly).
 			{
 				Keys: bson.D{

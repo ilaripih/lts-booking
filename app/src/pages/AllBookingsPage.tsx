@@ -1,14 +1,21 @@
 import { Alert, Box, Card, CardContent, Link as MuiLink, Stack, Typography } from "@mui/material";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import {
+  DataGrid,
+  type GridColDef,
+  type GridPaginationMeta,
+  type GridPaginationModel,
+  type GridSortDirection,
+  type GridSortModel,
+} from "@mui/x-data-grid";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { translateError, translatePaymentType } from "../i18n";
-import type { Booking } from "../types/api";
+import type { Booking, PaginationLinks } from "../types/api";
 import {
   formatBookingTimes,
   formatDateFi,
@@ -16,6 +23,14 @@ import {
   getHelsinkiTodayStr,
   parseDateStr,
 } from "../utils/dateTime";
+
+const DEFAULT_PAGE_SIZE = 25;
+const PAGE_SIZE_OPTIONS = [25, 50, 100];
+const SORTING_ORDER: GridSortDirection[] = ["desc", "asc"];
+const SORT_DESC_MODEL: GridSortModel = [{ field: "beginSort", sort: "desc" }];
+const SORT_ASC_MODEL: GridSortModel = [{ field: "beginSort", sort: "asc" }];
+const PAGINATION_META_HAS_NEXT: GridPaginationMeta = { hasNextPage: true };
+const PAGINATION_META_NO_NEXT: GridPaginationMeta = { hasNextPage: false };
 
 interface BookingRow {
   id: string;
@@ -28,6 +43,30 @@ interface BookingRow {
   paymentTypeDisplay: string;
 }
 
+interface PageState {
+  bookings: Booking[];
+  links: PaginationLinks;
+  hasNext: boolean;
+  hasPrev: boolean;
+  page: number;
+  pageSize: number;
+}
+
+type BookingsPageRequest =
+  | {
+      kind: "first";
+      dateBegin: string;
+      dateEnd: string;
+      pageSize: number;
+      sortDesc: boolean;
+    }
+  | {
+      kind: "link";
+      url: string;
+      targetPage: number;
+      pageSize: number;
+    };
+
 function getDefaultBeginDate(): string {
   const today = parseDateStr(getHelsinkiTodayStr());
   return formatDateStr(today.subtract(1, "month"));
@@ -38,7 +77,30 @@ export function AllBookingsPage() {
   const { t } = useTranslation();
   const [dateBegin, setDateBegin] = useState<string>(() => getDefaultBeginDate());
   const [dateEnd, setDateEnd] = useState<string>(() => getHelsinkiTodayStr());
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [sortDesc, setSortDesc] = useState(true);
+  const [paginationModel, setPaginationModel] = useState<GridPaginationModel>({
+    page: 0,
+    pageSize: DEFAULT_PAGE_SIZE,
+  });
+  const [request, setRequest] = useState<BookingsPageRequest>(() => ({
+    kind: "first",
+    dateBegin: getDefaultBeginDate(),
+    dateEnd: getHelsinkiTodayStr(),
+    pageSize: DEFAULT_PAGE_SIZE,
+    sortDesc: true,
+  }));
+  const [pageData, setPageData] = useState<PageState>({
+    bookings: [],
+    links: {},
+    hasNext: true,
+    hasPrev: false,
+    page: 0,
+    pageSize: DEFAULT_PAGE_SIZE,
+  });
+  const lastLoadedRef = useRef<{ page: number; pageSize: number }>({
+    page: 0,
+    pageSize: DEFAULT_PAGE_SIZE,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -48,19 +110,42 @@ export function AllBookingsPage() {
       setLoading(true);
       setError("");
       try {
-        const data = await api.getBookings({
-          date_begin: dateBegin,
-          date_end: dateEnd,
-          my_bookings: false,
-          sort_desc: true,
-          booking_type: "one-off",
-        });
+        const data =
+          request.kind === "link"
+            ? await api.getBookingsPageLink(request.url)
+            : await api.getBookingsPage({
+                date_begin: request.dateBegin,
+                date_end: request.dateEnd,
+                my_bookings: false,
+                sort_desc: request.sortDesc,
+                booking_type: "one-off",
+                limit: request.pageSize,
+              });
         if (active) {
-          setBookings(data);
+          const resolvedPage =
+            request.kind === "first"
+              ? 0
+              : request.targetPage === 0 && data.has_prev
+                ? 1
+                : request.targetPage;
+          lastLoadedRef.current = { page: resolvedPage, pageSize: request.pageSize };
+          setPageData({
+            bookings: data.bookings,
+            links: data.links,
+            hasNext: data.has_next,
+            hasPrev: data.has_prev,
+            page: resolvedPage,
+            pageSize: request.pageSize,
+          });
+          setPaginationModel({ page: resolvedPage, pageSize: request.pageSize });
         }
       } catch (err) {
         if (active) {
           setError(getErrorCode(err));
+          setPaginationModel({
+            page: lastLoadedRef.current.page,
+            pageSize: lastLoadedRef.current.pageSize,
+          });
         }
       } finally {
         if (active) {
@@ -72,7 +157,7 @@ export function AllBookingsPage() {
     return () => {
       active = false;
     };
-  }, [dateBegin, dateEnd]);
+  }, [request]);
 
   const columns: GridColDef<BookingRow>[] = [
     {
@@ -80,6 +165,7 @@ export function AllBookingsPage() {
       headerName: t("common.time"),
       flex: 1.2,
       minWidth: 190,
+      sortable: true,
       renderCell: (params) => (
         <MuiLink component={RouterLink} to={`/edit-booking/${params.row.id}`} underline="hover">
           {params.row.timeDisplay}
@@ -91,34 +177,39 @@ export function AllBookingsPage() {
       headerName: t("common.durationHours"),
       type: "number",
       width: 115,
+      sortable: false,
     },
     {
       field: "courtName",
       headerName: t("common.court"),
       flex: 1,
       minWidth: 140,
+      sortable: false,
     },
     {
       field: "title",
       headerName: t("common.customer"),
       flex: 1.2,
       minWidth: 160,
+      sortable: false,
     },
     {
       field: "paidAtDisplay",
       headerName: t("common.paidAt"),
       width: 130,
+      sortable: false,
     },
     {
       field: "paymentTypeDisplay",
       headerName: t("common.paymentType"),
       width: 150,
+      sortable: false,
     },
   ];
 
   const courtMap = new Map(courts.map((c) => [c._id, c.name]));
 
-  const rows: BookingRow[] = bookings.map((b) => {
+  const rows: BookingRow[] = pageData.bookings.map((b) => {
     const durationHours =
       Math.round(((new Date(b.end).getTime() - new Date(b.begin).getTime()) / 3_600_000) * 100) /
       100;
@@ -134,15 +225,108 @@ export function AllBookingsPage() {
     };
   });
 
+  const rowCount = pageData.hasNext
+    ? -1
+    : pageData.page * pageData.pageSize + pageData.bookings.length;
+  const paginationMeta = pageData.hasNext ? PAGINATION_META_HAS_NEXT : PAGINATION_META_NO_NEXT;
+  const sortModel = sortDesc ? SORT_DESC_MODEL : SORT_ASC_MODEL;
+
   function handleBeginChange(val: Dayjs | null) {
     if (val?.isValid()) {
-      setDateBegin(formatDateStr(val));
+      const nextBegin = formatDateStr(val);
+      if (nextBegin === dateBegin) {
+        return;
+      }
+      setDateBegin(nextBegin);
+      setPaginationModel({ page: 0, pageSize: paginationModel.pageSize });
+      setRequest({
+        kind: "first",
+        dateBegin: nextBegin,
+        dateEnd,
+        pageSize: paginationModel.pageSize,
+        sortDesc,
+      });
     }
   }
 
   function handleEndChange(val: Dayjs | null) {
     if (val?.isValid()) {
-      setDateEnd(formatDateStr(val));
+      const nextEnd = formatDateStr(val);
+      if (nextEnd === dateEnd) {
+        return;
+      }
+      setDateEnd(nextEnd);
+      setPaginationModel({ page: 0, pageSize: paginationModel.pageSize });
+      setRequest({
+        kind: "first",
+        dateBegin,
+        dateEnd: nextEnd,
+        pageSize: paginationModel.pageSize,
+        sortDesc,
+      });
+    }
+  }
+
+  function handleSortModelChange(model: GridSortModel) {
+    const nextSortDesc = model[0]?.sort !== "asc";
+    if (nextSortDesc === sortDesc) {
+      return;
+    }
+    setSortDesc(nextSortDesc);
+    setPaginationModel({ page: 0, pageSize: paginationModel.pageSize });
+    setRequest({
+      kind: "first",
+      dateBegin,
+      dateEnd,
+      pageSize: paginationModel.pageSize,
+      sortDesc: nextSortDesc,
+    });
+  }
+
+  function handlePaginationModelChange(nextModel: GridPaginationModel) {
+    if (loading) {
+      return;
+    }
+    if (nextModel.pageSize !== paginationModel.pageSize) {
+      setPaginationModel({ page: 0, pageSize: nextModel.pageSize });
+      setRequest({
+        kind: "first",
+        dateBegin,
+        dateEnd,
+        pageSize: nextModel.pageSize,
+        sortDesc,
+      });
+      return;
+    }
+    if (nextModel.page === paginationModel.page + 1 && pageData.links.next) {
+      setPaginationModel(nextModel);
+      setRequest({
+        kind: "link",
+        url: pageData.links.next,
+        targetPage: nextModel.page,
+        pageSize: nextModel.pageSize,
+      });
+      return;
+    }
+    if (nextModel.page === paginationModel.page - 1 && pageData.links.prev) {
+      setPaginationModel(nextModel);
+      setRequest({
+        kind: "link",
+        url: pageData.links.prev,
+        targetPage: nextModel.page,
+        pageSize: nextModel.pageSize,
+      });
+      return;
+    }
+    if (nextModel.page === 0 && paginationModel.page !== 0) {
+      setPaginationModel({ page: 0, pageSize: nextModel.pageSize });
+      setRequest({
+        kind: "first",
+        dateBegin,
+        dateEnd,
+        pageSize: nextModel.pageSize,
+        sortDesc,
+      });
     }
   }
 
@@ -178,9 +362,6 @@ export function AllBookingsPage() {
             format="DD.MM.YYYY"
             slotProps={{ textField: { size: "small", sx: { width: 185 } } }}
           />
-          <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
-            {rows.length} {t("common.results")}
-          </Typography>
         </Stack>
 
         <Box sx={{ height: 560, width: "100%" }}>
@@ -189,10 +370,17 @@ export function AllBookingsPage() {
             columns={columns}
             loading={loading}
             disableRowSelectionOnClick
-            pageSizeOptions={[25, 50, 100]}
-            initialState={{
-              pagination: { paginationModel: { pageSize: 25, page: 0 } },
-            }}
+            disableColumnFilter
+            paginationMode="server"
+            sortingMode="server"
+            sortModel={sortModel}
+            onSortModelChange={handleSortModelChange}
+            sortingOrder={SORTING_ORDER}
+            paginationModel={paginationModel}
+            onPaginationModelChange={handlePaginationModelChange}
+            paginationMeta={paginationMeta}
+            rowCount={rowCount}
+            pageSizeOptions={PAGE_SIZE_OPTIONS}
           />
         </Box>
       </CardContent>

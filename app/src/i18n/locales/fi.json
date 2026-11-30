@@ -246,6 +246,7 @@
     "invalid_color": "Virheellinen värikoodi (käytä muotoa #RRGGBB)",
     "invalid_logo_format": "Virheellinen kuvatiedosto. Käytä turvallista PNG- tai SVG-tiedostoa.",
     "logo_too_large": "Logotiedosto on liian suuri (maks. 512 kt)",
-    "invalid_date_range": "Alkupäivän täytyy olla ennen loppupäivää tai sama kuin loppupäivä"
+    "invalid_date_range": "Alkupäivän täytyy olla ennen loppupäivää tai sama kuin loppupäivä",
+    "invalid_cursor": "Virheellinen sivutuskursori"
   }
 }

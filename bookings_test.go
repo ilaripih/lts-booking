@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -729,5 +731,302 @@ func TestBookingsPrivacyForNonAdmins(t *testing.T) {
 		if got.Username != want[0] || got.Title != want[1] {
 			t.Errorf("anon[%s] = (%q, %q), want (%q, %q)", k, got.Username, got.Title, want[0], want[1])
 		}
+	}
+}
+
+func TestBookingsCursorPagination(t *testing.T) {
+	env := newTestEnv(t)
+
+	env.seedUser(User{Username: "admin", Name: "Ylläpitäjä", Level: "admin"}, "admin123")
+	env.seedUser(User{Username: "matti", Name: "Matti Meikäläinen", Level: "user"}, "password123")
+	env.seedUser(User{Username: "liisa", Name: "Liisa Virtanen", Level: "user"}, "password123")
+
+	court1 := env.seedCourt(Court{Name: "Kenttä 1"})
+	court2 := env.seedCourt(Court{Name: "Kenttä 2"})
+
+	mkTime := func(day, hour int) time.Time {
+		return time.Date(2026, time.May, day, hour, 0, 0, 0, env.loc)
+	}
+	boolPtr := func(v bool) *bool { return &v }
+
+	// Deterministic ObjectIDs so tie-breaking on identical begin timestamps is predictable.
+	idA, _ := bson.ObjectIDFromHex("660000000000000000000001")
+	idB, _ := bson.ObjectIDFromHex("660000000000000000000002")
+	idC, _ := bson.ObjectIDFromHex("660000000000000000000003")
+	idD, _ := bson.ObjectIDFromHex("660000000000000000000004")
+	idE, _ := bson.ObjectIDFromHex("660000000000000000000005")
+	idF, _ := bson.ObjectIDFromHex("660000000000000000000006")
+	idWeekly, _ := bson.ObjectIDFromHex("660000000000000000000007")
+
+	// Seed 6 one-off bookings where 3 share the exact same begin timestamp (day 2, 12:00)
+	// so cursor boundaries split across equal-begin ties.
+	// Descending (begin, _id) order: F, E, D, C, B, A.
+	paidAt := mkTime(2, 11)
+	env.seedBooking(Booking{
+		ID: idA, Username: "matti", Title: "Matti Meikäläinen", CustomTitle: boolPtr(false),
+		CourtID: court1.ID, Begin: mkTime(1, 10), End: mkTime(1, 11), WeekDay: -1,
+	})
+	env.seedBooking(Booking{
+		ID: idB, Username: "liisa", Title: "Liisa Virtanen", CustomTitle: boolPtr(false),
+		CourtID: court1.ID, Begin: mkTime(2, 12), End: mkTime(2, 13), WeekDay: -1,
+	})
+	env.seedBooking(Booking{
+		ID: idC, Username: "matti", Title: "Matti Meikäläinen", CustomTitle: boolPtr(false),
+		CourtID: court2.ID, Begin: mkTime(2, 12), End: mkTime(2, 13), WeekDay: -1,
+		PaidAt: &paidAt, PaymentType: "cash",
+	})
+	env.seedBooking(Booking{
+		ID: idD, Username: "admin", Title: "Juniorivalmennus", CustomTitle: boolPtr(true),
+		CourtID: court1.ID, Begin: mkTime(2, 12), End: mkTime(2, 13), WeekDay: -1,
+	})
+	env.seedBooking(Booking{
+		ID: idE, Username: "liisa", Title: "Liisa Virtanen", CustomTitle: boolPtr(false),
+		CourtID: court2.ID, Begin: mkTime(3, 14), End: mkTime(3, 15), WeekDay: -1,
+	})
+	env.seedBooking(Booking{
+		ID: idF, Username: "matti", Title: "Matti Meikäläinen", CustomTitle: boolPtr(false),
+		CourtID: court1.ID, Begin: mkTime(4, 16), End: mkTime(4, 17), WeekDay: -1,
+	})
+	// Weekly booking in range should be excluded when booking_type=one-off.
+	env.seedBooking(Booking{
+		ID: idWeekly, Username: "admin", Title: "Vakiovuoro", CustomTitle: boolPtr(true),
+		CourtID: court1.ID, Begin: mkTime(2, 18), End: mkTime(2, 19), WeekDay: int(time.Saturday),
+	})
+
+	admin := env.newClient()
+	admin.login("admin", "admin123")
+	matti := env.newClient()
+	matti.login("matti", "password123")
+
+	fetchPage := func(c *testClient, path string) (testResponse, BookingsPageResponse) {
+		t.Helper()
+		resp, body := c.get(path)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = (%d, %s)", path, resp.StatusCode, body)
+		}
+		var page BookingsPageResponse
+		if err := json.Unmarshal([]byte(body), &page); err != nil {
+			t.Fatalf("decode page from %s: %v", path, err)
+		}
+		return resp, page
+	}
+
+	pageIDs := func(p BookingsPageResponse) []bson.ObjectID {
+		ids := make([]bson.ObjectID, len(p.Bookings))
+		for i, b := range p.Bookings {
+			ids[i] = b.ID
+		}
+		return ids
+	}
+
+	assertIDs := func(label string, got, want []bson.ObjectID) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s: len=%d (%v), want len=%d (%v)", label, len(got), got, len(want), want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s[%d] = %s, want %s (full got=%v)", label, i, got[i].Hex(), want[i].Hex(), got)
+			}
+		}
+	}
+
+	// Descending pagination with limit=2 across exact multiple (6 items -> 3 pages: [F,E], [D,C], [B,A]).
+	// Notice page 2 ends at C (day 2 12:00) and page 3 starts at B (day 2 12:00) — exact tie boundary!
+	startDesc := "/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&booking_type=one-off&sort_desc=true&limit=2"
+	r1, p1 := fetchPage(admin, startDesc)
+	assertIDs("desc page 1", pageIDs(p1), []bson.ObjectID{idF, idE})
+	if !p1.HasNext || p1.HasPrev || p1.Links.Next == "" || p1.Links.Prev != "" {
+		t.Fatalf("desc page 1 meta unexpected: %+v", p1)
+	}
+	if linkHdr := r1.Header.Get("Link"); !strings.Contains(linkHdr, `rel="next"`) || strings.Contains(linkHdr, `rel="prev"`) {
+		t.Fatalf("desc page 1 Link header = %q", linkHdr)
+	}
+
+	r2, p2 := fetchPage(admin, p1.Links.Next)
+	assertIDs("desc page 2", pageIDs(p2), []bson.ObjectID{idD, idC})
+	if !p2.HasNext || !p2.HasPrev || p2.Links.Next == "" || p2.Links.Prev == "" {
+		t.Fatalf("desc page 2 meta unexpected: %+v", p2)
+	}
+	if linkHdr := r2.Header.Get("Link"); !strings.Contains(linkHdr, `rel="prev"`) || !strings.Contains(linkHdr, `rel="next"`) {
+		t.Fatalf("desc page 2 Link header = %q", linkHdr)
+	}
+	// Admin fields (paid_at, payment_type) are preserved.
+	if p2.Bookings[1].PaymentType != "cash" || p2.Bookings[1].PaidAt == nil {
+		t.Fatalf("expected admin payment fields on idC, got %+v", p2.Bookings[1])
+	}
+
+	r3, p3 := fetchPage(admin, p2.Links.Next)
+	assertIDs("desc page 3", pageIDs(p3), []bson.ObjectID{idB, idA})
+	if p3.HasNext || !p3.HasPrev || p3.Links.Next != "" || p3.Links.Prev == "" {
+		t.Fatalf("desc page 3 meta unexpected: %+v", p3)
+	}
+	if linkHdr := r3.Header.Get("Link"); !strings.Contains(linkHdr, `rel="prev"`) || strings.Contains(linkHdr, `rel="next"`) {
+		t.Fatalf("desc page 3 Link header = %q", linkHdr)
+	}
+
+	// Traverse backward using cursor prev links: page 3 -> page 2 -> page 1.
+	_, p2Back := fetchPage(admin, p3.Links.Prev)
+	assertIDs("desc back page 2", pageIDs(p2Back), []bson.ObjectID{idD, idC})
+	if !p2Back.HasNext || !p2Back.HasPrev {
+		t.Fatalf("desc back page 2 meta unexpected: %+v", p2Back)
+	}
+
+	_, p1Back := fetchPage(admin, p2Back.Links.Prev)
+	assertIDs("desc back page 1", pageIDs(p1Back), []bson.ObjectID{idF, idE})
+	if !p1Back.HasNext || p1Back.HasPrev || p1Back.Links.Prev != "" {
+		t.Fatalf("desc back page 1 meta unexpected: %+v", p1Back)
+	}
+
+	// Ascending pagination with limit=4 -> page 1: [A,B,C,D], page 2: [E,F], then back -> [A,B,C,D].
+	startAsc := "/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&booking_type=one-off&limit=4"
+	_, a1 := fetchPage(admin, startAsc)
+	assertIDs("asc page 1", pageIDs(a1), []bson.ObjectID{idA, idB, idC, idD})
+	if !a1.HasNext || a1.HasPrev {
+		t.Fatalf("asc page 1 meta unexpected: %+v", a1)
+	}
+
+	_, a2 := fetchPage(admin, a1.Links.Next)
+	assertIDs("asc page 2", pageIDs(a2), []bson.ObjectID{idE, idF})
+	if a2.HasNext || !a2.HasPrev {
+		t.Fatalf("asc page 2 meta unexpected: %+v", a2)
+	}
+
+	_, a1Back := fetchPage(admin, a2.Links.Prev)
+	assertIDs("asc back page 1", pageIDs(a1Back), []bson.ObjectID{idA, idB, idC, idD})
+	if !a1Back.HasNext || a1Back.HasPrev {
+		t.Fatalf("asc back page 1 meta unexpected: %+v", a1Back)
+	}
+
+	// Empty date range returns empty list and no Link header.
+	rEmpty, pEmpty := fetchPage(admin, "/api/bookings?date_begin=2026-06-01&date_end=2026-06-05&booking_type=one-off")
+	if len(pEmpty.Bookings) != 0 || pEmpty.HasNext || pEmpty.HasPrev || pEmpty.Limit != defaultBookingsPageSize {
+		t.Fatalf("empty range unexpected: %+v", pEmpty)
+	}
+	if linkHdr := rEmpty.Header.Get("Link"); linkHdr != "" {
+		t.Fatalf("expected empty Link header, got %q", linkHdr)
+	}
+
+	// Filter preservation across links (court_id + username).
+	filteredURL := "/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&booking_type=one-off&sort_desc=true&limit=1&username=matti&court_id=" + court1.ID.Hex()
+	_, f1 := fetchPage(admin, filteredURL)
+	assertIDs("filtered page 1", pageIDs(f1), []bson.ObjectID{idF})
+	if !f1.HasNext || !strings.Contains(f1.Links.Next, "username=matti") || !strings.Contains(f1.Links.Next, "court_id="+court1.ID.Hex()) {
+		t.Fatalf("filtered next link missing filters: %+v", f1)
+	}
+	_, f2 := fetchPage(admin, f1.Links.Next)
+	assertIDs("filtered page 2", pageIDs(f2), []bson.ObjectID{idA})
+	if f2.HasNext || !f2.HasPrev {
+		t.Fatalf("filtered page 2 meta unexpected: %+v", f2)
+	}
+
+	// Non-admin redaction & username filter restriction.
+	_, nonAdminPage := fetchPage(matti, "/api/bookings?date_begin=2026-05-02&date_end=2026-05-02&booking_type=one-off&sort_desc=true&limit=10")
+	assertIDs("non-admin day 2", pageIDs(nonAdminPage), []bson.ObjectID{idD, idC, idB})
+	if nonAdminPage.Bookings[0].Title != "Juniorivalmennus" || nonAdminPage.Bookings[0].Username != "" {
+		t.Fatalf("expected custom title visible & username stripped on idD, got %+v", nonAdminPage.Bookings[0])
+	}
+	if nonAdminPage.Bookings[1].Title != "Matti Meikäläinen" || nonAdminPage.Bookings[1].Username != "matti" {
+		t.Fatalf("expected own booking visible on idC, got %+v", nonAdminPage.Bookings[1])
+	}
+	if nonAdminPage.Bookings[2].Title != "" || nonAdminPage.Bookings[2].Username != "" {
+		t.Fatalf("expected other user redacted on idB, got %+v", nonAdminPage.Bookings[2])
+	}
+
+	resp, _ := matti.get("/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&username=liisa")
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("non-admin username filter = %d, want 401", resp.StatusCode)
+	}
+
+	// Validation error cases.
+	badRequests := []struct {
+		name   string
+		query  string
+		status int
+	}{
+		{"invalid limit zero", "date_begin=2026-05-01&date_end=2026-05-05&limit=0", http.StatusBadRequest},
+		{"invalid limit too large", "date_begin=2026-05-01&date_end=2026-05-05&limit=101", http.StatusBadRequest},
+		{"invalid limit non-numeric", "date_begin=2026-05-01&date_end=2026-05-05&limit=abc", http.StatusBadRequest},
+		{"both after and before", "date_begin=2026-05-01&date_end=2026-05-05&after=" + url.QueryEscape(p1.NextCursor) + "&before=" + url.QueryEscape(p1.NextCursor), http.StatusBadRequest},
+		{"malformed base64 cursor", "date_begin=2026-05-01&date_end=2026-05-05&after=!!!notbase64!!!", http.StatusBadRequest},
+		{"malformed json cursor", "date_begin=2026-05-01&date_end=2026-05-05&after=bm90LWpzb24", http.StatusBadRequest},
+		{"bad objectid in cursor", "date_begin=2026-05-01&date_end=2026-05-05&before=eyJiIjoxLCJpIjoiYmFkIn0", http.StatusBadRequest},
+		{"missing date_end", "date_begin=2026-05-01", http.StatusBadRequest},
+	}
+	for _, tc := range badRequests {
+		resp, body := admin.get("/api/bookings?" + tc.query)
+		if resp.StatusCode != tc.status {
+			t.Errorf("%s: status = %d (body=%q), want %d", tc.name, resp.StatusCode, body, tc.status)
+		}
+	}
+}
+
+func TestBookingsCursorPaginationIndexPlan(t *testing.T) {
+	env := newTestEnv(t)
+	court := env.seedCourt(Court{Name: "Kenttä 1"})
+
+	for i := range 40 {
+		begin := time.Date(2026, time.July, 1, 8, 0, 0, 0, env.loc).Add(time.Duration(i) * time.Hour)
+		env.seedBooking(Booking{
+			Username: "matti",
+			Title:    "Matti",
+			CourtID:  court.ID,
+			Begin:    begin,
+			End:      begin.Add(time.Hour),
+			WeekDay:  -1,
+		})
+	}
+
+	q := &bookingsQuerySpec{
+		find: bson.M{
+			"begin":   bson.M{"$gte": time.Date(2026, time.July, 1, 0, 0, 0, 0, env.loc), "$lte": time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc)},
+			"end":     bson.M{"$lte": time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc)},
+			"weekday": bson.M{"$in": []any{nil, false, -1}},
+		},
+		rangeBegin: time.Date(2026, time.July, 1, 0, 0, 0, 0, env.loc),
+		rangeEnd:   time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc),
+	}
+	cursorBegin := time.Date(2026, time.July, 2, 0, 0, 0, 0, env.loc)
+	filter := buildCursorFilter(q, cursorBegin, bson.NewObjectID(), -1)
+
+	cmd := bson.D{
+		{Key: "explain", Value: bson.D{
+			{Key: "find", Value: "bookings"},
+			{Key: "filter", Value: filter},
+			{Key: "sort", Value: bson.D{{Key: "begin", Value: -1}, {Key: "_id", Value: -1}}},
+			{Key: "limit", Value: 11},
+		}},
+		{Key: "verbosity", Value: "executionStats"},
+	}
+
+	var explainResult struct {
+		ExecutionStats struct {
+			NReturned         int64  `bson:"nReturned"`
+			TotalKeysExamined int64  `bson:"totalKeysExamined"`
+			TotalDocsExamined int64  `bson:"totalDocsExamined"`
+			ExecutionStages   bson.M `bson:"executionStages"`
+		} `bson:"executionStats"`
+	}
+	if err := env.db.RunCommand(context.Background(), cmd).Decode(&explainResult); err != nil {
+		t.Fatalf("explain command failed: %v", err)
+	}
+
+	raw, err := json.Marshal(explainResult.ExecutionStats.ExecutionStages)
+	if err != nil {
+		t.Fatalf("marshal executionStages: %v", err)
+	}
+	stagesJSON := string(raw)
+	if strings.Contains(stagesJSON, `"stage":"SORT"`) {
+		t.Fatalf("expected index-ordered scan without blocking SORT stage, got: %s", stagesJSON)
+	}
+	if strings.Contains(stagesJSON, `"stage":"SKIP"`) {
+		t.Fatalf("expected cursor pagination without SKIP stage, got: %s", stagesJSON)
+	}
+	if !strings.Contains(stagesJSON, `"indexName":"begin_-1__id_-1"`) {
+		t.Fatalf("expected IXSCAN on begin_-1__id_-1 index, got: %s", stagesJSON)
+	}
+	if explainResult.ExecutionStats.NReturned != 11 || explainResult.ExecutionStats.TotalKeysExamined != 11 {
+		t.Fatalf("expected 11 returned / 11 keys examined, got returned=%d keys=%d",
+			explainResult.ExecutionStats.NReturned, explainResult.ExecutionStats.TotalKeysExamined)
 	}
 }
