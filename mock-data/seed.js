@@ -544,4 +544,67 @@ db.bookings.insertMany([
   },
 ]);
 
+// Additional historical one-off bookings across the past 27 days (81 rows -> 89 total in the
+// default 1-month All Bookings window, giving 4 pages at 25 rows/page and exercising equal-begin
+// cursor tie-breaking across courts).
+const historicalCourts = [
+  { id: court1Id, allowHalfHour: true },
+  { id: court2Id, allowHalfHour: false },
+  { id: clay1Id, allowHalfHour: true },
+  { id: clay2Id, allowHalfHour: true },
+  { id: padel1Id, allowHalfHour: true },
+];
+const historicalBookers = [
+  { username: "matti", title: "Matti Meikäläinen", custom_title: false },
+  { username: "liisa", title: "Liisa Virtanen", custom_title: false },
+  { username: "matti", title: "Matti Meikäläinen", custom_title: false },
+  { username: "liisa", title: "Liisa Virtanen", custom_title: false },
+  { username: "admin", title: "Seuran harjoitus", custom_title: true },
+];
+const historicalPayments = ["mobilepay", "cash", "bank_transfer", "game_pass", ""];
+const historicalNotes = ["Kaksinpeli", "Nelinpeli", "Harjoitusvuoro", "Valmennus", ""];
+const historicalBookings = [];
+
+for (let daysAgo = 1; daysAgo <= 27; daysAgo += 1) {
+  // Three non-overlapping slots per day within 09:00-20:00 (safe for all weekdays/courts
+  // and distinct from the hand-crafted past bookings at 11:00, 15:00, 16:00, 18:00).
+  // Every 3rd day shares 13:00 on two different courts to exercise (begin, _id) tie-breaking.
+  const slots = [
+    { hour: 9, courtIdx: daysAgo % historicalCourts.length },
+    { hour: 13, courtIdx: (daysAgo + 1) % historicalCourts.length },
+    {
+      hour: daysAgo % 3 === 0 ? 13 : 17,
+      courtIdx: (daysAgo + 2) % historicalCourts.length,
+    },
+  ];
+
+  slots.forEach((slot, slotIdx) => {
+    const idx = (daysAgo - 1) * 3 + slotIdx;
+    const court = historicalCourts[slot.courtIdx];
+    const booker = historicalBookers[idx % historicalBookers.length];
+    const paymentType = historicalPayments[idx % historicalPayments.length];
+    const durationMinutes = court.allowHalfHour && idx % 4 === 0 ? 90 : 60;
+    const endHour = slot.hour + Math.floor(durationMinutes / 60);
+    const endMinute = durationMinutes % 60;
+
+    historicalBookings.push({
+      _id: ObjectId(),
+      username: booker.username,
+      title: booker.title,
+      custom_title: booker.custom_title,
+      court_id: court.id,
+      begin: dateAt(-daysAgo, slot.hour, 0),
+      end: dateAt(-daysAgo, endHour, endMinute),
+      created_at: dateAt(-daysAgo - 3, 10 + (idx % 8), 0),
+      paid_at: paymentType ? dateAt(-daysAgo, slot.hour - 1, 30) : null,
+      expires_at: null,
+      payment_type: paymentType,
+      weekday: -1,
+      extra_info: historicalNotes[idx % historicalNotes.length],
+    });
+  });
+}
+
+db.bookings.insertMany(historicalBookings);
+
 print("Mock data seeded successfully!");

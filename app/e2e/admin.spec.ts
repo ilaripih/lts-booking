@@ -51,10 +51,17 @@ test.describe("Admin Management Views", () => {
     await page.goto("/required-user-details");
     await expect(page.getByText("Jäsenyystyyppi = Aikuisjäsen")).toBeVisible();
 
-    // All bookings DataGrid
+    // All bookings DataGrid (server-side cursor pagination across multiple pages)
     await page.goto("/all-bookings");
     await expect(page.getByText("Matti Meikäläinen").first()).toBeVisible();
     await expect(page.getByText("Kenttä 1").first()).toBeVisible();
+    await expect(page.getByText("1–25 / enemmän kuin 25")).toBeVisible();
+
+    await page.getByRole("button", { name: "Mene seuraavalle sivulle" }).click();
+    await expect(page.getByText("26–50 / enemmän kuin 50")).toBeVisible();
+
+    await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
+    await expect(page.getByText("1–25 / enemmän kuin 25")).toBeVisible();
 
     // Admin Statistics page (totals + weekday hourly utilization charts)
     await page.goto("/statistics");
