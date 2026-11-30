@@ -251,8 +251,8 @@ export function SettingsPage() {
         )}
 
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : (
           <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
@@ -262,6 +262,7 @@ export function SettingsPage() {
                 label={t("common.name")}
                 value={formData.name}
                 onChange={(e) => updateStandardField("name", e.target.value)}
+                autoComplete="name"
                 required
                 fullWidth
                 disabled={saving}
@@ -272,6 +273,7 @@ export function SettingsPage() {
                 label={t("common.email")}
                 value={formData.email}
                 onChange={(e) => updateStandardField("email", e.target.value)}
+                autoComplete="email"
                 required
                 fullWidth
                 disabled={saving}
@@ -281,6 +283,7 @@ export function SettingsPage() {
                 label={t("user.streetAddress")}
                 value={formData.street_address}
                 onChange={(e) => updateStandardField("street_address", e.target.value)}
+                autoComplete="street-address"
                 required
                 fullWidth
                 disabled={saving}
@@ -291,15 +294,18 @@ export function SettingsPage() {
                   label={t("user.postalCode")}
                   value={formData.postal_code}
                   onChange={(e) => updateStandardField("postal_code", e.target.value)}
+                  autoComplete="postal-code"
                   required
                   fullWidth
                   disabled={saving}
                 />
                 <TextField
                   id="phone_number"
+                  type="tel"
                   label={t("user.phoneNumber")}
                   value={formData.phone_number}
                   onChange={(e) => updateStandardField("phone_number", e.target.value)}
+                  autoComplete="tel"
                   required
                   fullWidth
                   disabled={saving}

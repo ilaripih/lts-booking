@@ -7,6 +7,7 @@ import {
   CardContent,
   CircularProgress,
   Link as MuiLink,
+  Paper,
   Stack,
   Table,
   TableBody,
@@ -15,7 +16,9 @@ import {
   TableHead,
   TableRow,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
@@ -34,6 +37,9 @@ interface CancelTarget {
 export function MyBookingsPage() {
   const { courts, isAdmin } = useApp();
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+
   const [oneOffBookings, setOneOffBookings] = useState<Booking[]>([]);
   const [weeklyBookings, setWeeklyBookings] = useState<Booking[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -132,9 +138,123 @@ export function MyBookingsPage() {
     }
   }
 
+  function renderBookingList(
+    bookings: Booking[],
+    type: "oneOff" | "weekly",
+    showCustomer: boolean,
+  ) {
+    if (bookings.length === 0) {
+      return <Typography color="text.secondary">{t("booking.noBookings")}</Typography>;
+    }
+
+    if (isMobile) {
+      return (
+        <Stack spacing={1.5}>
+          {bookings.map((booking) => (
+            <Paper key={booking._id} variant="outlined" sx={{ p: 1.75, borderRadius: 1.5 }}>
+              <Stack spacing={1}>
+                <MuiLink
+                  component={RouterLink}
+                  to={`/edit-booking/${booking._id}`}
+                  sx={{ fontWeight: 600, fontSize: "0.95rem" }}
+                >
+                  {formatBookingTimes(booking)}
+                </MuiLink>
+                <Typography variant="body2" color="text.primary">
+                  <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
+                    {t("common.court")}:{" "}
+                  </Box>
+                  {getCourtName(booking.court_id)}
+                </Typography>
+                {showCustomer && (
+                  <Typography variant="body2" color="text.primary">
+                    <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
+                      {t("common.customer")}:{" "}
+                    </Box>
+                    {booking.title}
+                  </Typography>
+                )}
+                {canCancel(booking, type) && (
+                  <Box sx={{ pt: 0.5 }}>
+                    <Button
+                      size="small"
+                      color="error"
+                      variant="outlined"
+                      startIcon={<CancelIcon aria-hidden="true" />}
+                      onClick={() => setCancelTarget({ booking, type })}
+                    >
+                      {t("common.cancel")}
+                    </Button>
+                  </Box>
+                )}
+              </Stack>
+            </Paper>
+          ))}
+        </Stack>
+      );
+    }
+
+    return (
+      <TableContainer
+        sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5, overflowX: "auto" }}
+      >
+        <Table size="small">
+          <TableHead>
+            <TableRow sx={{ bgcolor: "action.hover" }}>
+              <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
+                {t("common.time")}
+              </TableCell>
+              <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
+                {t("common.court")}
+              </TableCell>
+              {showCustomer && (
+                <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
+                  {t("common.customer")}
+                </TableCell>
+              )}
+              <TableCell component="th" scope="col" sx={{ fontWeight: 700, width: 140 }}>
+                {t("common.cancel")}
+              </TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {bookings.map((booking) => (
+              <TableRow key={booking._id} hover>
+                <TableCell>
+                  <MuiLink component={RouterLink} to={`/edit-booking/${booking._id}`}>
+                    {formatBookingTimes(booking)}
+                  </MuiLink>
+                </TableCell>
+                <TableCell>{getCourtName(booking.court_id)}</TableCell>
+                {showCustomer && <TableCell>{booking.title}</TableCell>}
+                <TableCell>
+                  {canCancel(booking, type) && (
+                    <Button
+                      size="small"
+                      color="error"
+                      variant="outlined"
+                      startIcon={<CancelIcon aria-hidden="true" />}
+                      onClick={() => setCancelTarget({ booking, type })}
+                    >
+                      {t("common.cancel")}
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    );
+  }
+
   return (
     <Card>
       <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+        <Typography variant="h1" sx={{ mb: 2.5 }}>
+          {t("booking.myBookings")}
+        </Typography>
+
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
             {translateError(t, error)}
@@ -147,126 +267,39 @@ export function MyBookingsPage() {
         )}
 
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : (
           <Stack spacing={4}>
             {isAdmin && (
-              <Box>
-                <Typography variant="h1" sx={{ mb: 2 }}>
+              <Box component="section" aria-labelledby="weekly-bookings-heading">
+                <Typography id="weekly-bookings-heading" variant="h2" sx={{ mb: 1.5 }}>
                   {t("booking.myWeeklyBookings")}
                 </Typography>
-                {weeklyBookings.length === 0 ? (
-                  <Typography color="text.secondary">{t("booking.noBookings")}</Typography>
-                ) : (
-                  <TableContainer
-                    sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}
-                  >
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow sx={{ bgcolor: "action.hover" }}>
-                          <TableCell sx={{ fontWeight: 700 }}>{t("common.time")}</TableCell>
-                          <TableCell sx={{ fontWeight: 700 }}>{t("common.court")}</TableCell>
-                          <TableCell sx={{ fontWeight: 700 }}>{t("common.customer")}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, width: 130 }}>
-                            {t("common.cancel")}
-                          </TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {weeklyBookings.map((booking) => (
-                          <TableRow key={booking._id} hover>
-                            <TableCell>
-                              <MuiLink component={RouterLink} to={`/edit-booking/${booking._id}`}>
-                                {formatBookingTimes(booking)}
-                              </MuiLink>
-                            </TableCell>
-                            <TableCell>{getCourtName(booking.court_id)}</TableCell>
-                            <TableCell>{booking.title}</TableCell>
-                            <TableCell>
-                              {canCancel(booking, "weekly") && (
-                                <Button
-                                  size="small"
-                                  color="error"
-                                  variant="outlined"
-                                  startIcon={<CancelIcon />}
-                                  onClick={() => setCancelTarget({ booking, type: "weekly" })}
-                                >
-                                  {t("common.cancel")}
-                                </Button>
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                )}
+                {renderBookingList(weeklyBookings, "weekly", true)}
               </Box>
             )}
 
-            <Box>
-              <Typography variant="h1" sx={{ mb: 2 }}>
-                {t("booking.myBookings")}
-              </Typography>
-              {oneOffBookings.length === 0 ? (
-                <Typography color="text.secondary">{t("booking.noBookings")}</Typography>
-              ) : (
-                <TableContainer
-                  sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}
-                >
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow sx={{ bgcolor: "action.hover" }}>
-                        <TableCell sx={{ fontWeight: 700 }}>{t("common.time")}</TableCell>
-                        <TableCell sx={{ fontWeight: 700 }}>{t("common.court")}</TableCell>
-                        {isAdmin && (
-                          <TableCell sx={{ fontWeight: 700 }}>{t("common.customer")}</TableCell>
-                        )}
-                        <TableCell sx={{ fontWeight: 700, width: 130 }}>
-                          {t("common.cancel")}
-                        </TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {oneOffBookings.map((booking) => (
-                        <TableRow key={booking._id} hover>
-                          <TableCell>
-                            <MuiLink component={RouterLink} to={`/edit-booking/${booking._id}`}>
-                              {formatBookingTimes(booking)}
-                            </MuiLink>
-                          </TableCell>
-                          <TableCell>{getCourtName(booking.court_id)}</TableCell>
-                          {isAdmin && <TableCell>{booking.title}</TableCell>}
-                          <TableCell>
-                            {canCancel(booking, "oneOff") && (
-                              <Button
-                                size="small"
-                                color="error"
-                                variant="outlined"
-                                startIcon={<CancelIcon />}
-                                onClick={() => setCancelTarget({ booking, type: "oneOff" })}
-                              >
-                                {t("common.cancel")}
-                              </Button>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
+            <Box
+              component="section"
+              aria-labelledby={isAdmin ? "oneoff-bookings-heading" : undefined}
+            >
+              {isAdmin && (
+                <Typography id="oneoff-bookings-heading" variant="h2" sx={{ mb: 1.5 }}>
+                  {t("booking.oneOffBookings")}
+                </Typography>
               )}
+              {renderBookingList(oneOffBookings, "oneOff", isAdmin)}
             </Box>
           </Stack>
         )}
 
         <ConfirmDialog
           open={cancelTarget !== null}
-          title={t("common.cancel")}
+          title={t("booking.cancelBooking")}
           message={t("booking.bookCancelConfirm")}
-          confirmLabel={t("common.cancel")}
+          confirmLabel={t("booking.cancelBooking")}
           loading={cancelling}
           onConfirm={() => void confirmCancel()}
           onCancel={() => setCancelTarget(null)}

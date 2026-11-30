@@ -106,7 +106,13 @@ export function AllBookingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const isInvalidRange = dateBegin > dateEnd;
+
   useEffect(() => {
+    if (isInvalidRange) {
+      return undefined;
+    }
+
     let active = true;
     async function load() {
       setLoading(true);
@@ -159,7 +165,7 @@ export function AllBookingsPage() {
     return () => {
       active = false;
     };
-  }, [request]);
+  }, [request, isInvalidRange]);
 
   const columns: GridColDef<BookingRow>[] = [
     {
@@ -211,26 +217,32 @@ export function AllBookingsPage() {
 
   const courtMap = new Map(courts.map((c) => [c._id, c.name]));
 
-  const rows: BookingRow[] = pageData.bookings.map((b) => {
-    const durationHours =
-      Math.round(((new Date(b.end).getTime() - new Date(b.begin).getTime()) / 3_600_000) * 100) /
-      100;
-    return {
-      id: b._id,
-      beginSort: b.begin,
-      timeDisplay: formatBookingTimes(b),
-      durationHours,
-      courtName: courtMap.get(b.court_id) ?? "?",
-      title: b.title,
-      paidAtDisplay: b.paid_at ? formatDateFi(b.paid_at) : "",
-      paymentTypeDisplay: translatePaymentType(t, b.payment_type),
-    };
-  });
+  const rows: BookingRow[] = isInvalidRange
+    ? []
+    : pageData.bookings.map((b) => {
+        const durationHours =
+          Math.round(
+            ((new Date(b.end).getTime() - new Date(b.begin).getTime()) / 3_600_000) * 100,
+          ) / 100;
+        return {
+          id: b._id,
+          beginSort: b.begin,
+          timeDisplay: formatBookingTimes(b),
+          durationHours,
+          courtName: courtMap.get(b.court_id) ?? "?",
+          title: b.title,
+          paidAtDisplay: b.paid_at ? formatDateFi(b.paid_at) : "",
+          paymentTypeDisplay: translatePaymentType(t, b.payment_type),
+        };
+      });
 
-  const rowCount = pageData.hasNext
-    ? -1
-    : pageData.page * pageData.pageSize + pageData.bookings.length;
-  const paginationMeta = pageData.hasNext ? PAGINATION_META_HAS_NEXT : PAGINATION_META_NO_NEXT;
+  const rowCount = isInvalidRange
+    ? 0
+    : pageData.hasNext
+      ? -1
+      : pageData.page * pageData.pageSize + pageData.bookings.length;
+  const paginationMeta =
+    !isInvalidRange && pageData.hasNext ? PAGINATION_META_HAS_NEXT : PAGINATION_META_NO_NEXT;
   const sortModel = sortDesc ? SORT_DESC_MODEL : SORT_ASC_MODEL;
 
   function handleBeginChange(val: Dayjs | null) {
@@ -355,6 +367,12 @@ export function AllBookingsPage() {
           {t("booking.bookings")}
         </Typography>
 
+        {isInvalidRange && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {t("errors.invalid_date_range")}
+          </Alert>
+        )}
+
         {error && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {translateError(t, error)}
@@ -364,21 +382,22 @@ export function AllBookingsPage() {
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={2}
-          sx={{ mb: 2, alignItems: { xs: "stretch", sm: "center" } }}
+          useFlexGap
+          sx={{ mb: 2, alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap" }}
         >
           <DatePicker
             label={t("booking.beginDate")}
             value={parseDateStr(dateBegin)}
             onChange={handleBeginChange}
             format="DD.MM.YYYY"
-            slotProps={{ textField: { size: "small", sx: { width: 185 } } }}
+            slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
           />
           <DatePicker
             label={t("booking.endDate")}
             value={parseDateStr(dateEnd)}
             onChange={handleEndChange}
             format="DD.MM.YYYY"
-            slotProps={{ textField: { size: "small", sx: { width: 185 } } }}
+            slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
           />
         </Stack>
 
@@ -388,7 +407,7 @@ export function AllBookingsPage() {
           <DataGrid
             rows={rows}
             columns={columns}
-            loading={loading}
+            loading={!isInvalidRange && loading}
             disableRowSelectionOnClick
             disableColumnFilter
             paginationMode="server"

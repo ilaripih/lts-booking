@@ -1,12 +1,14 @@
 import { Box, CircularProgress } from "@mui/material";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate, useLocation } from "react-router";
 import { useApp } from "../context/AppContext";
 
 function CenteredLoader() {
+  const { t } = useTranslation();
   return (
-    <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-      <CircularProgress />
+    <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+      <CircularProgress aria-label={t("common.loading")} />
     </Box>
   );
 }

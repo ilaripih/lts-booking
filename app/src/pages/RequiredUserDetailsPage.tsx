@@ -186,8 +186,8 @@ export function RequiredUserDetailsPage() {
     },
     {
       field: "actions",
-      headerName: "",
-      width: 110,
+      headerName: t("common.actions"),
+      width: 120,
       sortable: false,
       filterable: false,
       renderCell: (params) => (
@@ -195,7 +195,8 @@ export function RequiredUserDetailsPage() {
           size="small"
           color="error"
           variant="outlined"
-          startIcon={<DeleteIcon />}
+          startIcon={<DeleteIcon aria-hidden="true" />}
+          aria-label={`${t("common.delete")} ${params.row.name}`}
           onClick={() => handleDeleteField(params.row.name)}
         >
           {t("common.delete")}
@@ -238,13 +239,13 @@ export function RequiredUserDetailsPage() {
         )}
 
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : (
           <Stack spacing={3} sx={{ flex: 1, minHeight: 0 }}>
             <Paper variant="outlined" sx={{ p: 2.5, bgcolor: "action.hover" }}>
-              <Typography variant="h3" sx={{ mb: 2 }}>
+              <Typography variant="h2" sx={{ mb: 2, fontSize: "1.1rem" }}>
                 {t("user.newField")}
               </Typography>
               <Stack spacing={2}>
@@ -256,7 +257,7 @@ export function RequiredUserDetailsPage() {
                     onChange={(e) => setNewFieldName(e.target.value)}
                     fullWidth
                   />
-                  <FormControl size="small" sx={{ minWidth: 200 }}>
+                  <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 200 } }}>
                     <InputLabel id="new-field-type-label">{t("user.type")}</InputLabel>
                     <Select
                       labelId="new-field-type-label"

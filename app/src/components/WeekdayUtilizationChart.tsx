@@ -57,6 +57,7 @@ export function WeekdayUtilizationChart({
   const theme = useTheme();
   const { t } = useTranslation();
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
+  const [focusedHour, setFocusedHour] = useState<number | null>(null);
 
   const slotCount = Math.max(1, maxHour - minHour);
   const slotWidth = PLOT_WIDTH / slotCount;
@@ -96,6 +97,9 @@ export function WeekdayUtilizationChart({
     return MARGIN.top + PLOT_HEIGHT - (clamped / yAxisMax) * PLOT_HEIGHT;
   };
 
+  const focusStrokeColor =
+    theme.palette.mode === "dark" ? theme.palette.primary.light : theme.palette.primary.main;
+
   return (
     <Paper
       variant="outlined"
@@ -107,7 +111,13 @@ export function WeekdayUtilizationChart({
     >
       <Stack
         direction="row"
-        sx={{ justifyContent: "space-between", alignItems: "baseline", mb: 1, gap: 1 }}
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "baseline",
+          mb: 1,
+          gap: 1,
+          flexWrap: "wrap",
+        }}
       >
         <Typography variant="h3" component="h3">
           {title}
@@ -141,10 +151,10 @@ export function WeekdayUtilizationChart({
                 />
                 <text
                   x={MARGIN.left - 8}
-                  y={y + 3.5}
+                  y={y + 4}
                   textAnchor="end"
                   fill={theme.palette.text.secondary}
-                  fontSize="10.5"
+                  fontSize="11.5"
                 >
                   {formatPercent(tick, locale, 0)}
                 </text>
@@ -172,7 +182,8 @@ export function WeekdayUtilizationChart({
             const orgTopY = yForValue(totalRate);
             const orgHeight = Math.max(0, userTopY - orgTopY);
 
-            const isHovered = hoveredHour === item.hour;
+            const isFocused = focusedHour === item.hour;
+            const isHovered = hoveredHour === item.hour || isFocused;
             const isPeak = peakHour !== null && peakHour.hour === item.hour;
 
             const tooltipContent = (
@@ -199,32 +210,42 @@ export function WeekdayUtilizationChart({
             );
 
             return (
-              <Tooltip key={item.hour} title={tooltipContent} arrow placement="top">
+              <Tooltip
+                key={item.hour}
+                title={tooltipContent}
+                arrow
+                placement="top"
+                enterTouchDelay={0}
+                leaveTouchDelay={4000}
+              >
                 <g
                   data-testid={`hour-bar-${item.hour}`}
                   tabIndex={0}
                   role="graphics-symbol"
-                  aria-label={`${formatHourRange(item.hour)}: ${formatPercent(item.utilization_rate, locale, 1)}`}
+                  aria-label={`${title} ${formatHourRange(item.hour)}: ${formatPercent(item.utilization_rate, locale, 1)}`}
                   onMouseEnter={() => setHoveredHour(item.hour)}
                   onMouseLeave={() => setHoveredHour(null)}
-                  onFocus={() => setHoveredHour(item.hour)}
-                  onBlur={() => setHoveredHour(null)}
+                  onFocus={() => setFocusedHour(item.hour)}
+                  onBlur={() => setFocusedHour(null)}
                   style={{ cursor: "default", outline: "none" }}
                 >
-                  {/* Hover column highlight */}
+                  {/* Hover & keyboard focus column highlight */}
                   <rect
                     x={slotX}
                     y={MARGIN.top}
                     width={slotWidth}
                     height={PLOT_HEIGHT}
+                    rx={2}
                     fill={
                       isHovered
                         ? alpha(
                             theme.palette.primary.main,
-                            theme.palette.mode === "dark" ? 0.14 : 0.06,
+                            theme.palette.mode === "dark" ? 0.16 : 0.07,
                           )
                         : "transparent"
                     }
+                    stroke={isFocused ? focusStrokeColor : "none"}
+                    strokeWidth={isFocused ? 1.5 : 0}
                   />
 
                   {/* User bookings bar (bottom segment) */}
@@ -270,7 +291,7 @@ export function WeekdayUtilizationChart({
                       y={Math.max(12, orgTopY - 6)}
                       textAnchor="middle"
                       fill={theme.palette.text.primary}
-                      fontSize="10.5"
+                      fontSize="11.5"
                       fontWeight={600}
                     >
                       {formatPercent(Math.round(item.utilization_rate), locale, 0)}
@@ -288,10 +309,10 @@ export function WeekdayUtilizationChart({
               <text
                 key={hour}
                 x={x}
-                y={MARGIN.top + PLOT_HEIGHT + 17}
+                y={MARGIN.top + PLOT_HEIGHT + 18}
                 textAnchor="middle"
                 fill={theme.palette.text.secondary}
-                fontSize="10.5"
+                fontSize="11.5"
               >
                 {hour}
               </text>

@@ -26,12 +26,15 @@
     "results": "results",
     "today": "today",
     "language": "Language",
+    "loading": "Loading...",
+    "actions": "Actions",
     "paginationDisplayedRows": "{{from}}–{{to}} of {{count}}",
     "paginationDisplayedRowsMore": "{{from}}–{{to}} of more than {{to}}"
   },
   "nav": {
     "appTitle": "Booking",
     "menu": "Menu",
+    "skipToContent": "Skip to main content",
     "calendar": "Calendar",
     "courts": "Courts",
     "users": "Users",
@@ -59,6 +62,7 @@
     "booked": "Booked",
     "previousDay": "Previous day",
     "nextDay": "Next day",
+    "scheduleForDate": "Booking calendar for {{date}}",
     "weekdaysShort": {
       "sun": "Sun",
       "mon": "Mon",
@@ -82,6 +86,8 @@
     "weeklyRecurringBooking": "Weekly recurring booking",
     "myBookings": "My bookings",
     "myWeeklyBookings": "Weekly bookings",
+    "oneOffBookings": "One-off bookings",
+    "cancelBooking": "Cancel booking",
     "bookings": "Bookings",
     "noBookings": "No bookings",
     "bookCancelConfirm": "Are you sure you want to cancel this booking?",
@@ -118,7 +124,9 @@
     "cancellationPeriod": "Cancellation deadline (hours before booking start)",
     "availableWeekDays": "Opening hours Mon-Fri",
     "availableSaturday": "Opening hours Sat",
-    "availableSunday": "Opening hours Sun"
+    "availableSunday": "Opening hours Sun",
+    "opensAt": "Opens",
+    "closesAt": "Closes"
   },
   "user": {
     "users": "Users",

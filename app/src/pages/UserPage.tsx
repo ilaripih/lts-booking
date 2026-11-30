@@ -8,7 +8,9 @@ import {
   Card,
   CardContent,
   CircularProgress,
+  Divider,
   Link as MuiLink,
+  Paper,
   Stack,
   Table,
   TableBody,
@@ -17,7 +19,9 @@ import {
   TableHead,
   TableRow,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams } from "react-router";
@@ -40,6 +44,8 @@ function generateRandomPassword(length = 10): string {
 export function UserPage() {
   const { courts } = useApp();
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const params = useParams<{ username: string }>();
   const username = params.username ?? "";
 
@@ -149,6 +155,18 @@ export function UserPage() {
         ? t("user.deleteUserSuccess")
         : "";
 
+  const detailItems = user
+    ? [
+        { label: t("common.username"), value: user.username },
+        { label: t("common.name"), value: user.name || "—" },
+        { label: t("common.email"), value: user.email || "—" },
+        { label: t("user.streetAddress"), value: user.street_address || "—" },
+        { label: t("user.postalCode"), value: user.postal_code || "—" },
+        { label: t("user.phoneNumber"), value: user.phone_number || "—" },
+        ...user.custom.map((item) => ({ label: item.name, value: item.value || "—" })),
+      ]
+    : [];
+
   return (
     <Card>
       <CardContent sx={{ p: { xs: 2, sm: 3.5 } }}>
@@ -164,69 +182,63 @@ export function UserPage() {
         )}
 
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : !user ? (
           <Typography color="text.secondary">{t("errors.not_found")}</Typography>
         ) : (
           <Stack spacing={4}>
-            <Box>
-              <Typography variant="h1" sx={{ mb: 2 }}>
+            <Box component="section" aria-labelledby="user-details-heading">
+              <Typography id="user-details-heading" variant="h1" sx={{ mb: 2 }}>
                 {t("user.userDetails")}
               </Typography>
 
-              <Table size="small" sx={{ maxWidth: 560, mb: 2.5 }}>
-                <TableBody>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, width: 180, pl: 0 }}>
-                      {t("common.username")}
-                    </TableCell>
-                    <TableCell>{user.username}</TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.name")}</TableCell>
-                    <TableCell>{user.name || "—"}</TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("common.email")}</TableCell>
-                    <TableCell>{user.email || "—"}</TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("user.streetAddress")}</TableCell>
-                    <TableCell>{user.street_address || "—"}</TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("user.postalCode")}</TableCell>
-                    <TableCell>{user.postal_code || "—"}</TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, pl: 0 }}>{t("user.phoneNumber")}</TableCell>
-                    <TableCell>{user.phone_number || "—"}</TableCell>
-                  </TableRow>
-                  {user.custom.map((item) => (
-                    <TableRow key={item.name}>
-                      <TableCell sx={{ fontWeight: 700, pl: 0 }}>{item.name}</TableCell>
-                      <TableCell>{item.value || "—"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <Box component="dl" sx={{ m: 0, maxWidth: 580, mb: 2.5 }}>
+                {detailItems.map((item, idx) => (
+                  <Box key={item.label}>
+                    {idx > 0 && <Divider />}
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: { xs: "1fr", sm: "180px minmax(0, 1fr)" },
+                        gap: { xs: 0.25, sm: 2 },
+                        py: 1,
+                      }}
+                    >
+                      <Typography
+                        component="dt"
+                        variant="body2"
+                        sx={{ fontWeight: 700, color: "text.secondary" }}
+                      >
+                        {item.label}
+                      </Typography>
+                      <Typography
+                        component="dd"
+                        variant="body2"
+                        sx={{ m: 0, overflowWrap: "break-word" }}
+                      >
+                        {item.value}
+                      </Typography>
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
 
               {!deleted && (
-                <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", gap: 1 }}>
+                <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap" }}>
                   <Button
                     component={RouterLink}
                     to={`/settings/${user.username}`}
                     variant="contained"
-                    startIcon={<EditIcon />}
+                    startIcon={<EditIcon aria-hidden="true" />}
                     disabled={busy}
                   >
                     {t("user.editUserDetails")}
                   </Button>
                   <Button
                     variant="outlined"
-                    startIcon={<LockResetIcon />}
+                    startIcon={<LockResetIcon aria-hidden="true" />}
                     disabled={busy}
                     onClick={() => setResetConfirmOpen(true)}
                   >
@@ -235,7 +247,7 @@ export function UserPage() {
                   <Button
                     variant="contained"
                     color="error"
-                    startIcon={<DeleteIcon />}
+                    startIcon={<DeleteIcon aria-hidden="true" />}
                     disabled={busy}
                     onClick={() => setDeleteConfirmOpen(true)}
                   >
@@ -245,26 +257,85 @@ export function UserPage() {
               )}
             </Box>
 
-            <Box>
-              <Typography variant="h2" sx={{ mb: 2 }}>
+            <Box component="section" aria-labelledby="user-bookings-heading">
+              <Typography id="user-bookings-heading" variant="h2" sx={{ mb: 2 }}>
                 {t("booking.bookings")}
               </Typography>
               {bookings.length === 0 ? (
                 <Typography color="text.secondary">{t("booking.noBookings")}</Typography>
+              ) : isMobile ? (
+                <Stack spacing={1.5}>
+                  {bookings.map((booking) => (
+                    <Paper key={booking._id} variant="outlined" sx={{ p: 1.75, borderRadius: 1.5 }}>
+                      <Stack spacing={0.75}>
+                        <MuiLink
+                          component={RouterLink}
+                          to={`/edit-booking/${booking._id}`}
+                          sx={{ fontWeight: 600 }}
+                        >
+                          {formatBookingTimes(booking)}
+                        </MuiLink>
+                        <Typography variant="body2">
+                          <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
+                            {t("common.court")}:{" "}
+                          </Box>
+                          {getCourtName(booking.court_id)}
+                        </Typography>
+                        {isAdminUser && (
+                          <Typography variant="body2">
+                            <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
+                              {t("common.customer")}:{" "}
+                            </Box>
+                            {booking.title}
+                          </Typography>
+                        )}
+                        <Typography variant="body2">
+                          <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
+                            {t("common.paymentType")}:{" "}
+                          </Box>
+                          {translatePaymentType(t, booking.payment_type) || "—"}
+                        </Typography>
+                        {booking.paid_at && (
+                          <Typography variant="body2">
+                            <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
+                              {t("common.paidAt")}:{" "}
+                            </Box>
+                            {formatDateTimeFi(booking.paid_at)}
+                          </Typography>
+                        )}
+                      </Stack>
+                    </Paper>
+                  ))}
+                </Stack>
               ) : (
                 <TableContainer
-                  sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}
+                  sx={{
+                    border: "1px solid",
+                    borderColor: "divider",
+                    borderRadius: 1.5,
+                    overflowX: "auto",
+                  }}
                 >
                   <Table size="small">
                     <TableHead>
                       <TableRow sx={{ bgcolor: "action.hover" }}>
-                        <TableCell sx={{ fontWeight: 700 }}>{t("common.time")}</TableCell>
-                        <TableCell sx={{ fontWeight: 700 }}>{t("common.court")}</TableCell>
+                        <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
+                          {t("common.time")}
+                        </TableCell>
+                        <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
+                          {t("common.court")}
+                        </TableCell>
                         {isAdminUser && (
-                          <TableCell sx={{ fontWeight: 700 }}>{t("common.customer")}</TableCell>
+                          <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
+                            {t("common.customer")}
+                          </TableCell>
                         )}
-                        <TableCell sx={{ fontWeight: 700 }}>{t("common.paidAt")}</TableCell>
-                        <TableCell sx={{ fontWeight: 700 }}>{t("common.paymentType")}</TableCell>
+                        <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
+                          {t("common.paidAt")}
+                        </TableCell>
+                        <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
+                          {t("common.paymentType")}
+                        </TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>

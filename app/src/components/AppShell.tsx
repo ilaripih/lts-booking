@@ -30,7 +30,7 @@ import {
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation } from "react-router";
 import { getLogoUrl } from "../api/client";
@@ -60,16 +60,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [langAnchorEl, setLangAnchorEl] = useState<HTMLElement | null>(null);
+  const prevPathnameRef = useRef(location.pathname);
 
   const currentLang = normalizeLanguage(i18n.language);
   const appTitle = customization.system_name || t("nav.appTitle");
   const logoUrl = getLogoUrl(customization.logo_version);
+  const langMenuOpen = Boolean(langAnchorEl);
+
+  useEffect(() => {
+    if (prevPathnameRef.current !== location.pathname) {
+      prevPathnameRef.current = location.pathname;
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname]);
 
   const navItems: NavItem[] = [
     {
       label: t("nav.calendar"),
       to: "/calendar",
-      icon: <CalendarMonthIcon />,
+      icon: <CalendarMonthIcon aria-hidden="true" />,
       matchPrefix: "/calendar",
     },
     ...(isAdmin
@@ -77,13 +86,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           {
             label: t("nav.courts"),
             to: "/courts",
-            icon: <SportsTennisIcon />,
+            icon: <SportsTennisIcon aria-hidden="true" />,
             matchPrefix: "/court",
           },
           {
             label: t("nav.users"),
             to: "/users",
-            icon: <PeopleIcon />,
+            icon: <PeopleIcon aria-hidden="true" />,
             matchPrefix: "/user",
           },
         ]
@@ -93,13 +102,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           {
             label: t("nav.mySettings"),
             to: `/settings/${user.username}`,
-            icon: <ManageAccountsIcon />,
+            icon: <ManageAccountsIcon aria-hidden="true" />,
             matchPrefix: "/settings",
           },
           {
             label: t("nav.myBookings"),
             to: "/my-bookings",
-            icon: <EventNoteIcon />,
+            icon: <EventNoteIcon aria-hidden="true" />,
             matchPrefix: "/my-bookings",
           },
         ]
@@ -109,19 +118,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           {
             label: t("nav.allBookings"),
             to: "/all-bookings",
-            icon: <ListAltIcon />,
+            icon: <ListAltIcon aria-hidden="true" />,
             matchPrefix: "/all-bookings",
           },
           {
             label: t("nav.statistics"),
             to: "/statistics",
-            icon: <BarChartIcon />,
+            icon: <BarChartIcon aria-hidden="true" />,
             matchPrefix: "/statistics",
           },
           {
             label: t("nav.customization"),
             to: "/customization",
-            icon: <PaletteIcon />,
+            icon: <PaletteIcon aria-hidden="true" />,
             matchPrefix: "/customization",
           },
         ]
@@ -129,7 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     {
       label: t("nav.help"),
       to: "/help",
-      icon: <HelpCenterOutlinedIcon />,
+      icon: <HelpCenterOutlinedIcon aria-hidden="true" />,
       matchPrefix: "/help",
     },
   ];
@@ -138,13 +147,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     ? {
         label: t("nav.logout"),
         to: "/logout",
-        icon: <LogoutIcon />,
+        icon: <LogoutIcon aria-hidden="true" />,
         matchPrefix: "/logout",
       }
     : {
         label: t("nav.login"),
         to: "/login",
-        icon: <LoginIcon />,
+        icon: <LoginIcon aria-hidden="true" />,
         matchPrefix: "/login",
       };
 
@@ -167,7 +176,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const drawerContent = (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
+    <Box
+      component="nav"
+      aria-label={t("nav.menu")}
+      sx={{ display: "flex", flexDirection: "column", height: "100%" }}
+    >
       <Toolbar sx={{ px: 2.5, gap: 1.5 }}>
         {logoUrl ? (
           <Box
@@ -184,7 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             }}
           />
         ) : (
-          <SportsTennisIcon color="primary" />
+          <SportsTennisIcon color="primary" aria-hidden="true" />
         )}
         <Typography
           variant="h6"
@@ -205,28 +218,30 @@ export function AppShell({ children }: { children: ReactNode }) {
                 component={RouterLink}
                 to={item.to}
                 selected={selected}
+                aria-current={selected ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
                 sx={(theme) => ({
                   borderRadius: 2,
+                  minHeight: 44,
                   "&.Mui-selected": {
                     bgcolor: alpha(
                       theme.palette.primary.main,
-                      theme.palette.mode === "dark" ? 0.22 : 0.1,
+                      theme.palette.mode === "dark" ? 0.24 : 0.1,
                     ),
                     color:
                       theme.palette.mode === "dark"
                         ? theme.palette.primary.light
-                        : theme.palette.primary.main,
+                        : theme.palette.primary.dark,
                     "& .MuiListItemIcon-root": {
                       color:
                         theme.palette.mode === "dark"
                           ? theme.palette.primary.light
-                          : theme.palette.primary.main,
+                          : theme.palette.primary.dark,
                     },
                     "&:hover": {
                       bgcolor: alpha(
                         theme.palette.primary.main,
-                        theme.palette.mode === "dark" ? 0.3 : 0.15,
+                        theme.palette.mode === "dark" ? 0.32 : 0.15,
                       ),
                     },
                   },
@@ -253,8 +268,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             component={RouterLink}
             to={authItem.to}
             selected={isSelected(authItem)}
+            aria-current={isSelected(authItem) ? "page" : undefined}
             onClick={() => setMobileOpen(false)}
-            sx={{ borderRadius: 2 }}
+            sx={{ borderRadius: 2, minHeight: 44 }}
           >
             <ListItemIcon sx={{ minWidth: 38 }}>{authItem.icon}</ListItemIcon>
             <ListItemText
@@ -271,6 +287,32 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <Box sx={{ display: "flex", minHeight: "100dvh", bgcolor: "background.default" }}>
+      <Box
+        component="a"
+        href="#main-content"
+        sx={(theme) => ({
+          position: "fixed",
+          top: 8,
+          left: 8,
+          zIndex: theme.zIndex.modal + 1,
+          px: 2,
+          py: 1,
+          borderRadius: 1.5,
+          bgcolor: "background.paper",
+          color: "text.primary",
+          border: "2px solid",
+          borderColor: theme.palette.mode === "dark" ? "primary.light" : "primary.main",
+          fontWeight: 600,
+          textDecoration: "none",
+          boxShadow: 4,
+          transform: "translateY(-150%)",
+          "&:focus": {
+            transform: "translateY(0)",
+          },
+        })}
+      >
+        {t("nav.skipToContent")}
+      </Box>
       <AppBar
         position="fixed"
         sx={(theme) => ({
@@ -281,44 +323,66 @@ export function AppShell({ children }: { children: ReactNode }) {
           borderBottom: `1px solid ${alpha(theme.palette.primary.contrastText, 0.14)}`,
         })}
       >
-        <Toolbar>
+        <Toolbar sx={{ gap: 1 }}>
           <IconButton
             color="inherit"
             aria-label={t("nav.menu")}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-nav-drawer"
             edge="start"
             onClick={() => setMobileOpen((prev) => !prev)}
-            sx={{ mr: 2, display: { md: "none" } }}
+            sx={{ mr: 0.5, display: { md: "none" }, minWidth: 44, minHeight: 44 }}
           >
             <MenuIcon />
           </IconButton>
-          <Typography variant="h6" noWrap component="div" sx={{ fontWeight: 700, flexGrow: 1 }}>
+          <Typography
+            variant="h6"
+            noWrap
+            component="div"
+            sx={{ fontWeight: 700, flexGrow: 1, minWidth: 0 }}
+          >
             {appTitle}
           </Typography>
           <Button
+            id="language-menu-button"
             color="inherit"
             size="small"
-            startIcon={<LanguageIcon />}
+            startIcon={<LanguageIcon aria-hidden="true" />}
             aria-label={t("common.language")}
             aria-haspopup="menu"
-            aria-expanded={Boolean(langAnchorEl)}
+            aria-expanded={langMenuOpen}
+            aria-controls={langMenuOpen ? "language-menu" : undefined}
             onClick={(e) => setLangAnchorEl(e.currentTarget)}
             sx={{
-              mr: user ? 1 : 0,
-              minWidth: "auto",
+              minWidth: 44,
+              minHeight: 40,
+              px: 1.25,
               fontWeight: 600,
               textTransform: "uppercase",
+              flexShrink: 0,
+              "&:focus-visible": {
+                outline: "2px solid currentColor",
+                outlineOffset: 2,
+              },
             }}
           >
             {currentLang}
           </Button>
           <Menu
+            id="language-menu"
             anchorEl={langAnchorEl}
-            open={Boolean(langAnchorEl)}
+            open={langMenuOpen}
             onClose={() => setLangAnchorEl(null)}
+            slotProps={{
+              list: {
+                "aria-labelledby": "language-menu-button",
+              },
+            }}
           >
             {SUPPORTED_LANGUAGES.map((lang) => (
               <MenuItem
                 key={lang}
+                lang={lang}
                 selected={lang === currentLang}
                 onClick={() => {
                   setLangAnchorEl(null);
@@ -332,23 +396,27 @@ export function AppShell({ children }: { children: ReactNode }) {
           {user && (
             <Chip
               label={user.name || user.username}
+              title={user.name || user.username}
               size="small"
               sx={(theme) => ({
                 bgcolor: alpha(theme.palette.primary.contrastText, 0.16),
                 color: "primary.contrastText",
                 fontWeight: 600,
+                maxWidth: { xs: 112, sm: 220 },
+                flexShrink: 0,
+                "& .MuiChip-label": {
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                },
               })}
             />
           )}
         </Toolbar>
       </AppBar>
 
-      <Box
-        component="nav"
-        aria-label={t("nav.menu")}
-        sx={{ width: { md: DRAWER_WIDTH }, flexShrink: { md: 0 } }}
-      >
+      <Box sx={{ width: { md: DRAWER_WIDTH }, flexShrink: { md: 0 } }}>
         <Drawer
+          id="mobile-nav-drawer"
           variant="temporary"
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
@@ -380,15 +448,32 @@ export function AppShell({ children }: { children: ReactNode }) {
       </Box>
 
       <Box
-        component="main"
         sx={{
           flexGrow: 1,
+          minWidth: 0,
           width: { xs: "100%", md: `calc(100% - ${DRAWER_WIDTH}px)` },
-          p: { xs: 1.5, sm: 3 },
-          mt: { xs: "56px", sm: "64px" },
+          display: "flex",
+          flexDirection: "column",
         }}
       >
-        {children}
+        <Toolbar />
+        <Box
+          component="main"
+          id="main-content"
+          tabIndex={-1}
+          sx={{
+            flexGrow: 1,
+            width: "100%",
+            maxWidth: 1600,
+            mx: "auto",
+            p: { xs: 1.5, sm: 3 },
+            "&:focus": {
+              outline: "none",
+            },
+          }}
+        >
+          {children}
+        </Box>
       </Box>
     </Box>
   );

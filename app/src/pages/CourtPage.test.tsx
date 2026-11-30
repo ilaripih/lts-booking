@@ -60,6 +60,13 @@ describe("CourtPage", () => {
     expect(maxBookingsInput).toHaveValue(4);
     expect(cancellationInput).toHaveAttribute("type", "number");
     expect(cancellationInput).toHaveValue(12);
+
+    expect(screen.getByLabelText("Aukiolo ma-pe – Avataan")).toHaveValue("07:00");
+    expect(screen.getByLabelText("Aukiolo ma-pe – Suljetaan")).toHaveValue("22:00");
+    expect(screen.getByLabelText("Aukiolo la – Avataan")).toHaveValue("08:00");
+    expect(screen.getByLabelText("Aukiolo la – Suljetaan")).toHaveValue("21:00");
+    expect(screen.getByLabelText("Aukiolo su – Avataan")).toHaveValue("09:00");
+    expect(screen.getByLabelText("Aukiolo su – Suljetaan")).toHaveValue("20:00");
   });
 
   it("validates HH:MM format and submits numeric values to saveCourt", async () => {

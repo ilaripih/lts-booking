@@ -14,10 +14,6 @@ import {
   Select,
   Stack,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
   TextField,
   Typography,
 } from "@mui/material";
@@ -224,14 +220,18 @@ export function BookPage() {
         )}
 
         {courtsLoading || loadingBookings ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : !court ? (
           <Stack spacing={2}>
             <Alert severity="error">{t("errors.not_found")}</Alert>
             <Box>
-              <Button variant="outlined" startIcon={<CloseIcon />} onClick={handleClose}>
+              <Button
+                variant="outlined"
+                startIcon={<CloseIcon aria-hidden="true" />}
+                onClick={handleClose}
+              >
                 {t("common.close")}
               </Button>
             </Box>
@@ -239,36 +239,58 @@ export function BookPage() {
         ) : (
           <Box component="form" onSubmit={(e) => void handleSubmit(e)}>
             <Stack spacing={2.5}>
-              <Table size="small" sx={{ maxWidth: 420 }}>
-                <TableBody>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, border: "none", pl: 0, width: 130 }}>
-                      {t("common.court")}
-                    </TableCell>
-                    <TableCell sx={{ border: "none" }}>{court.name}</TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, border: "none", pl: 0 }}>
-                      {t("common.date")}
-                    </TableCell>
-                    <TableCell sx={{ border: "none" }}>{formatDateFi(dateStr)}</TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, border: "none", pl: 0 }}>
-                      {t("common.time")}
-                    </TableCell>
-                    <TableCell
-                      sx={{
-                        border: "none",
-                        fontWeight: 600,
-                        color: effectiveDuration > 0 ? "success.main" : "error.main",
-                      }}
-                    >
-                      {intToTime(timeBegin)} - {intToTime(timeEnd)}
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+              <Box
+                component="dl"
+                sx={{
+                  m: 0,
+                  display: "grid",
+                  gridTemplateColumns: { xs: "110px minmax(0, 1fr)", sm: "130px minmax(0, 1fr)" },
+                  rowGap: 1,
+                  columnGap: 2,
+                  maxWidth: 440,
+                }}
+              >
+                <Typography
+                  component="dt"
+                  variant="body2"
+                  sx={{ fontWeight: 700, color: "text.secondary" }}
+                >
+                  {t("common.court")}
+                </Typography>
+                <Typography component="dd" variant="body2" sx={{ m: 0 }}>
+                  {court.name}
+                </Typography>
+
+                <Typography
+                  component="dt"
+                  variant="body2"
+                  sx={{ fontWeight: 700, color: "text.secondary" }}
+                >
+                  {t("common.date")}
+                </Typography>
+                <Typography component="dd" variant="body2" sx={{ m: 0 }}>
+                  {formatDateFi(dateStr)}
+                </Typography>
+
+                <Typography
+                  component="dt"
+                  variant="body2"
+                  sx={{ fontWeight: 700, color: "text.secondary" }}
+                >
+                  {t("common.time")}
+                </Typography>
+                <Typography
+                  component="dd"
+                  variant="body2"
+                  sx={{
+                    m: 0,
+                    fontWeight: 600,
+                    color: effectiveDuration > 0 ? "success.main" : "error.main",
+                  }}
+                >
+                  {intToTime(timeBegin)} - {intToTime(timeEnd)}
+                </Typography>
+              </Box>
 
               {durationOptions.length === 0 ? (
                 <Alert severity="warning">{t("errors.court_unavailable")}</Alert>
@@ -320,6 +342,7 @@ export function BookPage() {
               )}
 
               <TextField
+                id="extra_info"
                 label={t("common.extraInfo")}
                 value={extraInfo}
                 onChange={(e) => setExtraInfo(e.target.value)}
@@ -329,11 +352,11 @@ export function BookPage() {
                 disabled={saving || booked}
               />
 
-              <Stack direction="row" spacing={1.5} sx={{ pt: 0.5 }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ pt: 0.5, flexWrap: "wrap" }}>
                 <Button
                   type="submit"
                   variant="contained"
-                  startIcon={<CheckIcon />}
+                  startIcon={<CheckIcon aria-hidden="true" />}
                   disabled={saving || booked || durationOptions.length === 0}
                 >
                   {t("common.save")}
@@ -341,7 +364,7 @@ export function BookPage() {
                 <Button
                   type="button"
                   variant="outlined"
-                  startIcon={<CloseIcon />}
+                  startIcon={<CloseIcon aria-hidden="true" />}
                   onClick={handleClose}
                 >
                   {t("common.close")}

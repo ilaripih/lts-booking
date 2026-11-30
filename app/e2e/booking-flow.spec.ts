@@ -87,7 +87,7 @@ test.describe("Calendar & Booking Flow", () => {
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Peruuta" }).last().click();
+    await dialog.getByRole("button", { name: "Peruuta varaus" }).click();
     await expect(page.getByText("Varaus peruutettiin onnistuneesti")).toBeVisible();
 
     errors.expectClean();

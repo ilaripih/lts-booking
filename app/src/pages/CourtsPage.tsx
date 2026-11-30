@@ -22,7 +22,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
@@ -35,6 +35,7 @@ export function CourtsPage() {
   const { courts, courtsLoading, refreshCourts } = useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const addGroupTitleId = useId();
 
   const [groups, setGroups] = useState<string[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
@@ -144,7 +145,7 @@ export function CourtsPage() {
 
   return (
     <Card sx={{ maxWidth: 800, mx: "auto" }}>
-      <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
+      <CardContent sx={{ p: { xs: 2, sm: 3.5 } }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
             {translateError(t, error)}
@@ -157,71 +158,20 @@ export function CourtsPage() {
         )}
 
         <Stack spacing={4}>
-          <Box>
+          <Box component="section" aria-labelledby="courts-section-heading">
             <Stack
               direction="row"
               spacing={2}
               sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}
             >
-              <Typography variant="h1">{t("court.groups")}</Typography>
+              <Typography id="courts-section-heading" variant="h1">
+                {t("court.courts")}
+              </Typography>
               <Button
                 variant="contained"
                 color="secondary"
                 size="small"
-                startIcon={<AddIcon />}
-                onClick={() => {
-                  setError("");
-                  setNewGroupName("");
-                  setAddGroupOpen(true);
-                }}
-              >
-                {t("common.add")}
-              </Button>
-            </Stack>
-
-            {loadingGroups ? (
-              <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-                <CircularProgress size={28} />
-              </Box>
-            ) : groups.length === 0 ? (
-              <Typography color="text.secondary">{t("court.noGroups")}</Typography>
-            ) : (
-              <List dense sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}>
-                {groups.map((group, idx) => (
-                  <Box key={group}>
-                    {idx > 0 && <Divider />}
-                    <ListItem
-                      secondaryAction={
-                        <IconButton
-                          edge="end"
-                          aria-label={t("common.delete")}
-                          color="error"
-                          onClick={() => setGroupToDelete(group)}
-                        >
-                          <DeleteIcon />
-                        </IconButton>
-                      }
-                    >
-                      <ListItemText primary={group} />
-                    </ListItem>
-                  </Box>
-                ))}
-              </List>
-            )}
-          </Box>
-
-          <Box>
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}
-            >
-              <Typography variant="h1">{t("court.courts")}</Typography>
-              <Button
-                variant="contained"
-                color="secondary"
-                size="small"
-                startIcon={<AddIcon />}
+                startIcon={<AddIcon aria-hidden="true" />}
                 onClick={() => void navigate("/court/new")}
               >
                 {t("common.add")}
@@ -229,23 +179,25 @@ export function CourtsPage() {
             </Stack>
 
             {courtsLoading ? (
-              <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-                <CircularProgress size={28} />
+              <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 3 }}>
+                <CircularProgress size={28} aria-label={t("common.loading")} />
               </Box>
             ) : courts.length === 0 ? (
               <Typography color="text.secondary">{t("court.noCourts")}</Typography>
             ) : (
-              <List dense sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5 }}>
+              <List sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5, py: 0 }}>
                 {courts.map((court, idx) => (
                   <Box key={court._id}>
                     {idx > 0 && <Divider />}
                     <ListItem
+                      sx={{ py: 1, pr: 7 }}
                       secondaryAction={
                         <IconButton
                           edge="end"
-                          aria-label={t("common.delete")}
+                          aria-label={`${t("common.delete")} ${court.name}`}
                           color="error"
                           onClick={() => setCourtToDelete(court)}
+                          sx={{ width: 44, height: 44 }}
                         >
                           <DeleteIcon />
                         </IconButton>
@@ -253,12 +205,17 @@ export function CourtsPage() {
                     >
                       <ListItemText
                         primary={
-                          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            useFlexGap
+                            sx={{ alignItems: "center", flexWrap: "wrap" }}
+                          >
                             <MuiLink
                               component={RouterLink}
                               to={`/court/${court._id}`}
                               underline="hover"
-                              sx={{ fontWeight: 600 }}
+                              sx={{ fontWeight: 600, py: 0.5 }}
                             >
                               {court.name}
                             </MuiLink>
@@ -274,6 +231,63 @@ export function CourtsPage() {
               </List>
             )}
           </Box>
+
+          <Box component="section" aria-labelledby="groups-section-heading">
+            <Stack
+              direction="row"
+              spacing={2}
+              sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}
+            >
+              <Typography id="groups-section-heading" variant="h2">
+                {t("court.groups")}
+              </Typography>
+              <Button
+                variant="contained"
+                color="secondary"
+                size="small"
+                startIcon={<AddIcon aria-hidden="true" />}
+                onClick={() => {
+                  setError("");
+                  setNewGroupName("");
+                  setAddGroupOpen(true);
+                }}
+              >
+                {t("common.add")}
+              </Button>
+            </Stack>
+
+            {loadingGroups ? (
+              <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 3 }}>
+                <CircularProgress size={28} aria-label={t("common.loading")} />
+              </Box>
+            ) : groups.length === 0 ? (
+              <Typography color="text.secondary">{t("court.noGroups")}</Typography>
+            ) : (
+              <List sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.5, py: 0 }}>
+                {groups.map((group, idx) => (
+                  <Box key={group}>
+                    {idx > 0 && <Divider />}
+                    <ListItem
+                      sx={{ py: 1, pr: 7 }}
+                      secondaryAction={
+                        <IconButton
+                          edge="end"
+                          aria-label={`${t("common.delete")} ${group}`}
+                          color="error"
+                          onClick={() => setGroupToDelete(group)}
+                          sx={{ width: 44, height: 44 }}
+                        >
+                          <DeleteIcon />
+                        </IconButton>
+                      }
+                    >
+                      <ListItemText primary={group} />
+                    </ListItem>
+                  </Box>
+                ))}
+              </List>
+            )}
+          </Box>
         </Stack>
 
         <Dialog
@@ -281,9 +295,10 @@ export function CourtsPage() {
           onClose={savingGroup ? undefined : () => setAddGroupOpen(false)}
           maxWidth="xs"
           fullWidth
+          aria-labelledby={addGroupTitleId}
         >
           <Box component="form" onSubmit={(e) => void handleAddGroup(e)}>
-            <DialogTitle>{t("court.addGroup")}</DialogTitle>
+            <DialogTitle id={addGroupTitleId}>{t("court.addGroup")}</DialogTitle>
             <DialogContent>
               <TextField
                 label={t("court.enterGroupName")}

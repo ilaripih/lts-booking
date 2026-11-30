@@ -221,8 +221,8 @@ export function CustomizationPage() {
         )}
 
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
+          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : (
           <Stack spacing={4}>
@@ -255,7 +255,7 @@ export function CustomizationPage() {
                       type="button"
                       variant="outlined"
                       size="small"
-                      startIcon={<RestartAltIcon />}
+                      startIcon={<RestartAltIcon aria-hidden="true" />}
                       onClick={handleResetColors}
                       disabled={saving}
                     >
@@ -341,7 +341,9 @@ export function CustomizationPage() {
 
                   <ThemeProvider theme={previewTheme}>
                     <Paper
+                      component="section"
                       variant="outlined"
+                      aria-label={t("customization.colorPreview")}
                       sx={{
                         mt: 2.5,
                         overflow: "hidden",
@@ -357,9 +359,10 @@ export function CustomizationPage() {
                           display: "flex",
                           alignItems: "center",
                           gap: 1.5,
+                          flexWrap: "wrap",
                         }}
                       >
-                        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                        <Typography variant="subtitle1" component="p" sx={{ fontWeight: 700 }}>
                           {previewTitle}
                         </Typography>
                         <Typography variant="caption" sx={{ opacity: 0.85 }}>
@@ -368,7 +371,8 @@ export function CustomizationPage() {
                       </Box>
                       <Stack
                         direction="row"
-                        spacing={1.5}
+                        spacing={1.25}
+                        useFlexGap
                         sx={{ p: 2, flexWrap: "wrap", bgcolor: "background.paper" }}
                       >
                         <Button variant="contained" color="primary" size="small" type="button">
@@ -389,7 +393,7 @@ export function CustomizationPage() {
                   <Button
                     type="submit"
                     variant="contained"
-                    startIcon={<SaveIcon />}
+                    startIcon={<SaveIcon aria-hidden="true" />}
                     disabled={saving}
                   >
                     {t("common.save")}
@@ -450,7 +454,7 @@ export function CustomizationPage() {
                   )}
                 </Paper>
 
-                <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap" }}>
+                <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap" }}>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -460,7 +464,7 @@ export function CustomizationPage() {
                   />
                   <Button
                     variant="outlined"
-                    startIcon={<UploadFileIcon />}
+                    startIcon={<UploadFileIcon aria-hidden="true" />}
                     disabled={logoBusy}
                     onClick={() => fileInputRef.current?.click()}
                   >
@@ -470,7 +474,7 @@ export function CustomizationPage() {
                     <Button
                       variant="outlined"
                       color="error"
-                      startIcon={<DeleteIcon />}
+                      startIcon={<DeleteIcon aria-hidden="true" />}
                       disabled={logoBusy}
                       onClick={() => setConfirmDeleteOpen(true)}
                     >
