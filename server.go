@@ -72,6 +72,7 @@ func (s *Server) Routes() http.Handler {
 	apiMux.HandleFunc("POST /api/update_user_password", s.apiHandler(s.updateUserPasswordHandler, authUser, "new_password"))
 	apiMux.HandleFunc("POST /api/user", s.apiHandler(s.userHandler, authAdmin, "username"))
 	apiMux.HandleFunc("POST /api/users", s.apiHandler(s.usersHandler, authAdmin))
+	apiMux.HandleFunc("GET /api/users", s.apiHandler(s.usersPageHandler, authAdmin))
 	apiMux.HandleFunc("POST /api/user_details", s.apiHandler(s.userDetailsHandler, authUser))
 	apiMux.HandleFunc("POST /api/update_user_disabled", s.apiHandler(s.updateUserDisabledHandler, authAdmin, "username", "disabled"))
 	apiMux.HandleFunc("POST /api/delete_user", s.apiHandler(s.deleteUserHandler, authAdmin, "username"))
@@ -88,7 +89,7 @@ func (s *Server) Routes() http.Handler {
 	// Booking endpoints
 	apiMux.HandleFunc("POST /api/booking", s.apiHandler(s.bookingHandler, authUser, "_id"))
 	apiMux.HandleFunc("POST /api/bookings", s.apiHandler(s.bookingsHandler, authNone, "date_begin", "date_end"))
-	apiMux.HandleFunc("GET /api/bookings", s.apiHandler(s.bookingsPageHandler, authNone, "date_begin", "date_end"))
+	apiMux.HandleFunc("GET /api/bookings", s.apiHandler(s.bookingsPageHandler, authNone))
 	apiMux.HandleFunc("POST /api/book_court", s.apiHandler(s.bookHandler, authUser,
 		"court_id", "date", "time_begin", "time_end", "recurring"))
 	apiMux.HandleFunc("POST /api/cancel_booking", s.apiHandler(s.cancelBookingHandler, authUser, "_id"))

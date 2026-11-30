@@ -1,0 +1,137 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import { renderWithProviders } from "../test/renderWithProviders";
+import type { BookingsPageResponse, Court, User } from "../types/api";
+import { UserPage } from "./UserPage";
+
+const COURT_1: Court = {
+  _id: "c1",
+  name: "Kenttä 1",
+  booking_text: "",
+  max_booking_length: 2,
+  max_bookings: 4,
+  cancellation_period: 12,
+  week_days_open: 420,
+  week_days_close: 1320,
+  saturday_open: 480,
+  saturday_close: 1260,
+  sunday_open: 540,
+  sunday_close: 1200,
+  group: "Sisäkentät",
+  targets: [],
+  hour_precision: false,
+};
+
+const USER_MATTI: User = {
+  username: "matti",
+  name: "Matti Meikäläinen",
+  email: "matti@example.fi",
+  street_address: "Kauppakatu 12",
+  postal_code: "53100",
+  phone_number: "040 123 4567",
+  level: "user",
+  created_at: "2026-01-01T10:00:00Z",
+  disabled: false,
+  custom: [{ name: "Jäsennumero", value: "LTS-101" }],
+};
+
+describe("UserPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders user details and paginates user bookings via server cursor links", async () => {
+    const nextLink =
+      "/api/bookings?exclude_children=true&limit=25&sort_desc=true&username=matti&after=u-cur-1";
+    const prevLink =
+      "/api/bookings?exclude_children=true&limit=25&sort_desc=true&username=matti&before=u-cur-2";
+
+    const page1: BookingsPageResponse = {
+      bookings: [
+        {
+          _id: "b1",
+          username: "matti",
+          title: "Matti Meikäläinen",
+          court_id: "c1",
+          begin: "2026-11-29T10:00:00Z",
+          end: "2026-11-29T11:00:00Z",
+          paid_at: "2026-11-28T10:00:00Z",
+          payment_type: "mobilepay",
+          weekday: -1,
+        },
+      ],
+      limit: 25,
+      has_next: true,
+      has_prev: false,
+      next_cursor: "u-cur-1",
+      links: { next: nextLink },
+    };
+    const page2: BookingsPageResponse = {
+      bookings: [
+        {
+          _id: "b2",
+          username: "matti",
+          title: "Matti Meikäläinen",
+          court_id: "c1",
+          begin: "2026-11-10T10:00:00Z",
+          end: "2026-11-10T11:00:00Z",
+          paid_at: null,
+          payment_type: "cash",
+          weekday: -1,
+        },
+      ],
+      limit: 25,
+      has_next: false,
+      has_prev: true,
+      prev_cursor: "u-cur-2",
+      links: { prev: prevLink },
+    };
+
+    vi.spyOn(api, "getUser").mockResolvedValue(USER_MATTI);
+    const getPageSpy = vi.spyOn(api, "getBookingsPage").mockResolvedValue(page1);
+    const getLinkSpy = vi
+      .spyOn(api, "getBookingsPageLink")
+      .mockResolvedValueOnce(page2)
+      .mockResolvedValueOnce(page1);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/user/:username" element={<UserPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/user/matti"],
+        appContext: { isAdmin: true, courts: [COURT_1] },
+      },
+    );
+
+    expect(await screen.findByText("LTS-101")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getPageSpy).toHaveBeenCalledWith({
+        username: "matti",
+        exclude_children: true,
+        sort_desc: true,
+        limit: 25,
+      });
+    });
+
+    expect(await screen.findByText("MobilePay")).toBeInTheDocument();
+    expect(screen.getByText("1–25 / yli 25")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
+    await waitFor(() => {
+      expect(getLinkSpy).toHaveBeenNthCalledWith(1, nextLink);
+    });
+    expect(await screen.findByText("käteinen")).toBeInTheDocument();
+    expect(screen.getByText("26–26 / 26")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mene edelliselle sivulle" }));
+    await waitFor(() => {
+      expect(getLinkSpy).toHaveBeenNthCalledWith(2, prevLink);
+    });
+    expect(await screen.findByText("MobilePay")).toBeInTheDocument();
+  });
+});

@@ -93,11 +93,25 @@ export interface BookingsQuery {
   court_id?: string;
   username?: string;
   my_bookings?: boolean;
+  exclude_children?: boolean;
   sort_desc?: boolean;
 }
 
-export interface BookingsPageQuery extends BookingsQuery {
+export interface BookingsPageQuery extends Omit<BookingsQuery, "date_begin" | "date_end"> {
+  date_begin?: string;
+  date_end?: string;
   limit?: number;
+  after?: string;
+  before?: string;
+}
+
+export type UserSortField = "username" | "name" | "created_at";
+
+export interface UsersPageQuery {
+  limit?: number;
+  include_disabled?: boolean;
+  sort_by?: UserSortField;
+  sort_desc?: boolean;
   after?: string;
   before?: string;
 }
@@ -107,8 +121,28 @@ export interface PaginationLinks {
   prev?: string;
 }
 
+export interface CursorPage<T> {
+  items: T[];
+  limit: number;
+  has_next: boolean;
+  has_prev: boolean;
+  next_cursor?: string;
+  prev_cursor?: string;
+  links: PaginationLinks;
+}
+
 export interface BookingsPageResponse {
   bookings: Booking[];
+  limit: number;
+  has_next: boolean;
+  has_prev: boolean;
+  next_cursor?: string;
+  prev_cursor?: string;
+  links: PaginationLinks;
+}
+
+export interface UsersPageResponse {
+  users: User[];
   limit: number;
   has_next: boolean;
   has_prev: boolean;

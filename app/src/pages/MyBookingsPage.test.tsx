@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { renderWithProviders } from "../test/renderWithProviders";
-import type { Booking, Court } from "../types/api";
+import type { Booking, BookingsPageResponse, Court } from "../types/api";
 import { MyBookingsPage } from "./MyBookingsPage";
 
 const COURT_1: Court = {
@@ -24,27 +24,32 @@ const COURT_1: Court = {
   hour_precision: false,
 };
 
+function makePage(
+  bookings: Booking[],
+  overrides?: Partial<BookingsPageResponse>,
+): BookingsPageResponse {
+  return {
+    bookings,
+    limit: 25,
+    has_next: false,
+    has_prev: false,
+    links: {},
+    ...overrides,
+  };
+}
+
 describe("MyBookingsPage", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("hides child bookings and cancels exact booking by _id", async () => {
+  it("loads server-paginated weekly and one-off bookings with exclude_children and reloads after cancel", async () => {
     const futureBegin = new Date(Date.now() + 72 * 3_600_000).toISOString();
     const futureEnd = new Date(Date.now() + 73 * 3_600_000).toISOString();
     const pastWeeklyBegin = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
     const pastWeeklyEnd = new Date(Date.now() - 7 * 24 * 3_600_000 + 3_600_000).toISOString();
 
     const oneOff: Booking[] = [
-      {
-        _id: "child-1",
-        title: "Child Booking",
-        court_id: "c1",
-        begin: futureBegin,
-        end: futureEnd,
-        weekday: -1,
-        parent: "parent-1",
-      },
       {
         _id: "parent-1",
         title: "Turnaus",
@@ -54,7 +59,7 @@ describe("MyBookingsPage", () => {
         weekday: -1,
       },
     ];
-    const weekly: Booking[] = [
+    let weekly: Booking[] = [
       {
         _id: "weekly-1",
         title: "Juniorivalmennus",
@@ -65,10 +70,15 @@ describe("MyBookingsPage", () => {
       },
     ];
 
-    vi.spyOn(api, "getBookings").mockImplementation(async (query) =>
-      query.booking_type === "weekly" ? weekly : oneOff,
-    );
-    const cancelSpy = vi.spyOn(api, "cancelBooking").mockResolvedValue(undefined);
+    const getPageSpy = vi.spyOn(api, "getBookingsPage").mockImplementation(async (query) => {
+      if (query.booking_type === "weekly") {
+        return makePage(weekly);
+      }
+      return makePage(oneOff);
+    });
+    const cancelSpy = vi.spyOn(api, "cancelBooking").mockImplementation(async (id) => {
+      weekly = weekly.filter((b) => b._id !== id);
+    });
 
     const user = userEvent.setup();
     renderWithProviders(<MyBookingsPage />, {
@@ -77,7 +87,21 @@ describe("MyBookingsPage", () => {
 
     expect(await screen.findByText("Juniorivalmennus")).toBeInTheDocument();
     expect(screen.getByText("Turnaus")).toBeInTheDocument();
-    expect(screen.queryByText("Child Booking")).not.toBeInTheDocument();
+
+    expect(getPageSpy).toHaveBeenCalledWith({
+      my_bookings: true,
+      booking_type: "weekly",
+      exclude_children: true,
+      sort_desc: true,
+      limit: 25,
+    });
+    expect(getPageSpy).toHaveBeenCalledWith({
+      my_bookings: true,
+      booking_type: "one-off",
+      exclude_children: true,
+      sort_desc: true,
+      limit: 25,
+    });
 
     // Cancel the weekly booking (even though its first begin date is in the past).
     const cancelButtons = screen.getAllByRole("button", { name: "Peruuta" });
@@ -90,7 +114,70 @@ describe("MyBookingsPage", () => {
     await waitFor(() => {
       expect(cancelSpy).toHaveBeenCalledWith("weekly-1");
     });
-    expect(screen.queryByText("Juniorivalmennus")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText("Juniorivalmennus")).not.toBeInTheDocument();
+    });
     expect(screen.getByText("Turnaus")).toBeInTheDocument();
+  });
+
+  it("paginates regular user bookings forward and backward using server cursor links", async () => {
+    const nextLink =
+      "/api/bookings?booking_type=one-off&exclude_children=true&limit=25&my_bookings=true&sort_desc=true&after=cur-1";
+    const prevLink =
+      "/api/bookings?booking_type=one-off&exclude_children=true&limit=25&my_bookings=true&sort_desc=true&before=cur-2";
+
+    const page1 = makePage(
+      [
+        {
+          _id: "b1",
+          title: "Matti Meikäläinen",
+          court_id: "c1",
+          begin: "2026-11-29T10:00:00Z",
+          end: "2026-11-29T11:00:00Z",
+          weekday: -1,
+        },
+      ],
+      { has_next: true, next_cursor: "cur-1", links: { next: nextLink } },
+    );
+    const page2 = makePage(
+      [
+        {
+          _id: "b2",
+          title: "Matti Meikäläinen",
+          court_id: "c1",
+          begin: "2026-11-20T14:00:00Z",
+          end: "2026-11-20T15:00:00Z",
+          weekday: -1,
+        },
+      ],
+      { has_prev: true, prev_cursor: "cur-2", links: { prev: prevLink } },
+    );
+
+    const getPageSpy = vi.spyOn(api, "getBookingsPage").mockResolvedValue(page1);
+    const getLinkSpy = vi
+      .spyOn(api, "getBookingsPageLink")
+      .mockResolvedValueOnce(page2)
+      .mockResolvedValueOnce(page1);
+
+    const user = userEvent.setup();
+    renderWithProviders(<MyBookingsPage />, {
+      appContext: { isAdmin: false, courts: [COURT_1] },
+    });
+
+    expect(await screen.findByText("1–25 / yli 25")).toBeInTheDocument();
+    expect(getPageSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("heading", { name: "Vakiovuorot" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
+    await waitFor(() => {
+      expect(getLinkSpy).toHaveBeenNthCalledWith(1, nextLink);
+    });
+    expect(await screen.findByText("26–26 / 26")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mene edelliselle sivulle" }));
+    await waitFor(() => {
+      expect(getLinkSpy).toHaveBeenNthCalledWith(2, prevLink);
+    });
+    expect(await screen.findByText("1–25 / yli 25")).toBeInTheDocument();
   });
 });
