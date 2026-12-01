@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func almostEqual(a, b float64) bool {
@@ -148,6 +149,7 @@ func TestStatisticsAggregationAndFilters(t *testing.T) {
 	})
 
 	// 5. Legacy one-off booking with boolean `weekday: false` on court2 Mon 2026-06-01 10:00-11:00 (1h, user).
+	// Bypass schema validation to simulate a historical document created before validators were applied.
 	if _, err := e.db.Collection("bookings").InsertOne(context.Background(), bson.M{
 		"_id":        bson.NewObjectID(),
 		"username":   "matti",
@@ -157,7 +159,7 @@ func TestStatisticsAggregationAndFilters(t *testing.T) {
 		"end":        mkTime("2026-06-01", 11, 0),
 		"created_at": time.Now(),
 		"weekday":    false,
-	}); err != nil {
+	}, options.InsertOne().SetBypassDocumentValidation(true)); err != nil {
 		t.Fatalf("insert legacy weekday:false booking: %v", err)
 	}
 

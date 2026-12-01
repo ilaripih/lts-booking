@@ -36,6 +36,9 @@ func main() {
 	}()
 	slog.Info("Connected to MongoDB", "database", db.Name())
 
+	if err := ensureValidators(initCtx, db); err != nil {
+		log.Panic("Unable to ensure MongoDB schema validators:", err)
+	}
 	if err := ensureIndexes(initCtx, db); err != nil {
 		log.Panic("Unable to ensure MongoDB indexes:", err)
 	}

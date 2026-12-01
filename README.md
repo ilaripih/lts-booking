@@ -32,7 +32,7 @@ docker compose up --build
 ## Backend Stack
 
 - **Go 1.27** (`go 1.27.4`) with standard library `net/http` (`http.ServeMux` method-aware routing)
-- **MongoDB 9** via the official `go.mongodb.org/mongo-driver/v2` driver with optimized compound & sparse indexes
+- **MongoDB 9** via the official `go.mongodb.org/mongo-driver/v2` driver with `$jsonSchema` collection validators and optimized compound & sparse indexes
 - **Sessions & Crypto**: `github.com/gorilla/sessions` (`v1.4.0`, stdlib `r.Context()`) and `golang.org/x/crypto`
 
 ### Email (SMTP & Dev Mode)
