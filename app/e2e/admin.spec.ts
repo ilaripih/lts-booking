@@ -171,8 +171,9 @@ test.describe("Admin Management Views", () => {
     await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
     await expect(page.getByText("1–25 / yli 25")).toBeVisible();
 
-    await page.getByLabel("Käyttäjätunnus").fill("admin");
-    await page.getByLabel("Käyttäjätunnus").press("Enter");
+    const usernameFilter = page.getByRole("textbox", { name: "Käyttäjätunnus" });
+    await usernameFilter.fill("admin");
+    await usernameFilter.press("Enter");
     await expect(page.getByText("Deleted organization logo").first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Vie CSV-tiedostoon" })).toHaveAttribute(
       "href",
