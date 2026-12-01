@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
+	"time"
 
 	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -331,6 +334,204 @@ func (s *Server) usersHandler(w http.ResponseWriter, r *http.Request, _ map[stri
 	}
 
 	return writeJSON(w, users)
+}
+
+type userCursor struct {
+	SortBy      string `json:"s"`
+	Username    string `json:"u"`
+	Name        string `json:"n,omitempty"`
+	CreatedAtMS int64  `json:"c,omitempty"`
+}
+
+type usersQuerySpec struct {
+	find            bson.M
+	includeDisabled bool
+	sortBy          string
+	sortDesc        bool
+}
+
+func (q *usersQuerySpec) pageLink(limit int, cursorParam, cursorValue string) string {
+	params := url.Values{}
+	params.Set("limit", strconv.Itoa(limit))
+	if !q.includeDisabled {
+		params.Set("include_disabled", "false")
+	}
+	if q.sortBy != "username" {
+		params.Set("sort_by", q.sortBy)
+	}
+	if q.sortDesc {
+		params.Set("sort_desc", "true")
+	}
+	params.Set(cursorParam, cursorValue)
+	return "/api/users?" + params.Encode()
+}
+
+func (q *usersQuerySpec) buildSort(dir int) bson.D {
+	switch q.sortBy {
+	case "name":
+		return bson.D{{Key: "name", Value: dir}, {Key: "username", Value: dir}}
+	case "created_at":
+		return bson.D{{Key: "created_at", Value: dir}, {Key: "username", Value: dir}}
+	default:
+		return bson.D{{Key: "username", Value: dir}}
+	}
+}
+
+func (q *usersQuerySpec) cursorOf(u User) userCursor {
+	c := userCursor{
+		SortBy:   q.sortBy,
+		Username: u.Username,
+	}
+	switch q.sortBy {
+	case "name":
+		c.Name = u.Name
+	case "created_at":
+		c.CreatedAtMS = u.CreatedAt.UnixMilli()
+	}
+	return c
+}
+
+func (q *usersQuerySpec) decodeCursor(token string) (userCursor, error) {
+	var c userCursor
+	if err := decodeCursorToken(token, &c); err != nil {
+		return userCursor{}, err
+	}
+	if c.SortBy != q.sortBy || c.Username == "" {
+		return userCursor{}, errors.New("invalid_cursor")
+	}
+	return c, nil
+}
+
+func buildUserCursorFilter(q *usersQuerySpec, c userCursor, dir int) bson.M {
+	base := cloneFilter(q.find)
+
+	op := "$gt"
+	boundOp := "$gte"
+	if dir < 0 {
+		op = "$lt"
+		boundOp = "$lte"
+	}
+
+	switch q.sortBy {
+	case "name":
+		base["name"] = bson.M{boundOp: c.Name}
+		cursorCond := bson.M{
+			"$or": []bson.M{
+				{"name": bson.M{op: c.Name}},
+				{"name": c.Name, "username": bson.M{op: c.Username}},
+			},
+		}
+		return bson.M{"$and": []bson.M{base, cursorCond}}
+	case "created_at":
+		cursorTime := time.UnixMilli(c.CreatedAtMS).UTC()
+		base["created_at"] = bson.M{boundOp: cursorTime}
+		cursorCond := bson.M{
+			"$or": []bson.M{
+				{"created_at": bson.M{op: cursorTime}},
+				{"created_at": cursorTime, "username": bson.M{op: c.Username}},
+			},
+		}
+		return bson.M{"$and": []bson.M{base, cursorCond}}
+	default:
+		base["username"] = bson.M{op: c.Username}
+		return base
+	}
+}
+
+func buildUsersQuery(m map[string]any) (*usersQuerySpec, error) {
+	includeDisabled := true
+	if _, hasParam := m["include_disabled"]; hasParam {
+		parsed, ok := paramBool(m, "include_disabled")
+		if !ok {
+			return nil, errors.New("invalid_parameter")
+		}
+		includeDisabled = parsed
+	}
+
+	sortBy := "username"
+	if rawSortBy, hasSortBy := m["sort_by"]; hasSortBy {
+		s, ok := rawSortBy.(string)
+		if !ok {
+			return nil, errors.New("invalid_parameter")
+		}
+		switch s {
+		case "username", "name", "created_at":
+			sortBy = s
+		default:
+			return nil, errors.New("invalid_parameter")
+		}
+	}
+
+	sortDesc := false
+	if _, hasSortDesc := m["sort_desc"]; hasSortDesc {
+		parsed, ok := paramBool(m, "sort_desc")
+		if !ok {
+			return nil, errors.New("invalid_parameter")
+		}
+		sortDesc = parsed
+	}
+
+	find := bson.M{}
+	if !includeDisabled {
+		find["disabled"] = bson.M{"$ne": true}
+	}
+
+	return &usersQuerySpec{
+		find:            find,
+		includeDisabled: includeDisabled,
+		sortBy:          sortBy,
+		sortDesc:        sortDesc,
+	}, nil
+}
+
+func (s *Server) usersPageHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+	q, err := buildUsersQuery(m)
+	if err != nil {
+		return http.StatusBadRequest, err
+	}
+
+	pageParams, err := parseCursorPageParams(m)
+	if err != nil {
+		return http.StatusBadRequest, err
+	}
+
+	primaryDir := 1
+	if q.sortDesc {
+		primaryDir = -1
+	}
+
+	page, status, err := executeCursorPage(r.Context(), cursorPageSpec[User, userCursor]{
+		collection:   s.db.Collection("users"),
+		baseFilter:   q.find,
+		primaryDir:   primaryDir,
+		params:       pageParams,
+		decodeCursor: q.decodeCursor,
+		encodeCursor: func(c userCursor) string {
+			return encodeCursorToken(c)
+		},
+		cursorOfItem: q.cursorOf,
+		buildFilter: func(c userCursor, dir int) bson.M {
+			return buildUserCursorFilter(q, c, dir)
+		},
+		buildSort:     q.buildSort,
+		buildPageLink: q.pageLink,
+	})
+	if err != nil {
+		return status, err
+	}
+
+	resp := UsersPageResponse{
+		Users:      page.Items,
+		Limit:      page.Limit,
+		HasNext:    page.HasNext,
+		HasPrev:    page.HasPrev,
+		NextCursor: page.NextCursor,
+		PrevCursor: page.PrevCursor,
+		Links:      page.Links,
+	}
+	setPaginationLinkHeader(w, resp.Links)
+
+	return writeJSON(w, &resp)
 }
 
 func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {

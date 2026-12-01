@@ -164,6 +164,28 @@ db.users.insertMany([
   },
 ]);
 
+// Additional mock users so the Users DataGrid spans multiple pages (30 total -> 2 pages at 25/page)
+// while keeping admin, liisa, matti, and pekka on page 1 under the default username-ascending sort.
+const extraUsers = [];
+for (let i = 1; i <= 25; i += 1) {
+  const num = String(i).padStart(2, "0");
+  extraUsers.push({
+    username: `pelaaja${num}`,
+    name: `Pelaaja ${num}`,
+    email: `pelaaja${num}@example.fi`,
+    street_address: `Harjoituskatu ${i}`,
+    postal_code: "53100",
+    phone_number: `040 500 00${num}`,
+    lts_member: i % 3 !== 0,
+    level: "user",
+    password: USER_HASH,
+    created_at: dateAt(-5 - (i % 20), 10 + (i % 8), 0),
+    disabled: i % 10 === 0,
+    custom: [{ name: "Jäsenyystyyppi", value: i % 3 === 0 ? "Ei jäsen" : "Aikuisjäsen" }],
+  });
+}
+db.users.insertMany(extraUsers);
+
 // 3. Courts
 const court1Id = ObjectId();
 const court2Id = ObjectId();

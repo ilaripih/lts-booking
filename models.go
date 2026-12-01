@@ -83,6 +83,16 @@ type BookingsPageResponse struct {
 	Links      PaginationLinks `json:"links"`
 }
 
+type UsersPageResponse struct {
+	Users      []User          `json:"users"`
+	Limit      int             `json:"limit"`
+	HasNext    bool            `json:"has_next"`
+	HasPrev    bool            `json:"has_prev"`
+	NextCursor string          `json:"next_cursor,omitempty"`
+	PrevCursor string          `json:"prev_cursor,omitempty"`
+	Links      PaginationLinks `json:"links"`
+}
+
 type UserDetailDependency struct {
 	Name  string `json:"name" bson:"name"`
 	Value string `json:"value" bson:"value"`

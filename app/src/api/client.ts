@@ -14,6 +14,8 @@ import type {
   StatisticsResponse,
   UpdateUserPayload,
   User,
+  UsersPageQuery,
+  UsersPageResponse,
 } from "../types/api";
 
 export class ApiError extends Error {
@@ -91,6 +93,11 @@ interface RawBookingsPageResponse extends Omit<BookingsPageResponse, "bookings" 
   links?: PaginationLinks | null;
 }
 
+interface RawUsersPageResponse extends Omit<UsersPageResponse, "users" | "links"> {
+  users: RawUser[] | null;
+  links?: PaginationLinks | null;
+}
+
 interface RawSettings extends Omit<
   Settings,
   "user_details" | "groups" | "system_name" | "primary_color" | "secondary_color" | "logo_version"
@@ -121,6 +128,14 @@ function normalizeBookingsPage(raw: RawBookingsPageResponse): BookingsPageRespon
   return {
     ...raw,
     bookings: raw.bookings ?? [],
+    links: raw.links ?? {},
+  };
+}
+
+function normalizeUsersPage(raw: RawUsersPageResponse): UsersPageResponse {
+  return {
+    ...raw,
+    users: (raw.users ?? []).map(normalizeUser),
     links: raw.links ?? {},
   };
 }
@@ -244,8 +259,12 @@ export const api = {
 
   async getBookingsPage(query: BookingsPageQuery): Promise<BookingsPageResponse> {
     const params = new URLSearchParams();
-    params.set("date_begin", query.date_begin);
-    params.set("date_end", query.date_end);
+    if (query.date_begin !== undefined) {
+      params.set("date_begin", query.date_begin);
+    }
+    if (query.date_end !== undefined) {
+      params.set("date_end", query.date_end);
+    }
     if (query.limit !== undefined) {
       params.set("limit", String(query.limit));
     }
@@ -264,6 +283,9 @@ export const api = {
     if (query.my_bookings !== undefined) {
       params.set("my_bookings", String(query.my_bookings));
     }
+    if (query.exclude_children !== undefined) {
+      params.set("exclude_children", String(query.exclude_children));
+    }
     if (query.sort_desc !== undefined) {
       params.set("sort_desc", String(query.sort_desc));
     }
@@ -273,7 +295,8 @@ export const api = {
     if (query.before !== undefined) {
       params.set("before", query.before);
     }
-    const raw = await apiGet<RawBookingsPageResponse>(`/api/bookings?${params.toString()}`);
+    const qs = params.toString();
+    const raw = await apiGet<RawBookingsPageResponse>(qs ? `/api/bookings?${qs}` : "/api/bookings");
     return normalizeBookingsPage(raw);
   },
 
@@ -316,6 +339,39 @@ export const api = {
   async getUsers(): Promise<User[]> {
     const raw = await apiPost<RawUser[] | null>("/api/users");
     return (raw ?? []).map(normalizeUser);
+  },
+
+  async getUsersPage(query: UsersPageQuery = {}): Promise<UsersPageResponse> {
+    const params = new URLSearchParams();
+    if (query.limit !== undefined) {
+      params.set("limit", String(query.limit));
+    }
+    if (query.include_disabled !== undefined) {
+      params.set("include_disabled", String(query.include_disabled));
+    }
+    if (query.sort_by !== undefined) {
+      params.set("sort_by", query.sort_by);
+    }
+    if (query.sort_desc !== undefined) {
+      params.set("sort_desc", String(query.sort_desc));
+    }
+    if (query.after !== undefined) {
+      params.set("after", query.after);
+    }
+    if (query.before !== undefined) {
+      params.set("before", query.before);
+    }
+    const qs = params.toString();
+    const raw = await apiGet<RawUsersPageResponse>(qs ? `/api/users?${qs}` : "/api/users");
+    return normalizeUsersPage(raw);
+  },
+
+  async getUsersPageLink(link: string): Promise<UsersPageResponse> {
+    if (link !== "/api/users" && !link.startsWith("/api/users?")) {
+      throw new ApiError(400, "invalid_cursor");
+    }
+    const raw = await apiGet<RawUsersPageResponse>(link);
+    return normalizeUsersPage(raw);
   },
 
   async getUser(username: string): Promise<User> {

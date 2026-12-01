@@ -159,4 +159,102 @@ describe("api client", () => {
       ApiError,
     );
   });
+
+  it("supports optional date bounds and exclude_children on getBookingsPage", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          bookings: [],
+          limit: 25,
+          has_next: false,
+          has_prev: false,
+          links: {},
+        }),
+        { status: 200 },
+      ),
+    );
+
+    await api.getBookingsPage({
+      my_bookings: true,
+      booking_type: "one-off",
+      exclude_children: true,
+      sort_desc: true,
+      limit: 25,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/bookings?limit=25&booking_type=one-off&my_bookings=true&exclude_children=true&sort_desc=true",
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+  });
+
+  it("fetches cursor-paginated users via GET and follows server cursor links", async () => {
+    const nextLink = "/api/users?include_disabled=false&limit=25&sort_by=name&after=tok1";
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            users: [
+              {
+                username: "matti",
+                name: "Matti",
+                email: "matti@example.fi",
+                street_address: "",
+                postal_code: "",
+                phone_number: "",
+                level: "user",
+                created_at: "2026-01-01T10:00:00Z",
+                disabled: false,
+                custom: null,
+              },
+            ],
+            limit: 25,
+            has_next: true,
+            has_prev: false,
+            next_cursor: "tok1",
+            links: { next: nextLink },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            users: null,
+            limit: 25,
+            has_next: false,
+            has_prev: true,
+            links: null,
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const first = await api.getUsersPage({
+      limit: 25,
+      include_disabled: false,
+      sort_by: "name",
+      sort_desc: false,
+    });
+    expect(first.users).toHaveLength(1);
+    expect(first.users[0]?.custom).toEqual([]);
+    expect(first.links.next).toBe(nextLink);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/users?limit=25&include_disabled=false&sort_by=name&sort_desc=false",
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+
+    const second = await api.getUsersPageLink(nextLink);
+    expect(second.users).toEqual([]);
+    expect(second.links).toEqual({});
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      nextLink,
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+
+    await expect(api.getUsersPageLink("https://evil.example/api/users")).rejects.toThrow(ApiError);
+  });
 });

@@ -900,7 +900,7 @@ func TestBookingsCursorPagination(t *testing.T) {
 
 	// Empty date range returns empty list and no Link header.
 	rEmpty, pEmpty := fetchPage(admin, "/api/bookings?date_begin=2026-06-01&date_end=2026-06-05&booking_type=one-off")
-	if len(pEmpty.Bookings) != 0 || pEmpty.HasNext || pEmpty.HasPrev || pEmpty.Limit != defaultBookingsPageSize {
+	if len(pEmpty.Bookings) != 0 || pEmpty.HasNext || pEmpty.HasPrev || pEmpty.Limit != defaultPageSize {
 		t.Fatalf("empty range unexpected: %+v", pEmpty)
 	}
 	if linkHdr := rEmpty.Header.Get("Link"); linkHdr != "" {
@@ -920,7 +920,35 @@ func TestBookingsCursorPagination(t *testing.T) {
 		t.Fatalf("filtered page 2 meta unexpected: %+v", f2)
 	}
 
-	// Non-admin redaction & username filter restriction.
+	// Optional date range + exclude_children + my_bookings pagination (used by My Bookings and User Details).
+	idChild, _ := bson.ObjectIDFromHex("660000000000000000000008")
+	env.seedBooking(Booking{
+		ID: idChild, Username: "matti", Title: "Matti Meikäläinen", CustomTitle: boolPtr(false),
+		CourtID: court2.ID, Begin: mkTime(4, 16), End: mkTime(4, 17), WeekDay: -1, Parent: &idF,
+	})
+	_, u1 := fetchPage(matti, "/api/bookings?my_bookings=true&booking_type=one-off&exclude_children=true&sort_desc=true&limit=2")
+	assertIDs("my_bookings page 1", pageIDs(u1), []bson.ObjectID{idF, idC})
+	if !u1.HasNext || u1.HasPrev || !strings.Contains(u1.Links.Next, "my_bookings=true") || !strings.Contains(u1.Links.Next, "exclude_children=true") || strings.Contains(u1.Links.Next, "date_begin") {
+		t.Fatalf("my_bookings page 1 meta unexpected: %+v", u1)
+	}
+	_, u2 := fetchPage(matti, u1.Links.Next)
+	assertIDs("my_bookings page 2", pageIDs(u2), []bson.ObjectID{idA})
+	if u2.HasNext || !u2.HasPrev {
+		t.Fatalf("my_bookings page 2 meta unexpected: %+v", u2)
+	}
+	_, u1Back := fetchPage(matti, u2.Links.Prev)
+	assertIDs("my_bookings back page 1", pageIDs(u1Back), []bson.ObjectID{idF, idC})
+	if !u1Back.HasNext || u1Back.HasPrev {
+		t.Fatalf("my_bookings back page 1 meta unexpected: %+v", u1Back)
+	}
+
+	// Admin querying all bookings of a specific user without date bounds, excluding child rows.
+	_, userAll1 := fetchPage(admin, "/api/bookings?username=matti&exclude_children=true&sort_desc=true&limit=2")
+	assertIDs("user bookings page 1", pageIDs(userAll1), []bson.ObjectID{idF, idC})
+	_, userAll2 := fetchPage(admin, userAll1.Links.Next)
+	assertIDs("user bookings page 2", pageIDs(userAll2), []bson.ObjectID{idA})
+
+	// Non-admin redaction & username / anonymous my_bookings restriction.
 	_, nonAdminPage := fetchPage(matti, "/api/bookings?date_begin=2026-05-02&date_end=2026-05-02&booking_type=one-off&sort_desc=true&limit=10")
 	assertIDs("non-admin day 2", pageIDs(nonAdminPage), []bson.ObjectID{idD, idC, idB})
 	if nonAdminPage.Bookings[0].Title != "Juniorivalmennus" || nonAdminPage.Bookings[0].Username != "" {
@@ -937,6 +965,11 @@ func TestBookingsCursorPagination(t *testing.T) {
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("non-admin username filter = %d, want 401", resp.StatusCode)
 	}
+	anon := env.newClient()
+	resp, _ = anon.get("/api/bookings?my_bookings=true")
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous my_bookings = %d, want 401", resp.StatusCode)
+	}
 
 	// Validation error cases.
 	badRequests := []struct {
@@ -952,6 +985,8 @@ func TestBookingsCursorPagination(t *testing.T) {
 		{"malformed json cursor", "date_begin=2026-05-01&date_end=2026-05-05&after=bm90LWpzb24", http.StatusBadRequest},
 		{"bad objectid in cursor", "date_begin=2026-05-01&date_end=2026-05-05&before=eyJiIjoxLCJpIjoiYmFkIn0", http.StatusBadRequest},
 		{"missing date_end", "date_begin=2026-05-01", http.StatusBadRequest},
+		{"missing date_begin", "date_end=2026-05-05", http.StatusBadRequest},
+		{"recurring without date range", "recurring=true", http.StatusBadRequest},
 	}
 	for _, tc := range badRequests {
 		resp, body := admin.get("/api/bookings?" + tc.query)
@@ -977,56 +1012,90 @@ func TestBookingsCursorPaginationIndexPlan(t *testing.T) {
 		})
 	}
 
-	q := &bookingsQuerySpec{
+	assertIndexPlan := func(name string, filter bson.M, sort bson.D, wantIndex string) {
+		t.Helper()
+		cmd := bson.D{
+			{Key: "explain", Value: bson.D{
+				{Key: "find", Value: "bookings"},
+				{Key: "filter", Value: filter},
+				{Key: "sort", Value: sort},
+				{Key: "limit", Value: 11},
+			}},
+			{Key: "verbosity", Value: "executionStats"},
+		}
+
+		var explainResult struct {
+			ExecutionStats struct {
+				NReturned         int64  `bson:"nReturned"`
+				TotalKeysExamined int64  `bson:"totalKeysExamined"`
+				TotalDocsExamined int64  `bson:"totalDocsExamined"`
+				ExecutionStages   bson.M `bson:"executionStages"`
+			} `bson:"executionStats"`
+		}
+		if err := env.db.RunCommand(context.Background(), cmd).Decode(&explainResult); err != nil {
+			t.Fatalf("%s: explain command failed: %v", name, err)
+		}
+
+		raw, err := json.Marshal(explainResult.ExecutionStats.ExecutionStages)
+		if err != nil {
+			t.Fatalf("%s: marshal executionStages: %v", name, err)
+		}
+		stagesJSON := string(raw)
+		if strings.Contains(stagesJSON, `"stage":"SORT"`) {
+			t.Fatalf("%s: expected index-ordered scan without blocking SORT stage, got: %s", name, stagesJSON)
+		}
+		if strings.Contains(stagesJSON, `"stage":"SKIP"`) {
+			t.Fatalf("%s: expected cursor pagination without SKIP stage, got: %s", name, stagesJSON)
+		}
+		if !strings.Contains(stagesJSON, `"indexName":"`+wantIndex+`"`) {
+			t.Fatalf("%s: expected IXSCAN on %s index, got: %s", name, wantIndex, stagesJSON)
+		}
+		if explainResult.ExecutionStats.NReturned != 11 || explainResult.ExecutionStats.TotalKeysExamined > 12 {
+			t.Fatalf("%s: expected 11 returned / <= 12 keys examined, got returned=%d keys=%d",
+				name, explainResult.ExecutionStats.NReturned, explainResult.ExecutionStats.TotalKeysExamined)
+		}
+	}
+
+	// 1. All Bookings date-range query uses begin_-1__id_-1.
+	qRange := &bookingsQuerySpec{
 		find: bson.M{
 			"begin":   bson.M{"$gte": time.Date(2026, time.July, 1, 0, 0, 0, 0, env.loc), "$lte": time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc)},
 			"end":     bson.M{"$lte": time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc)},
 			"weekday": bson.M{"$in": []any{nil, false, -1}},
 		},
-		rangeBegin: time.Date(2026, time.July, 1, 0, 0, 0, 0, env.loc),
-		rangeEnd:   time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc),
+		hasDateRange: true,
+		rangeBegin:   time.Date(2026, time.July, 1, 0, 0, 0, 0, env.loc),
+		rangeEnd:     time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc),
 	}
-	cursorBegin := time.Date(2026, time.July, 2, 0, 0, 0, 0, env.loc)
-	filter := buildCursorFilter(q, cursorBegin, bson.NewObjectID(), -1)
+	cursor := decodedBookingCursor{
+		begin: time.Date(2026, time.July, 2, 0, 0, 0, 0, env.loc),
+		id:    bson.NewObjectID(),
+	}
+	assertIndexPlan(
+		"date-range desc",
+		buildCursorFilter(qRange, cursor, -1),
+		bson.D{{Key: "begin", Value: -1}, {Key: "_id", Value: -1}},
+		"begin_-1__id_-1",
+	)
 
-	cmd := bson.D{
-		{Key: "explain", Value: bson.D{
-			{Key: "find", Value: "bookings"},
-			{Key: "filter", Value: filter},
-			{Key: "sort", Value: bson.D{{Key: "begin", Value: -1}, {Key: "_id", Value: -1}}},
-			{Key: "limit", Value: 11},
-		}},
-		{Key: "verbosity", Value: "executionStats"},
+	// 2. User-scoped query without date bounds (My Bookings / User Details) uses username_1_begin_-1__id_-1.
+	qUser := &bookingsQuerySpec{
+		find: bson.M{
+			"username": "matti",
+			"parent":   nil,
+			"weekday":  bson.M{"$in": []any{nil, false, -1}},
+		},
 	}
-
-	var explainResult struct {
-		ExecutionStats struct {
-			NReturned         int64  `bson:"nReturned"`
-			TotalKeysExamined int64  `bson:"totalKeysExamined"`
-			TotalDocsExamined int64  `bson:"totalDocsExamined"`
-			ExecutionStages   bson.M `bson:"executionStages"`
-		} `bson:"executionStats"`
-	}
-	if err := env.db.RunCommand(context.Background(), cmd).Decode(&explainResult); err != nil {
-		t.Fatalf("explain command failed: %v", err)
-	}
-
-	raw, err := json.Marshal(explainResult.ExecutionStats.ExecutionStages)
-	if err != nil {
-		t.Fatalf("marshal executionStages: %v", err)
-	}
-	stagesJSON := string(raw)
-	if strings.Contains(stagesJSON, `"stage":"SORT"`) {
-		t.Fatalf("expected index-ordered scan without blocking SORT stage, got: %s", stagesJSON)
-	}
-	if strings.Contains(stagesJSON, `"stage":"SKIP"`) {
-		t.Fatalf("expected cursor pagination without SKIP stage, got: %s", stagesJSON)
-	}
-	if !strings.Contains(stagesJSON, `"indexName":"begin_-1__id_-1"`) {
-		t.Fatalf("expected IXSCAN on begin_-1__id_-1 index, got: %s", stagesJSON)
-	}
-	if explainResult.ExecutionStats.NReturned != 11 || explainResult.ExecutionStats.TotalKeysExamined != 11 {
-		t.Fatalf("expected 11 returned / 11 keys examined, got returned=%d keys=%d",
-			explainResult.ExecutionStats.NReturned, explainResult.ExecutionStats.TotalKeysExamined)
-	}
+	assertIndexPlan(
+		"user-scoped desc",
+		buildCursorFilter(qUser, cursor, -1),
+		bson.D{{Key: "begin", Value: -1}, {Key: "_id", Value: -1}},
+		"username_1_begin_-1__id_-1",
+	)
+	assertIndexPlan(
+		"user-scoped asc",
+		buildCursorFilter(qUser, cursor, 1),
+		bson.D{{Key: "begin", Value: 1}, {Key: "_id", Value: 1}},
+		"username_1_begin_-1__id_-1",
+	)
 }

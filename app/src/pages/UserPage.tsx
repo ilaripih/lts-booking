@@ -9,28 +9,18 @@ import {
   CardContent,
   CircularProgress,
   Divider,
-  Link as MuiLink,
-  Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Typography,
-  useMediaQuery,
 } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
+import { BookingsDataGrid } from "../components/BookingsDataGrid";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { useApp } from "../context/AppContext";
-import { translateError, translatePaymentType } from "../i18n";
-import type { Booking, User } from "../types/api";
-import { formatBookingTimes, formatDateTimeFi } from "../utils/dateTime";
+import { translateError } from "../i18n";
+import type { User } from "../types/api";
 
 type UserPageSuccess = { kind: "passwordReset"; password: string } | { kind: "deleted" } | null;
 
@@ -42,17 +32,14 @@ function generateRandomPassword(length = 10): string {
 }
 
 export function UserPage() {
-  const { courts } = useApp();
   const { t } = useTranslation();
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const params = useParams<{ username: string }>();
   const username = params.username ?? "";
 
   const [user, setUser] = useState<User | null>(null);
-  const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [bookingsError, setBookingsError] = useState("");
   const [success, setSuccess] = useState<UserPageSuccess>(null);
   const [deleted, setDeleted] = useState(false);
 
@@ -69,24 +56,17 @@ export function UserPage() {
     async function load() {
       setLoading(true);
       setError("");
+      setBookingsError("");
       setSuccess(null);
       setDeleted(false);
       try {
-        const [userData, bookingsData] = await Promise.all([
-          api.getUser(username),
-          api.getBookings({
-            username,
-            date_begin: "2017-06-01",
-            date_end: "2099-06-01",
-            sort_desc: true,
-          }),
-        ]);
+        const userData = await api.getUser(username);
         if (active) {
           setUser(userData);
-          setBookings(bookingsData.filter((b) => !b.parent));
         }
       } catch (err) {
         if (active) {
+          setUser(null);
           setError(getErrorCode(err));
         }
       } finally {
@@ -101,10 +81,6 @@ export function UserPage() {
       active = false;
     };
   }, [username]);
-
-  function getCourtName(courtId: string): string {
-    return courts.find((c) => c._id === courtId)?.name ?? "?";
-  }
 
   async function handleResetPassword() {
     if (!user) {
@@ -148,6 +124,7 @@ export function UserPage() {
   }
 
   const isAdminUser = user?.level === "admin";
+  const displayedError = error || bookingsError;
   const successMessage =
     success?.kind === "passwordReset"
       ? `${t("auth.newPassword")}: ${success.password}`
@@ -168,11 +145,26 @@ export function UserPage() {
     : [];
 
   return (
-    <Card>
-      <CardContent sx={{ p: { xs: 2, sm: 3.5 } }}>
-        {error && (
+    <Card
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        minHeight: FULL_HEIGHT_PAGE_CARD_HEIGHT,
+      }}
+    >
+      <CardContent
+        sx={{
+          p: { xs: 2, sm: 3.5 },
+          "&:last-child": { pb: { xs: 2, sm: 3.5 } },
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
+        {displayedError && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, error)}
+            {translateError(t, displayedError)}
           </Alert>
         )}
         {successMessage && (
@@ -188,7 +180,7 @@ export function UserPage() {
         ) : !user ? (
           <Typography color="text.secondary">{t("errors.not_found")}</Typography>
         ) : (
-          <Stack spacing={4}>
+          <Stack spacing={4} sx={{ flex: 1, minHeight: 0 }}>
             <Box component="section" aria-labelledby="user-details-heading">
               <Typography id="user-details-heading" variant="h1" sx={{ mb: 2 }}>
                 {t("user.userDetails")}
@@ -257,105 +249,43 @@ export function UserPage() {
               )}
             </Box>
 
-            <Box component="section" aria-labelledby="user-bookings-heading">
+            <Box
+              component="section"
+              aria-labelledby="user-bookings-heading"
+              sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
+            >
               <Typography id="user-bookings-heading" variant="h2" sx={{ mb: 2 }}>
                 {t("booking.bookings")}
               </Typography>
-              {bookings.length === 0 ? (
-                <Typography color="text.secondary">{t("booking.noBookings")}</Typography>
-              ) : isMobile ? (
-                <Stack spacing={1.5}>
-                  {bookings.map((booking) => (
-                    <Paper key={booking._id} variant="outlined" sx={{ p: 1.75, borderRadius: 1.5 }}>
-                      <Stack spacing={0.75}>
-                        <MuiLink
-                          component={RouterLink}
-                          to={`/edit-booking/${booking._id}`}
-                          sx={{ fontWeight: 600 }}
-                        >
-                          {formatBookingTimes(booking)}
-                        </MuiLink>
-                        <Typography variant="body2">
-                          <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
-                            {t("common.court")}:{" "}
-                          </Box>
-                          {getCourtName(booking.court_id)}
-                        </Typography>
-                        {isAdminUser && (
-                          <Typography variant="body2">
-                            <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
-                              {t("common.customer")}:{" "}
-                            </Box>
-                            {booking.title}
-                          </Typography>
-                        )}
-                        <Typography variant="body2">
-                          <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
-                            {t("common.paymentType")}:{" "}
-                          </Box>
-                          {translatePaymentType(t, booking.payment_type) || "—"}
-                        </Typography>
-                        {booking.paid_at && (
-                          <Typography variant="body2">
-                            <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
-                              {t("common.paidAt")}:{" "}
-                            </Box>
-                            {formatDateTimeFi(booking.paid_at)}
-                          </Typography>
-                        )}
-                      </Stack>
-                    </Paper>
-                  ))}
-                </Stack>
-              ) : (
-                <TableContainer
+              <Box
+                sx={{
+                  flex: 1,
+                  minHeight: 400,
+                  width: "100%",
+                  position: "relative",
+                }}
+              >
+                <Box
                   sx={{
-                    border: "1px solid",
-                    borderColor: "divider",
-                    borderRadius: 1.5,
-                    overflowX: "auto",
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    flexDirection: "column",
                   }}
                 >
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow sx={{ bgcolor: "action.hover" }}>
-                        <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
-                          {t("common.time")}
-                        </TableCell>
-                        <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
-                          {t("common.court")}
-                        </TableCell>
-                        {isAdminUser && (
-                          <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
-                            {t("common.customer")}
-                          </TableCell>
-                        )}
-                        <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
-                          {t("common.paidAt")}
-                        </TableCell>
-                        <TableCell component="th" scope="col" sx={{ fontWeight: 700 }}>
-                          {t("common.paymentType")}
-                        </TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {bookings.map((booking) => (
-                        <TableRow key={booking._id} hover>
-                          <TableCell>
-                            <MuiLink component={RouterLink} to={`/edit-booking/${booking._id}`}>
-                              {formatBookingTimes(booking)}
-                            </MuiLink>
-                          </TableCell>
-                          <TableCell>{getCourtName(booking.court_id)}</TableCell>
-                          {isAdminUser && <TableCell>{booking.title}</TableCell>}
-                          <TableCell>{formatDateTimeFi(booking.paid_at)}</TableCell>
-                          <TableCell>{translatePaymentType(t, booking.payment_type)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
+                  <BookingsDataGrid
+                    query={{
+                      username: user.username,
+                      exclude_children: true,
+                    }}
+                    showCustomer={isAdminUser}
+                    showPayment
+                    paidAtFormat="dateTime"
+                    ariaLabel={t("booking.bookings")}
+                    onError={setBookingsError}
+                  />
+                </Box>
+              </Box>
             </Box>
           </Stack>
         )}

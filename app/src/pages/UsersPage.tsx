@@ -13,78 +13,117 @@ import {
   Switch,
   Typography,
 } from "@mui/material";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import type { GridColDef, GridSortDirection, GridSortModel } from "@mui/x-data-grid";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
+import { CursorPaginatedDataGrid } from "../components/CursorPaginatedDataGrid";
 import { translateError } from "../i18n";
-import type { User } from "../types/api";
+import type { CursorPage, User, UserSortField, UsersPageResponse } from "../types/api";
 import { formatDateTimeFi } from "../utils/dateTime";
+
+const USER_SORTING_ORDER: GridSortDirection[] = ["asc", "desc"];
+const DEFAULT_USER_SORT_MODEL: GridSortModel = [{ field: "username", sort: "asc" }];
+
+function toCursorPage(resp: UsersPageResponse): CursorPage<User> {
+  return {
+    items: resp.users,
+    limit: resp.limit,
+    has_next: resp.has_next,
+    has_prev: resp.has_prev,
+    next_cursor: resp.next_cursor,
+    prev_cursor: resp.prev_cursor,
+    links: resp.links,
+  };
+}
+
+async function fetchUsersPageLink(link: string): Promise<CursorPage<User>> {
+  const data = await api.getUsersPageLink(link);
+  return toCursorPage(data);
+}
+
+function resolveUserSortField(field: string | undefined): UserSortField {
+  if (field === "name" || field === "created_at") {
+    return field;
+  }
+  return "username";
+}
 
 export function UsersPage() {
   const { t } = useTranslation();
-  const [users, setUsers] = useState<User[]>([]);
   const [openRegistration, setOpenRegistration] = useState(false);
   const [disabledUsersVisible, setDisabledUsersVisible] = useState(true);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [disabledOverrides, setDisabledOverrides] = useState<Record<string, boolean>>({});
+  const [usersReloadToken, setUsersReloadToken] = useState(0);
+  const [actionError, setActionError] = useState("");
+  const [gridError, setGridError] = useState("");
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      setLoading(true);
-      setError("");
+    async function loadSettings() {
       try {
-        const [usersData, settingsData] = await Promise.all([api.getUsers(), api.getSettings()]);
+        const settingsData = await api.getSettings();
         if (active) {
-          setUsers(usersData);
           setOpenRegistration(settingsData.open_registration);
         }
       } catch (err) {
         if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
+          setActionError(getErrorCode(err));
         }
       }
     }
-    void load();
+    void loadSettings();
     return () => {
       active = false;
     };
   }, []);
 
   async function handleToggleOpenRegistration(checked: boolean) {
-    setError("");
+    setActionError("");
     const prev = openRegistration;
     setOpenRegistration(checked);
     try {
       await api.updateSettings({ open_registration: checked });
     } catch (err) {
       setOpenRegistration(prev);
-      setError(getErrorCode(err));
+      setActionError(getErrorCode(err));
     }
   }
 
   async function handleToggleUserEnabled(username: string, enabled: boolean) {
-    setError("");
+    setActionError("");
     const disabled = !enabled;
-    setUsers((prev) => prev.map((u) => (u.username === username ? { ...u, disabled } : u)));
+    setDisabledOverrides((prev) => ({ ...prev, [username]: disabled }));
     try {
       await api.updateUserDisabled(username, disabled);
+      if (!disabledUsersVisible && disabled) {
+        setUsersReloadToken((prev) => prev + 1);
+      }
     } catch (err) {
-      setUsers((prev) =>
-        prev.map((u) => (u.username === username ? { ...u, disabled: !disabled } : u)),
-      );
-      setError(getErrorCode(err));
+      setDisabledOverrides((prev) => ({ ...prev, [username]: !disabled }));
+      setActionError(getErrorCode(err));
     }
   }
 
-  const visibleUsers = disabledUsersVisible ? users : users.filter((u) => !u.disabled);
+  async function fetchFirstPage(limit: number, sortModel: GridSortModel) {
+    const primarySort = sortModel[0];
+    const data = await api.getUsersPage({
+      limit,
+      include_disabled: disabledUsersVisible,
+      sort_by: resolveUserSortField(primarySort?.field),
+      sort_desc: primarySort?.sort === "desc",
+    });
+    return toCursorPage(data);
+  }
+
+  function mapRows(users: User[]): User[] {
+    return users.map((user) => {
+      const override = disabledOverrides[user.username];
+      return override === undefined ? user : { ...user, disabled: override };
+    });
+  }
 
   const columns: GridColDef<User>[] = [
     {
@@ -92,6 +131,7 @@ export function UsersPage() {
       headerName: t("common.username"),
       flex: 1,
       minWidth: 140,
+      sortable: true,
       renderCell: (params) => (
         <MuiLink component={RouterLink} to={`/user/${params.row.username}`} underline="hover">
           {params.row.username}
@@ -103,11 +143,13 @@ export function UsersPage() {
       headerName: t("common.name"),
       flex: 1.3,
       minWidth: 170,
+      sortable: true,
     },
     {
       field: "created_at",
       headerName: t("common.createdAt"),
       width: 170,
+      sortable: true,
       valueFormatter: (value: string) => formatDateTimeFi(value),
     },
     {
@@ -115,6 +157,7 @@ export function UsersPage() {
       headerName: t("user.enabled"),
       width: 120,
       type: "boolean",
+      sortable: false,
       valueGetter: (_value, row) => !row.disabled,
       renderCell: (params) => (
         <Switch
@@ -126,6 +169,8 @@ export function UsersPage() {
       ),
     },
   ];
+
+  const displayedError = actionError || gridError;
 
   return (
     <Card
@@ -150,9 +195,9 @@ export function UsersPage() {
           {t("user.users")}
         </Typography>
 
-        {error && (
+        {displayedError && (
           <Alert severity="error" sx={{ mb: 2 }}>
-            {translateError(t, error)}
+            {translateError(t, displayedError)}
           </Alert>
         )}
 
@@ -213,16 +258,18 @@ export function UsersPage() {
         <Box
           sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column" }}
         >
-          <DataGrid
-            rows={visibleUsers}
+          <CursorPaginatedDataGrid<User, User>
             columns={columns}
             getRowId={(row) => row.username}
-            loading={loading}
-            disableRowSelectionOnClick
-            pageSizeOptions={[25, 50, 100]}
-            initialState={{
-              pagination: { paginationModel: { pageSize: 25, page: 0 } },
-            }}
+            queryKey={disabledUsersVisible ? "all" : "enabled"}
+            reloadToken={usersReloadToken}
+            fetchFirstPage={fetchFirstPage}
+            fetchPageLink={fetchUsersPageLink}
+            mapRows={mapRows}
+            defaultSortModel={DEFAULT_USER_SORT_MODEL}
+            sortingOrder={USER_SORTING_ORDER}
+            onError={setGridError}
+            onPageLoaded={() => setDisabledOverrides({})}
           />
         </Box>
       </CardContent>

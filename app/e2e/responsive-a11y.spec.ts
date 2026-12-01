@@ -42,6 +42,7 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
         "/calendar",
         "/courts",
         "/users",
+        "/user/matti",
         "/my-bookings",
         "/all-bookings",
         "/statistics",

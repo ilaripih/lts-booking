@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestUserProfileUpdateAndUniqueRestrictedFields(t *testing.T) {
@@ -375,4 +381,227 @@ func TestUsersAdminCRUDAndCSVExport(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("delete missing user status = %d, want 400", resp.StatusCode)
 	}
+}
+
+func TestUsersCursorPagination(t *testing.T) {
+	env := newTestEnv(t)
+
+	baseTime := time.Date(2026, time.January, 1, 10, 0, 0, 0, time.UTC)
+	env.seedUser(User{Username: "admin", Name: "Admin", Level: "admin", CreatedAt: baseTime}, "admin123")
+	// Seed users with equal names and equal created_at timestamps to exercise tie-breaking across page boundaries.
+	env.seedUser(User{Username: "anna", Name: "Matti", CreatedAt: baseTime.Add(2 * time.Hour)}, "password123")
+	env.seedUser(User{Username: "kalle", Name: "Matti", CreatedAt: baseTime.Add(2 * time.Hour)}, "password123")
+	env.seedUser(User{Username: "liisa", Name: "Liisa", CreatedAt: baseTime.Add(3 * time.Hour)}, "password123")
+	env.seedUser(User{Username: "mikko", Name: "Matti", CreatedAt: baseTime.Add(2 * time.Hour), Disabled: true}, "password123")
+	env.seedUser(User{Username: "zoe", Name: "Zoe", CreatedAt: baseTime.Add(1 * time.Hour)}, "password123")
+
+	admin := env.newClient()
+	admin.login("admin", "admin123")
+	anna := env.newClient()
+	anna.login("anna", "password123")
+
+	// Non-admin is rejected.
+	resp, _ := anna.get("/api/users")
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("non-admin GET /api/users = %d, want 401", resp.StatusCode)
+	}
+
+	fetchPage := func(path string) (testResponse, UsersPageResponse) {
+		t.Helper()
+		resp, body := admin.get(path)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = (%d, %s)", path, resp.StatusCode, body)
+		}
+		var page UsersPageResponse
+		if err := json.Unmarshal([]byte(body), &page); err != nil {
+			t.Fatalf("decode users page from %s: %v", path, err)
+		}
+		return resp, page
+	}
+
+	usernames := func(p UsersPageResponse) []string {
+		out := make([]string, len(p.Users))
+		for i, u := range p.Users {
+			out[i] = u.Username
+		}
+		return out
+	}
+
+	assertNames := func(label string, got, want []string) {
+		t.Helper()
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("%s: got %v, want %v", label, got, want)
+		}
+	}
+
+	// 1. Default sort (username asc), limit=2 -> [admin, anna], [kalle, liisa], [mikko, zoe].
+	r1, p1 := fetchPage("/api/users?limit=2")
+	assertNames("username asc p1", usernames(p1), []string{"admin", "anna"})
+	if !p1.HasNext || p1.HasPrev || p1.Links.Next == "" || p1.Links.Prev != "" {
+		t.Fatalf("username asc p1 meta: %+v", p1)
+	}
+	if lh := r1.Header.Get("Link"); !strings.Contains(lh, `rel="next"`) || strings.Contains(lh, `rel="prev"`) {
+		t.Fatalf("p1 Link header = %q", lh)
+	}
+
+	r2, p2 := fetchPage(p1.Links.Next)
+	assertNames("username asc p2", usernames(p2), []string{"kalle", "liisa"})
+	if !p2.HasNext || !p2.HasPrev || p2.Links.Next == "" || p2.Links.Prev == "" {
+		t.Fatalf("username asc p2 meta: %+v", p2)
+	}
+	if lh := r2.Header.Get("Link"); !strings.Contains(lh, `rel="prev"`) || !strings.Contains(lh, `rel="next"`) {
+		t.Fatalf("p2 Link header = %q", lh)
+	}
+
+	_, p3 := fetchPage(p2.Links.Next)
+	assertNames("username asc p3", usernames(p3), []string{"mikko", "zoe"})
+	if p3.HasNext || !p3.HasPrev || p3.Links.Next != "" || p3.Links.Prev == "" {
+		t.Fatalf("username asc p3 meta: %+v", p3)
+	}
+
+	// Navigate backward via prev cursor links.
+	_, p2Back := fetchPage(p3.Links.Prev)
+	assertNames("username asc back p2", usernames(p2Back), []string{"kalle", "liisa"})
+	_, p1Back := fetchPage(p2Back.Links.Prev)
+	assertNames("username asc back p1", usernames(p1Back), []string{"admin", "anna"})
+	if p1Back.HasPrev || !p1Back.HasNext {
+		t.Fatalf("username asc back p1 meta: %+v", p1Back)
+	}
+
+	// 2. Filter include_disabled=false preserves filter across links and omits mikko.
+	_, d1 := fetchPage("/api/users?include_disabled=false&limit=3")
+	assertNames("enabled p1", usernames(d1), []string{"admin", "anna", "kalle"})
+	if !strings.Contains(d1.Links.Next, "include_disabled=false") {
+		t.Fatalf("next link missing include_disabled=false: %s", d1.Links.Next)
+	}
+	_, d2 := fetchPage(d1.Links.Next)
+	assertNames("enabled p2", usernames(d2), []string{"liisa", "zoe"})
+	if d2.HasNext || !d2.HasPrev {
+		t.Fatalf("enabled p2 meta: %+v", d2)
+	}
+
+	// 3. Sort by name asc with equal-name tie-breaking across page boundary:
+	// [Admin(admin), Liisa(liisa), Matti(anna)] | [Matti(kalle), Matti(mikko), Zoe(zoe)].
+	_, n1 := fetchPage("/api/users?sort_by=name&limit=3")
+	assertNames("name asc p1", usernames(n1), []string{"admin", "liisa", "anna"})
+	_, n2 := fetchPage(n1.Links.Next)
+	assertNames("name asc p2", usernames(n2), []string{"kalle", "mikko", "zoe"})
+	if n2.HasNext || !n2.HasPrev {
+		t.Fatalf("name asc p2 meta: %+v", n2)
+	}
+	_, n1Back := fetchPage(n2.Links.Prev)
+	assertNames("name asc back p1", usernames(n1Back), []string{"admin", "liisa", "anna"})
+
+	// 4. Sort by created_at desc with equal-timestamp tie-breaking across page boundary:
+	// [liisa(+3h), mikko(+2h)] | [kalle(+2h), anna(+2h)] | [zoe(+1h), admin(+0h)].
+	_, c1 := fetchPage("/api/users?sort_by=created_at&sort_desc=true&limit=2")
+	assertNames("created_at desc p1", usernames(c1), []string{"liisa", "mikko"})
+	_, c2 := fetchPage(c1.Links.Next)
+	assertNames("created_at desc p2", usernames(c2), []string{"kalle", "anna"})
+	_, c3 := fetchPage(c2.Links.Next)
+	assertNames("created_at desc p3", usernames(c3), []string{"zoe", "admin"})
+	if c3.HasNext || !c3.HasPrev {
+		t.Fatalf("created_at desc p3 meta: %+v", c3)
+	}
+	_, c2Back := fetchPage(c3.Links.Prev)
+	assertNames("created_at desc back p2", usernames(c2Back), []string{"kalle", "anna"})
+	_, c1Back := fetchPage(c2Back.Links.Prev)
+	assertNames("created_at desc back p1", usernames(c1Back), []string{"liisa", "mikko"})
+
+	// 5. Validation errors (bad limit, sort_by, sort_desc, include_disabled, mismatched sort cursor).
+	badQueries := []string{
+		"limit=0",
+		"limit=101",
+		"sort_by=password",
+		"sort_desc=maybe",
+		"include_disabled=maybe",
+		"after=" + url.QueryEscape(p1.NextCursor) + "&before=" + url.QueryEscape(p1.NextCursor),
+		"after=!!!bad!!!",
+		"sort_by=name&after=" + url.QueryEscape(p1.NextCursor), // cursor generated for username sort
+	}
+	for _, q := range badQueries {
+		resp, body := admin.get("/api/users?" + q)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("GET /api/users?%s = (%d, %q), want 400", q, resp.StatusCode, body)
+		}
+	}
+}
+
+func TestUsersCursorPaginationIndexPlan(t *testing.T) {
+	env := newTestEnv(t)
+
+	baseTime := time.Date(2026, time.January, 1, 10, 0, 0, 0, time.UTC)
+	for i := range 40 {
+		env.seedUser(User{
+			Username:  fmt.Sprintf("user%02d", i),
+			Name:      fmt.Sprintf("User %02d", i),
+			CreatedAt: baseTime.Add(time.Duration(i) * time.Hour),
+		}, "password123")
+	}
+
+	assertIndexPlan := func(name string, q *usersQuerySpec, c userCursor, dir int, wantIndex string) {
+		t.Helper()
+		filter := buildUserCursorFilter(q, c, dir)
+		cmd := bson.D{
+			{Key: "explain", Value: bson.D{
+				{Key: "find", Value: "users"},
+				{Key: "filter", Value: filter},
+				{Key: "sort", Value: q.buildSort(dir)},
+				{Key: "limit", Value: 11},
+			}},
+			{Key: "verbosity", Value: "executionStats"},
+		}
+
+		var explainResult struct {
+			ExecutionStats struct {
+				NReturned         int64  `bson:"nReturned"`
+				TotalKeysExamined int64  `bson:"totalKeysExamined"`
+				ExecutionStages   bson.M `bson:"executionStages"`
+			} `bson:"executionStats"`
+		}
+		if err := env.db.RunCommand(context.Background(), cmd).Decode(&explainResult); err != nil {
+			t.Fatalf("%s: explain command failed: %v", name, err)
+		}
+
+		raw, err := json.Marshal(explainResult.ExecutionStats.ExecutionStages)
+		if err != nil {
+			t.Fatalf("%s: marshal executionStages: %v", name, err)
+		}
+		stagesJSON := string(raw)
+		if strings.Contains(stagesJSON, `"stage":"SORT"`) {
+			t.Fatalf("%s: expected index-ordered scan without blocking SORT stage, got: %s", name, stagesJSON)
+		}
+		if strings.Contains(stagesJSON, `"stage":"SKIP"`) {
+			t.Fatalf("%s: expected cursor pagination without SKIP stage, got: %s", name, stagesJSON)
+		}
+		if !strings.Contains(stagesJSON, `"indexName":"`+wantIndex+`"`) {
+			t.Fatalf("%s: expected IXSCAN on %s index, got: %s", name, wantIndex, stagesJSON)
+		}
+		if explainResult.ExecutionStats.NReturned != 11 || explainResult.ExecutionStats.TotalKeysExamined > 12 {
+			t.Fatalf("%s: expected 11 returned / <= 12 keys examined, got returned=%d keys=%d",
+				name, explainResult.ExecutionStats.NReturned, explainResult.ExecutionStats.TotalKeysExamined)
+		}
+	}
+
+	assertIndexPlan(
+		"username asc",
+		&usersQuerySpec{find: bson.M{}, sortBy: "username"},
+		userCursor{SortBy: "username", Username: "user10"},
+		1,
+		"username_1",
+	)
+	assertIndexPlan(
+		"name asc",
+		&usersQuerySpec{find: bson.M{}, sortBy: "name"},
+		userCursor{SortBy: "name", Name: "User 10", Username: "user10"},
+		1,
+		"name_1_username_1",
+	)
+	assertIndexPlan(
+		"created_at desc",
+		&usersQuerySpec{find: bson.M{}, sortBy: "created_at", sortDesc: true},
+		userCursor{SortBy: "created_at", CreatedAtMS: baseTime.Add(25 * time.Hour).UnixMilli(), Username: "user25"},
+		-1,
+		"created_at_-1_username_-1",
+	)
 }

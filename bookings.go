@@ -2,13 +2,10 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,42 +16,38 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-const (
-	dateTimeLayout          = "2006-01-02 15:04:05"
-	defaultBookingsPageSize = 25
-	maxBookingsPageSize     = 100
-)
+const dateTimeLayout = "2006-01-02 15:04:05"
 
 type bookingCursor struct {
 	BeginMS int64  `json:"b"`
 	ID      string `json:"i"`
 }
 
-func encodeBookingCursor(begin time.Time, id bson.ObjectID) string {
-	raw, err := json.Marshal(bookingCursor{
-		BeginMS: begin.UnixMilli(),
-		ID:      id.Hex(),
-	})
-	if err != nil {
-		return ""
-	}
-	return base64.RawURLEncoding.EncodeToString(raw)
+type decodedBookingCursor struct {
+	begin time.Time
+	id    bson.ObjectID
 }
 
-func decodeBookingCursor(token string) (time.Time, bson.ObjectID, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil {
-		return time.Time{}, bson.NilObjectID, errors.New("invalid_cursor")
-	}
+func encodeBookingCursor(c decodedBookingCursor) string {
+	return encodeCursorToken(bookingCursor{
+		BeginMS: c.begin.UnixMilli(),
+		ID:      c.id.Hex(),
+	})
+}
+
+func decodeBookingCursor(token string) (decodedBookingCursor, error) {
 	var c bookingCursor
-	if err := json.Unmarshal(raw, &c); err != nil {
-		return time.Time{}, bson.NilObjectID, errors.New("invalid_cursor")
+	if err := decodeCursorToken(token, &c); err != nil {
+		return decodedBookingCursor{}, err
 	}
 	id, err := bson.ObjectIDFromHex(c.ID)
 	if err != nil {
-		return time.Time{}, bson.NilObjectID, errors.New("invalid_cursor")
+		return decodedBookingCursor{}, errors.New("invalid_cursor")
 	}
-	return time.UnixMilli(c.BeginMS).UTC(), id, nil
+	return decodedBookingCursor{
+		begin: time.UnixMilli(c.BeginMS).UTC(),
+		id:    id,
+	}, nil
 }
 
 func (s *Server) generateTimestamp(date string, minutesFromMidnight int) (time.Time, error) {
@@ -144,6 +137,7 @@ func (s *Server) bookingHandler(w http.ResponseWriter, r *http.Request, m map[st
 type bookingsQuerySpec struct {
 	find              bson.M
 	fields            bson.M
+	hasDateRange      bool
 	rangeBegin        time.Time
 	rangeEnd          time.Time
 	dateBeginStr      string
@@ -154,6 +148,7 @@ type bookingsQuerySpec struct {
 	hasUsernameFilter bool
 	usernameFilter    string
 	myBookings        bool
+	excludeChildren   bool
 	sortDesc          bool
 	isAdmin           bool
 	myUsername        string
@@ -161,8 +156,10 @@ type bookingsQuerySpec struct {
 
 func (q *bookingsQuerySpec) pageLink(limit int, cursorParam, cursorValue string) string {
 	params := url.Values{}
-	params.Set("date_begin", q.dateBeginStr)
-	params.Set("date_end", q.dateEndStr)
+	if q.hasDateRange {
+		params.Set("date_begin", q.dateBeginStr)
+		params.Set("date_end", q.dateEndStr)
+	}
 	params.Set("limit", strconv.Itoa(limit))
 	if q.recurring {
 		params.Set("recurring", "true")
@@ -179,6 +176,9 @@ func (q *bookingsQuerySpec) pageLink(limit int, cursorParam, cursorValue string)
 	if q.myBookings {
 		params.Set("my_bookings", "true")
 	}
+	if q.excludeChildren {
+		params.Set("exclude_children", "true")
+	}
 	if q.sortDesc {
 		params.Set("sort_desc", "true")
 	}
@@ -187,51 +187,66 @@ func (q *bookingsQuerySpec) pageLink(limit int, cursorParam, cursorValue string)
 }
 
 func (s *Server) buildBookingsQuery(m map[string]any, sess *sessions.Session) (*bookingsQuerySpec, int, error) {
-	beginStr, ok := paramString(m, "date_begin")
-	if !ok {
-		return nil, http.StatusBadRequest, errors.New("invalid_parameter")
-	}
-	endStr, ok := paramString(m, "date_end")
-	if !ok {
-		return nil, http.StatusBadRequest, errors.New("invalid_parameter")
-	}
-
-	begin, err := time.ParseInLocation(dateTimeLayout, beginStr+" 00:00:00", s.loc)
-	if err != nil {
-		return nil, http.StatusBadRequest, err
-	}
-	end, err := time.ParseInLocation(dateTimeLayout, endStr+" 23:59:59", s.loc)
-	if err != nil {
-		return nil, http.StatusBadRequest, err
+	_, hasBeginKey := m["date_begin"]
+	_, hasEndKey := m["date_end"]
+	if hasBeginKey != hasEndKey {
+		return nil, http.StatusBadRequest, errors.New("missing_parameter")
 	}
 
 	recurring, _ := paramBool(m, "recurring")
 
-	find := bson.M{
-		"end": bson.M{"$lte": end},
-		"cancellations": bson.M{
+	find := bson.M{}
+	var hasDateRange bool
+	var beginStr, endStr string
+	var begin, end time.Time
+	if hasBeginKey {
+		var ok bool
+		beginStr, ok = paramString(m, "date_begin")
+		if !ok {
+			return nil, http.StatusBadRequest, errors.New("invalid_parameter")
+		}
+		endStr, ok = paramString(m, "date_end")
+		if !ok {
+			return nil, http.StatusBadRequest, errors.New("invalid_parameter")
+		}
+
+		var err error
+		begin, err = time.ParseInLocation(dateTimeLayout, beginStr+" 00:00:00", s.loc)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		end, err = time.ParseInLocation(dateTimeLayout, endStr+" 23:59:59", s.loc)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		hasDateRange = true
+
+		find["end"] = bson.M{"$lte": end}
+		find["cancellations"] = bson.M{
 			"$not": bson.M{
 				"$elemMatch": bson.M{
 					"begin": bson.M{"$gte": begin},
 					"end":   bson.M{"$lte": end},
 				},
 			},
-		},
-	}
-	if !recurring {
-		find["begin"] = bson.M{"$gte": begin, "$lte": end}
-	} else {
-		find["$or"] = []bson.M{
-			{
-				"begin": bson.M{"$gte": begin},
-			},
-			{
-				"weekday": int(begin.Weekday()),
-				"expires_at": bson.M{
-					"$not": bson.M{"$lte": end},
-				},
-			},
 		}
+		if !recurring {
+			find["begin"] = bson.M{"$gte": begin, "$lte": end}
+		} else {
+			find["$or"] = []bson.M{
+				{
+					"begin": bson.M{"$gte": begin},
+				},
+				{
+					"weekday": int(begin.Weekday()),
+					"expires_at": bson.M{
+						"$not": bson.M{"$lte": end},
+					},
+				},
+			}
+		}
+	} else if recurring {
+		return nil, http.StatusBadRequest, errors.New("missing_parameter")
 	}
 
 	var bookingType string
@@ -297,8 +312,16 @@ func (s *Server) buildBookingsQuery(m map[string]any, sess *sessions.Session) (*
 	myUsername := sessionUsername(sess)
 	myBookings := false
 	if filterMyBookings, ok := paramBool(m, "my_bookings"); ok && filterMyBookings {
+		if myUsername == "" {
+			return nil, http.StatusUnauthorized, errors.New("unauthorized")
+		}
 		find["username"] = myUsername
 		myBookings = true
+	}
+
+	excludeChildren, _ := paramBool(m, "exclude_children")
+	if excludeChildren {
+		find["parent"] = nil
 	}
 
 	sortDesc, _ := paramBool(m, "sort_desc")
@@ -306,6 +329,7 @@ func (s *Server) buildBookingsQuery(m map[string]any, sess *sessions.Session) (*
 	return &bookingsQuerySpec{
 		find:              find,
 		fields:            fields,
+		hasDateRange:      hasDateRange,
 		rangeBegin:        begin,
 		rangeEnd:          end,
 		dateBeginStr:      beginStr,
@@ -316,17 +340,15 @@ func (s *Server) buildBookingsQuery(m map[string]any, sess *sessions.Session) (*
 		hasUsernameFilter: hasUsernameFilter,
 		usernameFilter:    usernameFilter,
 		myBookings:        myBookings,
+		excludeChildren:   excludeChildren,
 		sortDesc:          sortDesc,
 		isAdmin:           isAdmin,
 		myUsername:        myUsername,
 	}, http.StatusOK, nil
 }
 
-func buildCursorFilter(q *bookingsQuerySpec, cursorBegin time.Time, cursorID bson.ObjectID, dir int) bson.M {
-	base := make(bson.M, len(q.find))
-	for k, v := range q.find {
-		base[k] = v
-	}
+func buildCursorFilter(q *bookingsQuerySpec, cursor decodedBookingCursor, dir int) bson.M {
+	base := cloneFilter(q.find)
 
 	op := "$gt"
 	if dir < 0 {
@@ -334,49 +356,41 @@ func buildCursorFilter(q *bookingsQuerySpec, cursorBegin time.Time, cursorID bso
 	}
 
 	// Tighten the top-level begin range bound when not using the recurring $or
-	// branch so MongoDB starts the index scan directly at cursorBegin within
-	// [rangeBegin, rangeEnd].
+	// branch so MongoDB starts the index scan directly at cursor.begin.
 	if !q.recurring {
-		if dir < 0 {
-			maxBegin := q.rangeEnd
-			if cursorBegin.Before(maxBegin) {
-				maxBegin = cursorBegin
+		if q.hasDateRange {
+			if dir < 0 {
+				maxBegin := q.rangeEnd
+				if cursor.begin.Before(maxBegin) {
+					maxBegin = cursor.begin
+				}
+				base["begin"] = bson.M{"$gte": q.rangeBegin, "$lte": maxBegin}
+			} else {
+				minBegin := q.rangeBegin
+				if cursor.begin.After(minBegin) {
+					minBegin = cursor.begin
+				}
+				base["begin"] = bson.M{"$gte": minBegin, "$lte": q.rangeEnd}
 			}
-			base["begin"] = bson.M{"$gte": q.rangeBegin, "$lte": maxBegin}
 		} else {
-			minBegin := q.rangeBegin
-			if cursorBegin.After(minBegin) {
-				minBegin = cursorBegin
+			if dir < 0 {
+				base["begin"] = bson.M{"$lte": cursor.begin}
+			} else {
+				base["begin"] = bson.M{"$gte": cursor.begin}
 			}
-			base["begin"] = bson.M{"$gte": minBegin, "$lte": q.rangeEnd}
 		}
 	}
 
 	cursorCond := bson.M{
 		"$or": []bson.M{
-			{"begin": bson.M{op: cursorBegin}},
-			{"begin": cursorBegin, "_id": bson.M{op: cursorID}},
+			{"begin": bson.M{op: cursor.begin}},
+			{"begin": cursor.begin, "_id": bson.M{op: cursor.id}},
 		},
 	}
 
 	return bson.M{
 		"$and": []bson.M{base, cursorCond},
 	}
-}
-
-func hasBookingBeyond(ctx context.Context, c *mongo.Collection, q *bookingsQuerySpec, cursorBegin time.Time, cursorID bson.ObjectID, dir int) (bool, error) {
-	filter := buildCursorFilter(q, cursorBegin, cursorID, dir)
-	opts := options.FindOne().
-		SetSort(bson.D{{Key: "begin", Value: dir}, {Key: "_id", Value: dir}}).
-		SetProjection(bson.M{"_id": 1})
-	err := c.FindOne(ctx, filter, opts).Err()
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
 }
 
 func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
@@ -422,25 +436,9 @@ func (s *Server) bookingsPageHandler(w http.ResponseWriter, r *http.Request, m m
 		return status, err
 	}
 
-	limit := defaultBookingsPageSize
-	if _, hasLimit := m["limit"]; hasLimit {
-		parsedLimit, ok := paramInt(m, "limit")
-		if !ok || parsedLimit < 1 || parsedLimit > maxBookingsPageSize {
-			return http.StatusBadRequest, errors.New("invalid_parameter")
-		}
-		limit = parsedLimit
-	}
-
-	afterToken, hasAfter := paramString(m, "after")
-	if afterToken == "" {
-		hasAfter = false
-	}
-	beforeToken, hasBefore := paramString(m, "before")
-	if beforeToken == "" {
-		hasBefore = false
-	}
-	if hasAfter && hasBefore {
-		return http.StatusBadRequest, errors.New("invalid_parameter")
+	pageParams, err := parseCursorPageParams(m)
+	if err != nil {
+		return http.StatusBadRequest, err
 	}
 
 	primaryDir := 1
@@ -448,104 +446,45 @@ func (s *Server) bookingsPageHandler(w http.ResponseWriter, r *http.Request, m m
 		primaryDir = -1
 	}
 
-	queryDir := primaryDir
-	findFilter := q.find
-	if hasAfter {
-		cursorBegin, cursorID, err := decodeBookingCursor(afterToken)
-		if err != nil {
-			return http.StatusBadRequest, err
-		}
-		findFilter = buildCursorFilter(q, cursorBegin, cursorID, queryDir)
-	} else if hasBefore {
-		cursorBegin, cursorID, err := decodeBookingCursor(beforeToken)
-		if err != nil {
-			return http.StatusBadRequest, err
-		}
-		queryDir = -primaryDir
-		findFilter = buildCursorFilter(q, cursorBegin, cursorID, queryDir)
-	}
-
-	c := s.db.Collection("bookings")
-	opts := options.Find().
-		SetSort(bson.D{{Key: "begin", Value: queryDir}, {Key: "_id", Value: queryDir}}).
-		SetProjection(q.fields).
-		SetLimit(int64(limit + 1))
-	cur, err := c.Find(ctx, findFilter, opts)
+	page, status, err := executeCursorPage(ctx, cursorPageSpec[Booking, decodedBookingCursor]{
+		collection:   s.db.Collection("bookings"),
+		baseFilter:   q.find,
+		projection:   q.fields,
+		primaryDir:   primaryDir,
+		params:       pageParams,
+		decodeCursor: decodeBookingCursor,
+		encodeCursor: encodeBookingCursor,
+		cursorOfItem: func(b Booking) decodedBookingCursor {
+			return decodedBookingCursor{begin: b.Begin, id: b.ID}
+		},
+		buildFilter: func(c decodedBookingCursor, dir int) bson.M {
+			return buildCursorFilter(q, c, dir)
+		},
+		buildSort: func(dir int) bson.D {
+			return bson.D{{Key: "begin", Value: dir}, {Key: "_id", Value: dir}}
+		},
+		buildPageLink: q.pageLink,
+	})
 	if err != nil {
-		return http.StatusInternalServerError, err
-	}
-	defer func() { _ = cur.Close(ctx) }()
-
-	bookings := make([]Booking, 0, limit+1)
-	if err := cur.All(ctx, &bookings); err != nil {
-		return http.StatusInternalServerError, err
-	}
-
-	hasMoreInQueryDir := len(bookings) > limit
-	if hasMoreInQueryDir {
-		bookings = bookings[:limit]
-	}
-
-	if hasBefore {
-		slices.Reverse(bookings)
-	}
-
-	var hasNext, hasPrev bool
-	if len(bookings) > 0 {
-		first := bookings[0]
-		last := bookings[len(bookings)-1]
-		switch {
-		case hasBefore:
-			hasPrev = hasMoreInQueryDir
-			hasNext, err = hasBookingBeyond(ctx, c, q, last.Begin, last.ID, primaryDir)
-			if err != nil {
-				return http.StatusInternalServerError, err
-			}
-		case hasAfter:
-			hasNext = hasMoreInQueryDir
-			hasPrev, err = hasBookingBeyond(ctx, c, q, first.Begin, first.ID, -primaryDir)
-			if err != nil {
-				return http.StatusInternalServerError, err
-			}
-		default:
-			hasNext = hasMoreInQueryDir
-			hasPrev = false
-		}
+		return status, err
 	}
 
 	if !q.isAdmin {
-		if err := s.redactBookingsForNonAdmin(ctx, bookings, q.myUsername); err != nil {
+		if err := s.redactBookingsForNonAdmin(ctx, page.Items, q.myUsername); err != nil {
 			return http.StatusInternalServerError, err
 		}
 	}
 
 	resp := BookingsPageResponse{
-		Bookings: bookings,
-		Limit:    limit,
-		HasNext:  hasNext,
-		HasPrev:  hasPrev,
+		Bookings:   page.Items,
+		Limit:      page.Limit,
+		HasNext:    page.HasNext,
+		HasPrev:    page.HasPrev,
+		NextCursor: page.NextCursor,
+		PrevCursor: page.PrevCursor,
+		Links:      page.Links,
 	}
-	if hasNext && len(bookings) > 0 {
-		last := bookings[len(bookings)-1]
-		resp.NextCursor = encodeBookingCursor(last.Begin, last.ID)
-		resp.Links.Next = q.pageLink(limit, "after", resp.NextCursor)
-	}
-	if hasPrev && len(bookings) > 0 {
-		first := bookings[0]
-		resp.PrevCursor = encodeBookingCursor(first.Begin, first.ID)
-		resp.Links.Prev = q.pageLink(limit, "before", resp.PrevCursor)
-	}
-
-	var linkHeaders []string
-	if resp.Links.Prev != "" {
-		linkHeaders = append(linkHeaders, fmt.Sprintf("<%s>; rel=\"prev\"", resp.Links.Prev))
-	}
-	if resp.Links.Next != "" {
-		linkHeaders = append(linkHeaders, fmt.Sprintf("<%s>; rel=\"next\"", resp.Links.Next))
-	}
-	if len(linkHeaders) > 0 {
-		w.Header().Set("Link", strings.Join(linkHeaders, ", "))
-	}
+	setPaginationLinkHeader(w, resp.Links)
 
 	return writeJSON(w, &resp)
 }

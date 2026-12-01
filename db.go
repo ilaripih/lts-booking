@@ -61,6 +61,20 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 				Keys:    bson.D{{Key: "username", Value: 1}},
 				Options: options.Index().SetUnique(true),
 			},
+			// Optimizes cursor-paginated user listings sorted by (name, username).
+			{
+				Keys: bson.D{
+					{Key: "name", Value: 1},
+					{Key: "username", Value: 1},
+				},
+			},
+			// Optimizes cursor-paginated user listings sorted by (created_at, username).
+			{
+				Keys: bson.D{
+					{Key: "created_at", Value: -1},
+					{Key: "username", Value: -1},
+				},
+			},
 			// Multikey compound index for unique custom field validation ($elemMatch on custom.name + custom.value).
 			{
 				Keys: bson.D{
@@ -98,6 +112,14 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 					{Key: "username", Value: 1},
 					{Key: "begin", Value: 1},
 					{Key: "court_id", Value: 1},
+				},
+			},
+			// Optimizes cursor-paginated user-scoped booking listings (My Bookings & User Details) sorted by (begin, _id).
+			{
+				Keys: bson.D{
+					{Key: "username", Value: 1},
+					{Key: "begin", Value: -1},
+					{Key: "_id", Value: -1},
 				},
 			},
 			// Optimizes date-range queries (Calendar & All Bookings) and satisfies sort on begin.

@@ -115,11 +115,17 @@ func TestEnsureIndexes(t *testing.T) {
 		}
 	}
 
-	checkIndexes("users", []string{"username_1", "custom.name_1_custom.value_1"})
+	checkIndexes("users", []string{
+		"username_1",
+		"name_1_username_1",
+		"created_at_-1_username_-1",
+		"custom.name_1_custom.value_1",
+	})
 	checkIndexes("courts", []string{"name_1", "group_1_name_1"})
 	checkIndexes("bookings", []string{
 		"court_id_1_begin_1_end_1",
 		"username_1_begin_1_court_id_1",
+		"username_1_begin_-1__id_-1",
 		"begin_1_end_1",
 		"begin_-1__id_-1",
 		"weekday_1_end_1",

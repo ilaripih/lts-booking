@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { attachErrorCollectors, loginAs } from "./helpers";
 
 test.describe("Admin Management Views", () => {
-  test("verifies courts, users, required user details, all bookings, my bookings, and help pages", async ({
+  test("verifies cursor pagination across users, user details, all bookings, and my bookings", async ({
     page,
   }) => {
     const errors = attachErrorCollectors(page);
@@ -15,41 +15,41 @@ test.describe("Admin Management Views", () => {
     await expect(page.getByRole("link", { name: "Liisa Virtanen" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Juniorivalmennus" }).first()).toBeVisible();
 
-    // Courts & Court Editor (including numeric constraint inputs with full labels)
-    await page.goto("/courts");
-    await expect(page.getByText("Sisäkentät").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Koko halli (1+2)" })).toBeVisible();
-
-    await page.getByRole("link", { name: "Kenttä 1", exact: true }).click();
-    await expect(page).toHaveURL(/\/court\/[a-f0-9]+$/);
-    await expect(page.getByLabel("Nimi")).toHaveValue("Kenttä 1");
-    await expect(page.getByLabel("Varauksen maksimikesto (tuntia)")).toHaveAttribute(
-      "type",
-      "number",
-    );
-    await expect(
-      page.getByLabel("Voimassaolevien varausten maksimimäärä per käyttäjä"),
-    ).toHaveAttribute("type", "number");
-    await expect(
-      page.getByLabel("Viimeinen peruutusmahdollisuus (tunteja ennen varauksen alkua)"),
-    ).toHaveAttribute("type", "number");
-
-    // Users list, User detail, and editing another user's settings
+    // Users list (server-side cursor pagination), User detail (paginated bookings), and settings
     await page.goto("/users");
     await expect(page.getByRole("link", { name: "matti" })).toBeVisible();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+    await page.getByRole("button", { name: "Mene seuraavalle sivulle" }).click();
+    await expect(page.getByText("26–30 / 30")).toBeVisible();
+    await expect(page.getByRole("link", { name: "vanha" })).toBeVisible();
+    await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+
     await page.getByRole("link", { name: "matti" }).click();
     await expect(page).toHaveURL(/\/user\/matti$/);
     await expect(page.getByRole("heading", { name: "Käyttäjän tiedot" })).toBeVisible();
     await expect(page.getByText("LTS-101")).toBeVisible();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+    const userCardBox = await page.locator("main .MuiCard-root").first().boundingBox();
+    const userGridBox = await page.locator(".MuiDataGrid-root").first().boundingBox();
+    expect(userCardBox).not.toBeNull();
+    expect(userGridBox).not.toBeNull();
+    if (userCardBox && userGridBox) {
+      const gapToCardBottom =
+        userCardBox.y + userCardBox.height - (userGridBox.y + userGridBox.height);
+      expect(gapToCardBottom).toBeGreaterThanOrEqual(20);
+      expect(gapToCardBottom).toBeLessThanOrEqual(36);
+    }
+
+    await page.getByRole("button", { name: "Mene seuraavalle sivulle" }).click();
+    await expect(page.getByText(/^26–\d+ \/ \d+$/)).toBeVisible();
+    await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
 
     await page.getByRole("link", { name: "Muokkaa tietoja" }).click();
     await expect(page).toHaveURL(/\/settings\/matti$/);
     await expect(page.getByLabel("Nimi")).toHaveValue("Matti Meikäläinen");
     await expect(page.getByRole("link", { name: "Vaihda salasana" })).toHaveCount(0);
-
-    // Required user details DataGrid
-    await page.goto("/required-user-details");
-    await expect(page.getByText("Jäsenyystyyppi = Aikuisjäsen")).toBeVisible();
 
     // All bookings DataGrid (server-side cursor pagination across multiple pages)
     await page.goto("/all-bookings");
@@ -73,6 +73,46 @@ test.describe("Admin Management Views", () => {
     await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
     await expect(page.getByText("1–25 / yli 25")).toBeVisible();
 
+    // Admin My Bookings (weekly + one-off DataGrids)
+    await page.goto("/my-bookings");
+    await expect(page.getByRole("heading", { name: "Vakiovuorot" })).toBeVisible();
+    await expect(page.getByText("Juniorivalmennus")).toBeVisible();
+    await expect(page.getByText("Seuran turnaus")).toBeVisible();
+
+    errors.expectClean();
+  });
+
+  test("verifies courts, required user details, statistics, help, and customization pages", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+
+    await loginAs(page, "admin", "admin123");
+    await expect(page).toHaveURL(/\/calendar$/);
+
+    // Courts & Court Editor (including numeric constraint inputs with full labels)
+    await page.goto("/courts");
+    await expect(page.getByText("Sisäkentät").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Koko halli (1+2)" })).toBeVisible();
+
+    await page.getByRole("link", { name: "Kenttä 1", exact: true }).click();
+    await expect(page).toHaveURL(/\/court\/[a-f0-9]+$/);
+    await expect(page.getByLabel("Nimi")).toHaveValue("Kenttä 1");
+    await expect(page.getByLabel("Varauksen maksimikesto (tuntia)")).toHaveAttribute(
+      "type",
+      "number",
+    );
+    await expect(
+      page.getByLabel("Voimassaolevien varausten maksimimäärä per käyttäjä"),
+    ).toHaveAttribute("type", "number");
+    await expect(
+      page.getByLabel("Viimeinen peruutusmahdollisuus (tunteja ennen varauksen alkua)"),
+    ).toHaveAttribute("type", "number");
+
+    // Required user details DataGrid
+    await page.goto("/required-user-details");
+    await expect(page.getByText("Jäsenyystyyppi = Aikuisjäsen")).toBeVisible();
+
     // Admin Statistics page (totals + weekday hourly utilization charts)
     await page.goto("/statistics");
     await expect(page.getByRole("heading", { level: 1, name: "Tilastot" })).toBeVisible();
@@ -80,12 +120,6 @@ test.describe("Admin Management Views", () => {
     await expect(page.getByText("Organisaation tunnit")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Maanantai" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Sunnuntai" })).toBeVisible();
-
-    // Admin My Bookings (weekly + one-off)
-    await page.goto("/my-bookings");
-    await expect(page.getByRole("heading", { name: "Vakiovuorot" })).toBeVisible();
-    await expect(page.getByText("Juniorivalmennus")).toBeVisible();
-    await expect(page.getByText("Seuran turnaus")).toBeVisible();
 
     // Admin Help editor
     await page.goto("/help");

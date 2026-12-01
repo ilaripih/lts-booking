@@ -81,6 +81,12 @@ test.describe("Calendar & Booking Flow", () => {
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
 
     await page.goto("/my-bookings");
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+    await page.getByRole("button", { name: "Mene seuraavalle sivulle" }).click();
+    await expect(page.getByText(/^26–\d+ \/ \d+$/)).toBeVisible();
+    await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+
     const cancelBtn = page.getByRole("button", { name: "Peruuta" }).first();
     await expect(cancelBtn).toBeVisible();
     await cancelBtn.click();
