@@ -27,7 +27,26 @@ var (
 	sharedMongoOnce   sync.Once
 	sharedMongoClient *mongo.Client
 	sharedMongoErr    error
+
+	sharedTestDBOnce sync.Once
+	sharedTestDB     *mongo.Database
+	sharedTestDBErr  error
 )
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if sharedTestDB != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_ = sharedTestDB.Drop(ctx)
+		cancel()
+	}
+	if sharedMongoClient != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = sharedMongoClient.Disconnect(ctx)
+		cancel()
+	}
+	os.Exit(code)
+}
 
 func getTestMongoClient(t *testing.T) *mongo.Client {
 	t.Helper()
@@ -45,6 +64,40 @@ func getTestMongoClient(t *testing.T) *mongo.Client {
 		t.Fatalf("failed to connect to test MongoDB (set TEST_MONGO_URL): %v", sharedMongoErr)
 	}
 	return sharedMongoClient
+}
+
+func getSharedTestDB(t *testing.T) *mongo.Database {
+	t.Helper()
+
+	client := getTestMongoClient(t)
+	sharedTestDBOnce.Do(func() {
+		dbName := randomDBName(t)
+		db := client.Database(dbName)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := ensureValidators(ctx, db); err != nil {
+			sharedTestDBErr = err
+			return
+		}
+		if err := ensureIndexes(ctx, db); err != nil {
+			sharedTestDBErr = err
+			return
+		}
+		sharedTestDB = db
+	})
+	if sharedTestDBErr != nil {
+		t.Fatalf("initialize shared test database: %v", sharedTestDBErr)
+	}
+	return sharedTestDB
+}
+
+func clearTestCollections(ctx context.Context, db *mongo.Database) error {
+	for _, spec := range collectionSchemas() {
+		if _, err := db.Collection(spec.name).DeleteMany(ctx, bson.M{}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type recordingEmailSender struct {
@@ -128,14 +181,12 @@ func randomDBName(t *testing.T) string {
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 
-	client := getTestMongoClient(t)
-	dbName := randomDBName(t)
-	db := client.Database(dbName)
+	db := getSharedTestDB(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := ensureIndexes(ctx, db); err != nil {
-		t.Fatalf("ensureIndexes: %v", err)
+	if err := clearTestCollections(ctx, db); err != nil {
+		t.Fatalf("clearTestCollections: %v", err)
 	}
 
 	loc, err := time.LoadLocation("Europe/Helsinki")
@@ -161,10 +212,10 @@ func newTestEnv(t *testing.T) *testEnv {
 
 	t.Cleanup(func() {
 		ts.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer dropCancel()
-		if err := db.Drop(dropCtx); err != nil {
-			t.Errorf("drop test database %s: %v", dbName, err)
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanCancel()
+		if err := clearTestCollections(cleanCtx, db); err != nil {
+			t.Errorf("clearTestCollections cleanup: %v", err)
 		}
 	})
 
