@@ -156,14 +156,9 @@ func (s *Server) loadSession(w http.ResponseWriter, r *http.Request) *sessions.S
 		sess, _ = s.store.New(r, sessionName)
 	}
 	if w != nil {
-		http.SetCookie(w, &http.Cookie{
-			Name:     sessionName,
-			Value:    "",
-			Path:     "/",
-			MaxAge:   -1,
-			HttpOnly: true,
-			SameSite: http.SameSiteLaxMode,
-		})
+		clearOpts := *s.store.Options
+		clearOpts.MaxAge = -1
+		http.SetCookie(w, sessions.NewCookie(sessionName, "", &clearOpts))
 	}
 	return sess
 }
