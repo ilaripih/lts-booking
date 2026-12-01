@@ -36,7 +36,9 @@ describe("i18n", () => {
     expect(document.documentElement.lang).toBe("fi");
     expect(i18n.t("nav.calendar")).toBe("Kalenteri");
     expect(i18n.t("nav.login")).toBe("Kirjaudu sisään");
-    expect(i18n.t("errors.short_password")).toBe("Salasanan täytyy olla vähintään 6 merkkiä pitkä");
+    expect(i18n.t("errors.short_password")).toBe(
+      "Salasanan täytyy olla vähintään 12 merkkiä pitkä",
+    );
     expect(getWeekdaysShort()).toEqual(["su", "ma", "ti", "ke", "to", "pe", "la"]);
   });
 
@@ -56,7 +58,7 @@ describe("i18n", () => {
 
   it("translates known error codes and falls back safely for unknown or empty values", async () => {
     expect(translateError(i18n.t, "short_password")).toBe(
-      "Salasanan täytyy olla vähintään 6 merkkiä pitkä",
+      "Salasanan täytyy olla vähintään 12 merkkiä pitkä",
     );
     expect(translateError(i18n.t, "not found")).toBe("Kohdetta ei löytynyt");
     expect(translateError(i18n.t, "unknown_error_xyz")).toBe("unknown_error_xyz");
@@ -66,7 +68,7 @@ describe("i18n", () => {
 
     await setAppLanguage("en");
     expect(translateError(i18n.t, "short_password")).toBe(
-      "Password must be at least 6 characters long",
+      "Password must be at least 12 characters long",
     );
     expect(translateError(i18n.t, "not found")).toBe("Not found");
   });

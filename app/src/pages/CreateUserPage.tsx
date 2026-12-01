@@ -4,22 +4,26 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
-import { translateError } from "../i18n";
+import { normalizeLanguage, translateError } from "../i18n";
+import { isValidEmail } from "../utils/password";
 
 export function CreateUserPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [created, setCreated] = useState<{ username: string; email: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setCreated(null);
 
     const trimmedUsername = username.trim();
-    if (!trimmedUsername || !password) {
+    const trimmedEmail = email.trim();
+    if (!trimmedUsername || !trimmedEmail) {
       setError("missing_parameter");
       return;
     }
@@ -27,15 +31,17 @@ export function CreateUserPage() {
       setError("invalid_username");
       return;
     }
-    if (password.length < 6) {
-      setError("short_password");
+    if (!isValidEmail(trimmedEmail)) {
+      setError("invalid_email");
       return;
     }
 
     setSaving(true);
     try {
-      await api.signup(trimmedUsername, password);
-      void navigate("/users");
+      await api.signup(trimmedUsername, trimmedEmail, normalizeLanguage(i18n.language));
+      setCreated({ username: trimmedUsername, email: trimmedEmail });
+      setUsername("");
+      setEmail("");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
@@ -58,6 +64,11 @@ export function CreateUserPage() {
             {translateError(t, error)}
           </Alert>
         )}
+        {created && (
+          <Alert severity="success" sx={{ mb: 2.5 }}>
+            {t("user.createUserSuccess", created)}
+          </Alert>
+        )}
 
         <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
           <Stack spacing={2.5}>
@@ -72,15 +83,14 @@ export function CreateUserPage() {
               disabled={saving}
             />
             <TextField
-              id="password"
-              type="password"
-              label={t("common.password")}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
+              id="email"
+              type="email"
+              label={t("common.email")}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="off"
               required
               fullWidth
-              helperText={t("errors.short_password")}
               disabled={saving}
             />
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ pt: 0.5, flexWrap: "wrap" }}>

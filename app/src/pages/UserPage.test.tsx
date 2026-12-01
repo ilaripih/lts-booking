@@ -134,4 +134,42 @@ describe("UserPage", () => {
     });
     expect(await screen.findByText("MobilePay")).toBeInTheDocument();
   });
+
+  it("shows pending activation status and resends activation email for unactivated users", async () => {
+    vi.spyOn(api, "getUser").mockResolvedValue({
+      ...USER_MATTI,
+      username: "pendinguser",
+      email: "pending@example.fi",
+      pending_activation: true,
+    });
+    vi.spyOn(api, "getBookingsPage").mockResolvedValue({
+      bookings: [],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    });
+    const resendSpy = vi.spyOn(api, "resendActivation").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/user/:username" element={<UserPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/user/pendinguser"],
+        appContext: { isAdmin: true, courts: [COURT_1] },
+      },
+    );
+
+    expect(await screen.findByText("Odottaa aktivointia")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Lähetä aktivointilinkki uudelleen" }));
+
+    await waitFor(() => {
+      expect(resendSpy).toHaveBeenCalledWith("pendinguser", "fi");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Uusi aktivointilinkki on lähetetty osoitteeseen pending@example.fi.",
+    );
+  });
 });

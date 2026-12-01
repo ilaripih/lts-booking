@@ -1,0 +1,250 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, ApiError } from "../api/client";
+import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
+import type { User } from "../types/api";
+import { ActivateAccountPage } from "./ActivateAccountPage";
+import { ChangePasswordPage } from "./ChangePasswordPage";
+import { CreateUserPage } from "./CreateUserPage";
+import { ForgotPasswordPage } from "./ForgotPasswordPage";
+import { ResetPasswordPage } from "./ResetPasswordPage";
+import { SignUpPage } from "./SignUpPage";
+
+function makeUser(overrides?: Partial<User>): User {
+  return {
+    username: "uusi",
+    name: "",
+    email: "uusi@example.fi",
+    street_address: "",
+    postal_code: "",
+    phone_number: "",
+    level: "user",
+    created_at: "2026-12-01T10:00:00Z",
+    disabled: false,
+    pending_activation: true,
+    custom: [],
+    ...overrides,
+  };
+}
+
+describe("SignUpPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("creates an account with username and email and shows activation email confirmation", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: true }));
+    const signupSpy = vi.spyOn(api, "signup").mockResolvedValue(makeUser());
+
+    const user = userEvent.setup();
+    renderWithProviders(<SignUpPage />, { initialEntries: ["/signup"] });
+
+    await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "uusi");
+    await user.type(screen.getByLabelText(/Sähköposti/i), "uusi@example.fi");
+    await user.click(screen.getByRole("button", { name: "Rekisteröidy" }));
+
+    await waitFor(() => {
+      expect(signupSpy).toHaveBeenCalledWith("uusi", "uusi@example.fi", "fi");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Aktivointilinkki on lähetetty osoitteeseen uusi@example.fi",
+    );
+  });
+
+  it("shows info alert when open registration is disabled", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
+
+    renderWithProviders(<SignUpPage />, { initialEntries: ["/signup"] });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Vain pääkäyttäjä voi luoda uusia tunnuksia",
+    );
+  });
+});
+
+describe("ActivateAccountPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("verifies token, enforces 12-char password and matching confirmation, and activates account", async () => {
+    const verifySpy = vi.spyOn(api, "verifyToken").mockResolvedValue({ username: "uusi" });
+    const activateSpy = vi
+      .spyOn(api, "activateAccount")
+      .mockResolvedValue(makeUser({ pending_activation: false }));
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/activate" element={<ActivateAccountPage />} />
+      </Routes>,
+      { initialEntries: ["/activate?token=tok123"] },
+    );
+
+    expect(await screen.findByText(/käyttäjätilille uusi/i)).toBeInTheDocument();
+    expect(verifySpy).toHaveBeenCalledWith("tok123", "activation");
+
+    // Rejects < 12 character password client-side.
+    await user.type(screen.getByLabelText(/Uusi salasana/i), "short11char");
+    await user.type(screen.getByLabelText(/Vahvista salasana/i), "short11char");
+    await user.click(screen.getByRole("button", { name: "Aktivoi tili" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("vähintään 12 merkkiä");
+    expect(activateSpy).not.toHaveBeenCalled();
+
+    // Rejects mismatched confirmation.
+    await user.clear(screen.getByLabelText(/Uusi salasana/i));
+    await user.clear(screen.getByLabelText(/Vahvista salasana/i));
+    await user.type(screen.getByLabelText(/Uusi salasana/i), "strongpassword12");
+    await user.type(screen.getByLabelText(/Vahvista salasana/i), "differentpass12");
+    await user.click(screen.getByRole("button", { name: "Aktivoi tili" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Salasanat eivät täsmää");
+    expect(activateSpy).not.toHaveBeenCalled();
+
+    // Succeeds with valid matching >= 12 character password.
+    await user.clear(screen.getByLabelText(/Vahvista salasana/i));
+    await user.type(screen.getByLabelText(/Vahvista salasana/i), "strongpassword12");
+    await user.click(screen.getByRole("button", { name: "Aktivoi tili" }));
+
+    await waitFor(() => {
+      expect(activateSpy).toHaveBeenCalledWith("tok123", "strongpassword12");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Käyttäjätilisi on nyt aktivoitu! Voit nyt kirjautua sisään.",
+    );
+  });
+
+  it("shows error when token is invalid or expired", async () => {
+    vi.spyOn(api, "verifyToken").mockRejectedValue(new ApiError(400, "invalid_or_expired_token"));
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/activate" element={<ActivateAccountPage />} />
+      </Routes>,
+      { initialEntries: ["/activate?token=expired"] },
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Linkki on virheellinen tai vanhentunut.",
+    );
+  });
+});
+
+describe("ForgotPasswordPage & ResetPasswordPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("submits email and shows generic non-enumerating confirmation message", async () => {
+    const forgotSpy = vi.spyOn(api, "forgotPassword").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithProviders(<ForgotPasswordPage />, { initialEntries: ["/forgot-password"] });
+
+    await user.type(screen.getByLabelText(/Sähköposti/i), "matti@example.fi");
+    await user.click(screen.getByRole("button", { name: "Lähetä" }));
+
+    await waitFor(() => {
+      expect(forgotSpy).toHaveBeenCalledWith("matti@example.fi", "fi");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Jos antamallasi sähköpostiosoitteella löytyy käyttäjätili",
+    );
+  });
+
+  it("verifies reset token and updates password with 12-char requirement", async () => {
+    vi.spyOn(api, "verifyToken").mockResolvedValue({ username: "matti" });
+    const resetSpy = vi.spyOn(api, "resetPassword").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+      </Routes>,
+      { initialEntries: ["/reset-password?token=reset123"] },
+    );
+
+    expect(await screen.findByText(/matti/i)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Uusi salasana/i), "newstrongpass12");
+    await user.type(screen.getByLabelText(/Vahvista salasana/i), "newstrongpass12");
+    await user.click(screen.getByRole("button", { name: "Vaihda salasana" }));
+
+    await waitFor(() => {
+      expect(resetSpy).toHaveBeenCalledWith("reset123", "newstrongpass12");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Salasanasi on vaihdettu.");
+  });
+});
+
+describe("ChangePasswordPage & CreateUserPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("enforces 12-char new password while allowing shorter legacy current password", async () => {
+    const updateSpy = vi.spyOn(api, "updateUserPassword").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithProviders(<ChangePasswordPage />, {
+      initialEntries: ["/change-password"],
+      appContext: {
+        user: {
+          username: "matti",
+          name: "Matti",
+          email: "matti@example.fi",
+          street_address: "Katu 1",
+          postal_code: "53100",
+          phone_number: "040",
+          level: "user",
+        },
+      },
+    });
+
+    await user.type(screen.getByLabelText(/Nykyinen salasana/i), "short6");
+    await user.type(screen.getByLabelText(/Uusi salasana/i), "too-short11");
+    await user.type(screen.getByLabelText(/Vahvista salasana/i), "too-short11");
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("vähintään 12 merkkiä");
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText(/Uusi salasana/i));
+    await user.clear(screen.getByLabelText(/Vahvista salasana/i));
+    await user.type(screen.getByLabelText(/Uusi salasana/i), "strongpassword12");
+    await user.type(screen.getByLabelText(/Vahvista salasana/i), "strongpassword12");
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith({
+        current_password: "short6",
+        new_password: "strongpassword12",
+      });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Salasana päivitettiin onnistuneesti",
+    );
+  });
+
+  it("allows admin to create a user with username and email and sends activation link", async () => {
+    const signupSpy = vi.spyOn(api, "signup").mockResolvedValue(makeUser());
+
+    const user = userEvent.setup();
+    renderWithProviders(<CreateUserPage />, {
+      initialEntries: ["/create-user"],
+      appContext: { isAdmin: true },
+    });
+
+    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "uusi");
+    await user.type(screen.getByLabelText(/Sähköposti/i), "uusi@example.fi");
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(signupSpy).toHaveBeenCalledWith("uusi", "uusi@example.fi", "fi");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Käyttäjä uusi luotu. Aktivointilinkki on lähetetty osoitteeseen uusi@example.fi.",
+    );
+  });
+});

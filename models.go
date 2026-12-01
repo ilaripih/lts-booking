@@ -12,18 +12,36 @@ type CustomField struct {
 }
 
 type User struct {
-	Username      string        `json:"username" bson:"username"`
-	Name          string        `json:"name" bson:"name"`
-	Email         string        `json:"email" bson:"email"`
-	StreetAddress string        `json:"street_address" bson:"street_address"`
-	PostalCode    string        `json:"postal_code" bson:"postal_code"`
-	PhoneNumber   string        `json:"phone_number" bson:"phone_number"`
-	LtsMember     bool          `json:"lts_member" bson:"lts_member"`
-	Level         string        `json:"level" bson:"level"`
-	Password      string        `json:"-" bson:"password"`
-	CreatedAt     time.Time     `json:"created_at" bson:"created_at"`
-	Disabled      bool          `json:"disabled" bson:"disabled"`
-	Custom        []CustomField `json:"custom" bson:"custom"`
+	Username          string        `json:"username" bson:"username"`
+	Name              string        `json:"name" bson:"name"`
+	Email             string        `json:"email" bson:"email"`
+	StreetAddress     string        `json:"street_address" bson:"street_address"`
+	PostalCode        string        `json:"postal_code" bson:"postal_code"`
+	PhoneNumber       string        `json:"phone_number" bson:"phone_number"`
+	LtsMember         bool          `json:"lts_member" bson:"lts_member"`
+	Level             string        `json:"level" bson:"level"`
+	Password          string        `json:"-" bson:"password"`
+	CreatedAt         time.Time     `json:"created_at" bson:"created_at"`
+	Disabled          bool          `json:"disabled" bson:"disabled"`
+	PendingActivation bool          `json:"pending_activation,omitempty" bson:"pending_activation,omitempty"`
+	Custom            []CustomField `json:"custom" bson:"custom"`
+}
+
+type tokenPurpose string
+
+const (
+	tokenPurposeActivation    tokenPurpose = "activation"
+	tokenPurposePasswordReset tokenPurpose = "password_reset"
+)
+
+type AuthToken struct {
+	ID        bson.ObjectID `bson:"_id,omitempty"`
+	TokenHash string        `bson:"token_hash"`
+	Username  string        `bson:"username"`
+	Purpose   tokenPurpose  `bson:"purpose"`
+	CreatedAt time.Time     `bson:"created_at"`
+	ExpiresAt time.Time     `bson:"expires_at"`
+	UsedAt    *time.Time    `bson:"used_at,omitempty"`
 }
 
 type Court struct {

@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sync"
 	"testing"
 	"time"
@@ -45,6 +47,65 @@ func getTestMongoClient(t *testing.T) *mongo.Client {
 	return sharedMongoClient
 }
 
+type recordingEmailSender struct {
+	mu       sync.Mutex
+	messages []EmailMessage
+	failErr  error
+}
+
+func (r *recordingEmailSender) Send(_ context.Context, msg EmailMessage) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.failErr != nil {
+		return r.failErr
+	}
+	r.messages = append(r.messages, msg)
+	return nil
+}
+
+func (r *recordingEmailSender) all() []EmailMessage {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]EmailMessage, len(r.messages))
+	copy(out, r.messages)
+	return out
+}
+
+func (r *recordingEmailSender) clear() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.messages = nil
+}
+
+func (r *recordingEmailSender) last(t *testing.T) EmailMessage {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.messages) == 0 {
+		t.Fatalf("expected at least one sent email, got 0")
+	}
+	return r.messages[len(r.messages)-1]
+}
+
+var testTokenLinkPattern = regexp.MustCompile(`https?://[^\s]+`)
+
+func extractTokenFromEmail(t *testing.T, msg EmailMessage) string {
+	t.Helper()
+	rawLink := testTokenLinkPattern.FindString(msg.Body)
+	if rawLink == "" {
+		t.Fatalf("no URL found in email body:\n%s", msg.Body)
+	}
+	parsed, err := url.Parse(rawLink)
+	if err != nil {
+		t.Fatalf("parse email URL %q: %v", rawLink, err)
+	}
+	tok := parsed.Query().Get("token")
+	if tok == "" {
+		t.Fatalf("no token query param in URL %q", rawLink)
+	}
+	return tok
+}
+
 type testEnv struct {
 	t      *testing.T
 	db     *mongo.Database
@@ -52,6 +113,7 @@ type testEnv struct {
 	ts     *httptest.Server
 	loc    *time.Location
 	appDir string
+	mailer *recordingEmailSender
 }
 
 func randomDBName(t *testing.T) string {
@@ -89,8 +151,11 @@ func newTestEnv(t *testing.T) *testEnv {
 		t.Fatalf("write asset.txt: %v", err)
 	}
 
+	mailer := &recordingEmailSender{}
 	srv := NewServer(db, []byte("test-session-secret-key"), loc, appDir)
 	srv.bcryptCost = bcrypt.MinCost
+	srv.mailer = mailer
+	srv.baseURL = "https://booking.example.fi"
 
 	ts := httptest.NewServer(srv.Routes())
 
@@ -110,6 +175,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		ts:     ts,
 		loc:    loc,
 		appDir: appDir,
+		mailer: mailer,
 	}
 }
 

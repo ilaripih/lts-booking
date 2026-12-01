@@ -12,6 +12,7 @@ import type {
   Settings,
   StatisticsQuery,
   StatisticsResponse,
+  TokenPurpose,
   UpdateUserPayload,
   User,
   UsersPageQuery,
@@ -186,9 +187,40 @@ export const api = {
     return normalizeUser(raw);
   },
 
-  async signup(username: string, password: string): Promise<User> {
-    const raw = await apiPost<RawUser>("/api/signup", { username, password });
+  async signup(username: string, email: string, language?: string): Promise<User> {
+    const raw = await apiPost<RawUser>("/api/signup", {
+      username,
+      email,
+      ...(language ? { language } : {}),
+    });
     return normalizeUser(raw);
+  },
+
+  async verifyToken(token: string, purpose: TokenPurpose): Promise<{ username: string }> {
+    return apiPost<{ username: string }>("/api/verify_token", { token, purpose });
+  },
+
+  async activateAccount(token: string, password: string): Promise<User> {
+    const raw = await apiPost<RawUser>("/api/activate", { token, password });
+    return normalizeUser(raw);
+  },
+
+  async forgotPassword(email: string, language?: string): Promise<void> {
+    await apiPostVoid("/api/forgot_password", {
+      email,
+      ...(language ? { language } : {}),
+    });
+  },
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    await apiPostVoid("/api/reset_password", { token, password });
+  },
+
+  async resendActivation(username: string, language?: string): Promise<void> {
+    await apiPostVoid("/api/resend_activation", {
+      username,
+      ...(language ? { language } : {}),
+    });
   },
 
   async logout(): Promise<void> {

@@ -1,6 +1,7 @@
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import LockResetIcon from "@mui/icons-material/LockReset";
+import MarkEmailReadIcon from "@mui/icons-material/MarkEmailRead";
 import {
   Alert,
   Box,
@@ -19,20 +20,18 @@ import { api, getErrorCode } from "../api/client";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { BookingsDataGrid } from "../components/BookingsDataGrid";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { translateError } from "../i18n";
+import { normalizeLanguage, translateError } from "../i18n";
 import type { User } from "../types/api";
+import { generateRandomPassword } from "../utils/password";
 
-type UserPageSuccess = { kind: "passwordReset"; password: string } | { kind: "deleted" } | null;
-
-function generateRandomPassword(length = 10): string {
-  const chars = "abcdefghijkmnpqrstuvwxyz23456789";
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
-}
+type UserPageSuccess =
+  | { kind: "passwordReset"; password: string }
+  | { kind: "activationResent"; email: string }
+  | { kind: "deleted" }
+  | null;
 
 export function UserPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const params = useParams<{ username: string }>();
   const username = params.username ?? "";
 
@@ -89,7 +88,7 @@ export function UserPage() {
     setBusy(true);
     setError("");
     setSuccess(null);
-    const newPassword = generateRandomPassword(10);
+    const newPassword = generateRandomPassword(16);
     try {
       await api.updateUserPassword({
         username: user.username,
@@ -101,6 +100,23 @@ export function UserPage() {
     } finally {
       setBusy(false);
       setResetConfirmOpen(false);
+    }
+  }
+
+  async function handleResendActivation() {
+    if (!user) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setSuccess(null);
+    try {
+      await api.resendActivation(user.username, normalizeLanguage(i18n.language));
+      setSuccess({ kind: "activationResent", email: user.email });
+    } catch (err) {
+      setError(getErrorCode(err));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -128,13 +144,24 @@ export function UserPage() {
   const successMessage =
     success?.kind === "passwordReset"
       ? `${t("auth.newPassword")}: ${success.password}`
-      : success?.kind === "deleted"
-        ? t("user.deleteUserSuccess")
-        : "";
+      : success?.kind === "activationResent"
+        ? t("user.resendActivationSuccess", { email: success.email })
+        : success?.kind === "deleted"
+          ? t("user.deleteUserSuccess")
+          : "";
+
+  const accountStatusLabel = user
+    ? user.disabled
+      ? t("user.statusDisabled")
+      : user.pending_activation
+        ? t("user.statusPendingActivation")
+        : t("user.statusActive")
+    : "";
 
   const detailItems = user
     ? [
         { label: t("common.username"), value: user.username },
+        { label: t("user.accountStatus"), value: accountStatusLabel },
         { label: t("common.name"), value: user.name || "—" },
         { label: t("common.email"), value: user.email || "—" },
         { label: t("user.streetAddress"), value: user.street_address || "—" },
@@ -228,14 +255,25 @@ export function UserPage() {
                   >
                     {t("user.editUserDetails")}
                   </Button>
-                  <Button
-                    variant="outlined"
-                    startIcon={<LockResetIcon aria-hidden="true" />}
-                    disabled={busy}
-                    onClick={() => setResetConfirmOpen(true)}
-                  >
-                    {t("user.resetPassword")}
-                  </Button>
+                  {user.pending_activation && !user.disabled ? (
+                    <Button
+                      variant="outlined"
+                      startIcon={<MarkEmailReadIcon aria-hidden="true" />}
+                      disabled={busy}
+                      onClick={() => void handleResendActivation()}
+                    >
+                      {t("user.resendActivation")}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outlined"
+                      startIcon={<LockResetIcon aria-hidden="true" />}
+                      disabled={busy}
+                      onClick={() => setResetConfirmOpen(true)}
+                    >
+                      {t("user.resetPassword")}
+                    </Button>
+                  )}
                   <Button
                     variant="contained"
                     color="error"

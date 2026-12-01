@@ -7,6 +7,7 @@ import { AppShell } from "./components/AppShell";
 import { RequireAdmin, RequireAuth } from "./components/RouteGuards";
 import { AppProvider, useApp } from "./context/AppContext";
 import { normalizeLanguage } from "./i18n";
+import { ActivateAccountPage } from "./pages/ActivateAccountPage";
 import { AllBookingsPage } from "./pages/AllBookingsPage";
 import { BookPage } from "./pages/BookPage";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -16,13 +17,16 @@ import { CourtsPage } from "./pages/CourtsPage";
 import { CreateUserPage } from "./pages/CreateUserPage";
 import { CustomizationPage } from "./pages/CustomizationPage";
 import { EditBookingPage } from "./pages/EditBookingPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { HelpPage } from "./pages/HelpPage";
 import { LoginPage } from "./pages/LoginPage";
 import { LogoutPage } from "./pages/LogoutPage";
 import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RequiredUserDetailsPage } from "./pages/RequiredUserDetailsPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { SignUpPage } from "./pages/SignUpPage";
 import { StatisticsPage } from "./pages/StatisticsPage";
 import { UserPage } from "./pages/UserPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -52,6 +56,10 @@ function ThemedApp() {
               <Route path="/" element={<Navigate to="/calendar" replace />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignUpPage />} />
+              <Route path="/activate" element={<ActivateAccountPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/logout" element={<LogoutPage />} />
               <Route path="/help" element={<HelpPage />} />
 

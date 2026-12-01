@@ -256,8 +256,8 @@ func (s *Server) updateUserPasswordHandler(_ http.ResponseWriter, r *http.Reques
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
 	}
-	if len(newPassword) < 6 {
-		return http.StatusBadRequest, errors.New("short_password")
+	if err := validateNewPassword(newPassword); err != nil {
+		return http.StatusBadRequest, err
 	}
 
 	c := s.db.Collection("users")
@@ -292,13 +292,20 @@ func (s *Server) updateUserPasswordHandler(_ http.ResponseWriter, r *http.Reques
 	}
 
 	res, err := c.UpdateOne(ctx, bson.M{"username": username}, bson.M{
-		"$set": bson.M{"password": hashedPassword},
+		"$set": bson.M{
+			"password":           hashedPassword,
+			"pending_activation": false,
+		},
 	})
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
 	if res.MatchedCount == 0 {
 		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	if err := s.deleteUserTokens(ctx, username, ""); err != nil {
+		return http.StatusInternalServerError, err
 	}
 
 	return http.StatusOK, nil
@@ -547,6 +554,10 @@ func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map
 	}
 	if res.DeletedCount == 0 {
 		return http.StatusBadRequest, errors.New("not_found")
+	}
+
+	if err := s.deleteUserTokens(r.Context(), username, ""); err != nil {
+		return http.StatusInternalServerError, err
 	}
 
 	return http.StatusOK, nil

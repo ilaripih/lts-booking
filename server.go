@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -32,12 +33,17 @@ const (
 type apiHandlerFunc func(http.ResponseWriter, *http.Request, map[string]any, *sessions.Session) (int, error)
 
 type Server struct {
-	db         *mongo.Database
-	store      *sessions.CookieStore
-	loc        *time.Location
-	appDir     string
-	bcryptCost int
-	bookMu     sync.Mutex
+	db               *mongo.Database
+	store            *sessions.CookieStore
+	loc              *time.Location
+	appDir           string
+	bcryptCost       int
+	bookMu           sync.Mutex
+	mailer           EmailSender
+	baseURL          string
+	now              func() time.Time
+	activationTTL    time.Duration
+	passwordResetTTL time.Duration
 }
 
 func NewServer(db *mongo.Database, sessionSecret []byte, loc *time.Location, appDir string) *Server {
@@ -49,11 +55,15 @@ func NewServer(db *mongo.Database, sessionSecret []byte, loc *time.Location, app
 		SameSite: http.SameSiteLaxMode,
 	}
 	return &Server{
-		db:         db,
-		store:      store,
-		loc:        loc,
-		appDir:     appDir,
-		bcryptCost: defaultBcryptCost,
+		db:               db,
+		store:            store,
+		loc:              loc,
+		appDir:           appDir,
+		bcryptCost:       defaultBcryptCost,
+		mailer:           NewStdoutEmailSender(os.Stdout, defaultEmailFrom),
+		now:              time.Now,
+		activationTTL:    defaultActivationTokenTTL,
+		passwordResetTTL: defaultPasswordResetTokenTTL,
 	}
 }
 
@@ -61,7 +71,12 @@ func (s *Server) Routes() http.Handler {
 	apiMux := http.NewServeMux()
 
 	// Authentication & session endpoints
-	apiMux.HandleFunc("POST /api/signup", s.apiHandler(s.signupHandler, authNone, "username", "password"))
+	apiMux.HandleFunc("POST /api/signup", s.apiHandler(s.signupHandler, authNone, "username", "email"))
+	apiMux.HandleFunc("POST /api/verify_token", s.apiHandler(s.verifyTokenHandler, authNone, "token", "purpose"))
+	apiMux.HandleFunc("POST /api/activate", s.apiHandler(s.activateAccountHandler, authNone, "token", "password"))
+	apiMux.HandleFunc("POST /api/forgot_password", s.apiHandler(s.forgotPasswordHandler, authNone, "email"))
+	apiMux.HandleFunc("POST /api/reset_password", s.apiHandler(s.resetPasswordHandler, authNone, "token", "password"))
+	apiMux.HandleFunc("POST /api/resend_activation", s.apiHandler(s.resendActivationHandler, authAdmin, "username"))
 	apiMux.HandleFunc("POST /api/login", s.apiHandler(s.loginHandler, authNone, "username", "password"))
 	apiMux.HandleFunc("POST /api/logout", s.logoutHandler)
 	apiMux.HandleFunc("POST /api/session", s.sessionHandler)

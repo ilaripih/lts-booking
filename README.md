@@ -35,6 +35,20 @@ docker compose up --build
 - **MongoDB 9** via the official `go.mongodb.org/mongo-driver/v2` driver with optimized compound & sparse indexes
 - **Sessions & Crypto**: `github.com/gorilla/sessions` (`v1.4.0`, stdlib `r.Context()`) and `golang.org/x/crypto`
 
+### Email (SMTP & Dev Mode)
+
+Account activation and password reset emails are sent via SMTP when `SMTP_HOST` is configured. When `SMTP_HOST` is unset (such as in the default `docker compose` dev setup), outgoing emails — including activation and password reset links — are printed directly to the backend stdout.
+
+| Environment Variable   | Default                                     | Description                                                        |
+| ---------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
+| `LTS_BOOKING_BASE_URL` | `https://<LTS_BOOKING_DOMAIN>` or request   | Public base URL used for activation and password reset links       |
+| `SMTP_HOST`            | *(unset — prints to stdout)*                | SMTP server hostname                                               |
+| `SMTP_PORT`            | `587`                                       | SMTP server port                                                   |
+| `SMTP_USERNAME`        | *(unset)*                                   | Optional SMTP authentication username                              |
+| `SMTP_PASSWORD`        | *(unset)*                                   | Optional SMTP authentication password                              |
+| `SMTP_FROM`            | `noreply@<LTS_BOOKING_DOMAIN>` or localhost | Sender address (e.g. `LTS Ajanvaraus <noreply@example.fi>`)        |
+| `SMTP_TLS`             | `tls` on port `465`, otherwise `starttls`   | TLS mode: `starttls`, `tls` (implicit TLS/SMTPS), or `none`        |
+
 ### Backend Tests, Linting & Security Checks
 
 Run the backend test suite (requires a running MongoDB 9 instance, configurable via `TEST_MONGO_URL`):

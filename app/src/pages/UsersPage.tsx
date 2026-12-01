@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   FormControlLabel,
   Link as MuiLink,
   Stack,
@@ -133,9 +134,19 @@ export function UsersPage() {
       minWidth: 140,
       sortable: true,
       renderCell: (params) => (
-        <MuiLink component={RouterLink} to={`/user/${params.row.username}`} underline="hover">
-          {params.row.username}
-        </MuiLink>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <MuiLink component={RouterLink} to={`/user/${params.row.username}`} underline="hover">
+            {params.row.username}
+          </MuiLink>
+          {params.row.pending_activation && (
+            <Chip
+              label={t("user.statusPendingActivation")}
+              size="small"
+              color="warning"
+              variant="outlined"
+            />
+          )}
+        </Stack>
       ),
     },
     {
