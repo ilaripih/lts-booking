@@ -145,14 +145,32 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, filepath.Join(s.appDir, "index.html"))
 }
 
+func (s *Server) loadSession(w http.ResponseWriter, r *http.Request) *sessions.Session {
+	sess, err := s.store.Get(r, sessionName)
+	if err == nil {
+		return sess
+	}
+
+	slog.Warn("ignoring invalid session cookie", "path", r.URL.Path, "remote", r.RemoteAddr, "err", err)
+	if sess == nil {
+		sess, _ = s.store.New(r, sessionName)
+	}
+	if w != nil {
+		http.SetCookie(w, &http.Cookie{
+			Name:     sessionName,
+			Value:    "",
+			Path:     "/",
+			MaxAge:   -1,
+			HttpOnly: true,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+	return sess
+}
+
 func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		sess, err := s.store.Get(r, sessionName)
-		if err != nil {
-			slog.Error("session load failed", "path", r.URL.Path, "remote", r.RemoteAddr, "err", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
+		sess := s.loadSession(w, r)
 		if auth != authNone {
 			username := sessionUsername(sess)
 			if username == "" {

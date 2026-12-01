@@ -184,11 +184,7 @@ func (s *Server) sendPasswordResetEmail(ctx context.Context, r *http.Request, us
 }
 
 func (s *Server) saveSession(w http.ResponseWriter, r *http.Request, user *User) error {
-	sess, err := s.store.Get(r, sessionName)
-	if err != nil {
-		log.Println("Could not get user session:", err)
-		return err
-	}
+	sess := s.loadSession(nil, r)
 
 	sess.Values["username"] = user.Username
 	sess.Values["name"] = user.Name
@@ -839,12 +835,7 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 }
 
 func (s *Server) logoutHandler(w http.ResponseWriter, r *http.Request) {
-	sess, err := s.store.Get(r, sessionName)
-	if err != nil {
-		log.Println("Could not get user session:", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	sess := s.loadSession(nil, r)
 
 	username := sessionUsername(sess)
 
@@ -869,12 +860,7 @@ func (s *Server) logoutHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sessionHandler(w http.ResponseWriter, r *http.Request) {
-	session, err := s.store.Get(r, sessionName)
-	if err != nil {
-		log.Println("Could not get user session:", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	session := s.loadSession(w, r)
 
 	m := make(map[string]any)
 	if sessionUsername(session) != "" {
