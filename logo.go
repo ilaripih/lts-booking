@@ -242,12 +242,7 @@ func (s *Server) faviconHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) uploadLogoHandler(w http.ResponseWriter, r *http.Request) {
-	sess, err := s.store.Get(r, sessionName)
-	if err != nil {
-		slog.Error("session load failed", "path", r.URL.Path, "remote", r.RemoteAddr, "err", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	sess := s.loadSession(w, r)
 	username := sessionUsername(sess)
 	if username == "" || !isAdminSession(sess) {
 		s.recordAudit(r.Context(), r, auditEvent{

@@ -302,3 +302,71 @@ func TestParamHelpersAndPanicRecovery(t *testing.T) {
 		t.Fatalf("panic recovery status = %d, want 500", rr.Code)
 	}
 }
+
+func TestInvalidSessionCookieHandling(t *testing.T) {
+	env := newTestEnv(t)
+	env.seedUser(User{Username: "cookieuser", Name: "Cookie User"}, "secret123456")
+
+	setStaleCookie := func(c *testClient) {
+		u, err := url.Parse(env.ts.URL)
+		if err != nil {
+			t.Fatalf("parse url: %v", err)
+		}
+		c.http.Jar.SetCookies(u, []*http.Cookie{
+			{Name: sessionName, Value: "stale-or-rotated-secret-cookie-value"},
+		})
+	}
+
+	// Public endpoint succeeds and clears the stale cookie instead of returning 500.
+	c1 := env.newClient()
+	setStaleCookie(c1)
+	resp, _ := c1.postJSON("/api/courts", map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/courts with stale cookie status = %d, want 200", resp.StatusCode)
+	}
+	cleared := false
+	for _, sc := range resp.Header.Values("Set-Cookie") {
+		if strings.HasPrefix(sc, sessionName+"=;") && strings.Contains(sc, "Max-Age=0") {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Fatalf("expected stale session cookie to be cleared, got Set-Cookie: %v", resp.Header.Values("Set-Cookie"))
+	}
+
+	// /api/session returns empty JSON object instead of 500.
+	c2 := env.newClient()
+	setStaleCookie(c2)
+	resp, body := c2.postJSON("/api/session", map[string]any{})
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != "{}" {
+		t.Fatalf("POST /api/session with stale cookie = (%d, %q), want (200, {})", resp.StatusCode, body)
+	}
+
+	// Authenticated endpoint returns 401 unauthorized instead of 500.
+	c3 := env.newClient()
+	setStaleCookie(c3)
+	resp, _ = c3.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("POST /api/user_details with stale cookie status = %d, want 401", resp.StatusCode)
+	}
+
+	// /api/logout succeeds and clears the stale cookie.
+	c4 := env.newClient()
+	setStaleCookie(c4)
+	resp, _ = c4.postJSON("/api/logout", map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/logout with stale cookie status = %d, want 200", resp.StatusCode)
+	}
+
+	// /api/login succeeds even when the client sends a stale cookie, and establishes a valid session.
+	c5 := env.newClient()
+	setStaleCookie(c5)
+	resp, _ = c5.postJSON("/api/login", map[string]any{"username": "cookieuser", "password": "secret123456"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/login with stale cookie status = %d, want 200", resp.StatusCode)
+	}
+	resp, body = c5.postJSON("/api/session", map[string]any{})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"cookieuser"`) {
+		t.Fatalf("POST /api/session after re-login = (%d, %q), want cookieuser", resp.StatusCode, body)
+	}
+}

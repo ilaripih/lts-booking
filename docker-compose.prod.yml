@@ -1,0 +1,38 @@
+services:
+  mongo:
+    image: mongo:9
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "${LTS_BOOKING_BIND:-127.0.0.1:8081}:8080"
+    environment:
+      - MONGO_URL=mongodb://mongo:27017/lts-booking
+      - LTS_BOOKING_PORT=8080
+      - LTS_BOOKING_BASE_URL=${LTS_BOOKING_BASE_URL:-}
+      - SESSION_SECRET=${SESSION_SECRET:?SESSION_SECRET must be set}
+      - TZ=${TZ:-Europe/Helsinki}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      - SMTP_TLS=${SMTP_TLS:-}
+
+volumes:
+  mongo-data:
