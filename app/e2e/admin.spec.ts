@@ -30,6 +30,17 @@ test.describe("Admin Management Views", () => {
     await expect(page.getByRole("heading", { name: "Käyttäjän tiedot" })).toBeVisible();
     await expect(page.getByText("LTS-101")).toBeVisible();
     await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+    const userCardBox = await page.locator("main .MuiCard-root").first().boundingBox();
+    const userGridBox = await page.locator(".MuiDataGrid-root").first().boundingBox();
+    expect(userCardBox).not.toBeNull();
+    expect(userGridBox).not.toBeNull();
+    if (userCardBox && userGridBox) {
+      const gapToCardBottom =
+        userCardBox.y + userCardBox.height - (userGridBox.y + userGridBox.height);
+      expect(gapToCardBottom).toBeGreaterThanOrEqual(20);
+      expect(gapToCardBottom).toBeLessThanOrEqual(36);
+    }
+
     await page.getByRole("button", { name: "Mene seuraavalle sivulle" }).click();
     await expect(page.getByText(/^26–\d+ \/ \d+$/)).toBeVisible();
     await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();

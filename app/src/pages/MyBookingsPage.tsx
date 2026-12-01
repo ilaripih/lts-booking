@@ -135,7 +135,7 @@ export function MyBookingsPage() {
         )}
 
         {isAdmin ? (
-          <Stack spacing={4}>
+          <Stack spacing={4} sx={{ flex: 1, minHeight: 0 }}>
             <Box component="section" aria-labelledby="weekly-bookings-heading">
               <Typography id="weekly-bookings-heading" variant="h2" sx={{ mb: 1.5 }}>
                 {t("booking.myWeeklyBookings")}
@@ -157,24 +157,44 @@ export function MyBookingsPage() {
               </Box>
             </Box>
 
-            <Box component="section" aria-labelledby="oneoff-bookings-heading">
+            <Box
+              component="section"
+              aria-labelledby="oneoff-bookings-heading"
+              sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
+            >
               <Typography id="oneoff-bookings-heading" variant="h2" sx={{ mb: 1.5 }}>
                 {t("booking.oneOffBookings")}
               </Typography>
-              <Box sx={{ height: 520, width: "100%", display: "flex", flexDirection: "column" }}>
-                <BookingsDataGrid
-                  query={{
-                    my_bookings: true,
-                    booking_type: "one-off",
-                    exclude_children: true,
+              <Box
+                sx={{
+                  flex: 1,
+                  minHeight: 400,
+                  width: "100%",
+                  position: "relative",
+                }}
+              >
+                <Box
+                  sx={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    flexDirection: "column",
                   }}
-                  reloadToken={oneOffReloadToken}
-                  showCustomer
-                  extraColumns={[makeCancelColumn("oneOff")]}
-                  ariaLabel={t("booking.oneOffBookings")}
-                  onError={setOneOffError}
-                  onPageLoaded={() => setNowMs(Date.now())}
-                />
+                >
+                  <BookingsDataGrid
+                    query={{
+                      my_bookings: true,
+                      booking_type: "one-off",
+                      exclude_children: true,
+                    }}
+                    reloadToken={oneOffReloadToken}
+                    showCustomer
+                    extraColumns={[makeCancelColumn("oneOff")]}
+                    ariaLabel={t("booking.oneOffBookings")}
+                    onError={setOneOffError}
+                    onPageLoaded={() => setNowMs(Date.now())}
+                  />
+                </Box>
               </Box>
             </Box>
           </Stack>

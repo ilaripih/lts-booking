@@ -145,8 +145,23 @@ export function UserPage() {
     : [];
 
   return (
-    <Card sx={{ minHeight: FULL_HEIGHT_PAGE_CARD_HEIGHT }}>
-      <CardContent sx={{ p: { xs: 2, sm: 3.5 } }}>
+    <Card
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        minHeight: FULL_HEIGHT_PAGE_CARD_HEIGHT,
+      }}
+    >
+      <CardContent
+        sx={{
+          p: { xs: 2, sm: 3.5 },
+          "&:last-child": { pb: { xs: 2, sm: 3.5 } },
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
         {displayedError && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
             {translateError(t, displayedError)}
@@ -165,7 +180,7 @@ export function UserPage() {
         ) : !user ? (
           <Typography color="text.secondary">{t("errors.not_found")}</Typography>
         ) : (
-          <Stack spacing={4}>
+          <Stack spacing={4} sx={{ flex: 1, minHeight: 0 }}>
             <Box component="section" aria-labelledby="user-details-heading">
               <Typography id="user-details-heading" variant="h1" sx={{ mb: 2 }}>
                 {t("user.userDetails")}
@@ -234,22 +249,42 @@ export function UserPage() {
               )}
             </Box>
 
-            <Box component="section" aria-labelledby="user-bookings-heading">
+            <Box
+              component="section"
+              aria-labelledby="user-bookings-heading"
+              sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
+            >
               <Typography id="user-bookings-heading" variant="h2" sx={{ mb: 2 }}>
                 {t("booking.bookings")}
               </Typography>
-              <Box sx={{ height: 520, width: "100%", display: "flex", flexDirection: "column" }}>
-                <BookingsDataGrid
-                  query={{
-                    username: user.username,
-                    exclude_children: true,
+              <Box
+                sx={{
+                  flex: 1,
+                  minHeight: 400,
+                  width: "100%",
+                  position: "relative",
+                }}
+              >
+                <Box
+                  sx={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    flexDirection: "column",
                   }}
-                  showCustomer={isAdminUser}
-                  showPayment
-                  paidAtFormat="dateTime"
-                  ariaLabel={t("booking.bookings")}
-                  onError={setBookingsError}
-                />
+                >
+                  <BookingsDataGrid
+                    query={{
+                      username: user.username,
+                      exclude_children: true,
+                    }}
+                    showCustomer={isAdminUser}
+                    showPayment
+                    paidAtFormat="dateTime"
+                    ariaLabel={t("booking.bookings")}
+                    onError={setBookingsError}
+                  />
+                </Box>
               </Box>
             </Box>
           </Stack>
