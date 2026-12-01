@@ -37,12 +37,19 @@ describe("LoginPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows signup button only when open_registration is enabled", async () => {
+  it("shows signup link only when open_registration is enabled and always shows forgot password link", async () => {
     vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: true }));
 
     renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
 
-    expect(await screen.findByRole("button", { name: "Rekisteröidy" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Rekisteröidy" })).toHaveAttribute(
+      "href",
+      "/signup",
+    );
+    expect(screen.getByRole("link", { name: "Unohditko salasanan?" })).toHaveAttribute(
+      "href",
+      "/forgot-password",
+    );
   });
 
   it("renders custom logo on login page when logo_version is set", async () => {

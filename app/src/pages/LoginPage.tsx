@@ -7,13 +7,15 @@ import {
   Card,
   CardContent,
   CircularProgress,
+  Divider,
+  Link as MuiLink,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useLocation } from "react-router";
+import { Link as RouterLink, Navigate, useLocation } from "react-router";
 import { api, getErrorCode, getLogoUrl } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
@@ -104,7 +106,8 @@ export function LoginPage() {
     setUser(loggedInUser);
   }
 
-  async function submitAuth(mode: "login" | "signup") {
+  async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const trimmedUser = username.trim();
     if (!trimmedUser || !password) {
       setError("missing_parameter");
@@ -114,21 +117,13 @@ export function LoginPage() {
     setSubmitting(true);
     setError("");
     try {
-      const result =
-        mode === "login"
-          ? await api.login(trimmedUser, password)
-          : await api.signup(trimmedUser, password);
+      const result = await api.login(trimmedUser, password);
       handleSuccess(result);
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
       setSubmitting(false);
     }
-  }
-
-  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void submitAuth("login");
   }
 
   return (
@@ -151,15 +146,9 @@ export function LoginPage() {
           </Box>
         )}
 
-        <Typography variant="h1" sx={{ mb: 1.5 }}>
-          {t("auth.loginOrSignUp")}
+        <Typography variant="h1" sx={{ mb: 2.5 }}>
+          {t("auth.login")}
         </Typography>
-
-        {openRegistration && (
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-            {t("auth.loginRegisterHelp")}
-          </Typography>
-        )}
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
@@ -167,7 +156,7 @@ export function LoginPage() {
           </Alert>
         )}
 
-        <Box component="form" onSubmit={handleFormSubmit} noValidate>
+        <Box component="form" onSubmit={(e) => void handleFormSubmit(e)} noValidate>
           <Stack spacing={2.5}>
             <TextField
               id="username"
@@ -191,7 +180,17 @@ export function LoginPage() {
               disabled={submitting}
             />
 
-            <Stack direction="row" spacing={1.5} useFlexGap sx={{ pt: 0.5, flexWrap: "wrap" }}>
+            <Stack
+              direction="row"
+              spacing={1.5}
+              useFlexGap
+              sx={{
+                pt: 0.5,
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
               <Button
                 type="submit"
                 variant="contained"
@@ -200,20 +199,42 @@ export function LoginPage() {
               >
                 {t("nav.login")}
               </Button>
-              {openRegistration && (
-                <Button
-                  type="button"
-                  variant="outlined"
-                  startIcon={<PersonAddIcon aria-hidden="true" />}
-                  disabled={submitting}
-                  onClick={() => void submitAuth("signup")}
-                >
-                  {t("auth.signUp")}
-                </Button>
-              )}
+              <MuiLink
+                component={RouterLink}
+                to="/forgot-password"
+                variant="body2"
+                underline="hover"
+              >
+                {t("auth.forgotPassword")}
+              </MuiLink>
             </Stack>
           </Stack>
         </Box>
+
+        {openRegistration && (
+          <>
+            <Divider sx={{ my: 2.5 }} />
+            <Stack
+              direction="row"
+              spacing={1.5}
+              useFlexGap
+              sx={{ flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}
+            >
+              <Typography variant="body2" color="text.secondary">
+                {t("auth.loginRegisterHelp")}
+              </Typography>
+              <Button
+                component={RouterLink}
+                to="/signup"
+                variant="outlined"
+                size="small"
+                startIcon={<PersonAddIcon aria-hidden="true" />}
+              >
+                {t("auth.signUp")}
+              </Button>
+            </Stack>
+          </>
+        )}
       </CardContent>
     </Card>
   );

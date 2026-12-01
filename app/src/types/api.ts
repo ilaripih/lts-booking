@@ -17,8 +17,11 @@ export interface SessionUser {
 export interface User extends SessionUser {
   created_at: string;
   disabled: boolean;
+  pending_activation?: boolean;
   custom: CustomField[];
 }
+
+export type TokenPurpose = "activation" | "password_reset";
 
 export interface Court {
   _id: string;

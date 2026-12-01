@@ -82,6 +82,29 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 					{Key: "custom.value", Value: 1},
 				},
 			},
+			// Non-unique index to speed up email lookups for password reset requests.
+			{
+				Keys: bson.D{{Key: "email", Value: 1}},
+			},
+		},
+		"auth_tokens": {
+			// Unique lookup by SHA-256 hash of single-use activation and password reset tokens.
+			{
+				Keys:    bson.D{{Key: "token_hash", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			// Optimizes invalidation/cleanup of prior tokens for a user and purpose.
+			{
+				Keys: bson.D{
+					{Key: "username", Value: 1},
+					{Key: "purpose", Value: 1},
+				},
+			},
+			// Automatically garbage-collects expired tokens.
+			{
+				Keys:    bson.D{{Key: "expires_at", Value: 1}},
+				Options: options.Index().SetExpireAfterSeconds(0),
+			},
 		},
 		"courts": {
 			// Enforces unique court names.

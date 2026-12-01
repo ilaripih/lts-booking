@@ -185,23 +185,33 @@ func TestUserProfileUpdateAndUniqueRestrictedFields(t *testing.T) {
 func TestUserPasswordManagement(t *testing.T) {
 	env := newTestEnv(t)
 	env.seedUser(User{Username: "admin", Name: "Admin", Level: "admin"}, "admin123")
+	// Existing shorter password (< 12 chars) must continue to work for login and current_password verification.
 	env.seedUser(User{Username: "matti", Name: "Matti"}, "oldpass123")
 
 	matti := env.newClient()
 	matti.login("matti", "oldpass123")
 
-	// Too short password rejected.
+	// Too short password (< 12 chars) rejected.
 	resp, body := matti.postJSON("/api/update_user_password", map[string]any{
 		"current_password": "oldpass123",
-		"new_password":     "123",
+		"new_password":     "elevenchars",
 	})
 	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "short_password" {
 		t.Fatalf("short password = (%d, %q)", resp.StatusCode, body)
 	}
 
+	// Password longer than 72 bytes (bcrypt limit) rejected.
+	resp, body = matti.postJSON("/api/update_user_password", map[string]any{
+		"current_password": "oldpass123",
+		"new_password":     strings.Repeat("a", 73),
+	})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "password_too_long" {
+		t.Fatalf("too long password = (%d, %q)", resp.StatusCode, body)
+	}
+
 	// Missing current password rejected.
 	resp, _ = matti.postJSON("/api/update_user_password", map[string]any{
-		"new_password": "newpass123",
+		"new_password": "newstrongpass12",
 	})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("missing current_password = %d, want 400", resp.StatusCode)
@@ -210,26 +220,34 @@ func TestUserPasswordManagement(t *testing.T) {
 	// Wrong current password rejected.
 	resp, body = matti.postJSON("/api/update_user_password", map[string]any{
 		"current_password": "wrongpass",
-		"new_password":     "newpass123",
+		"new_password":     "newstrongpass12",
 	})
 	if resp.StatusCode != http.StatusUnauthorized || strings.TrimSpace(body) != "invalid_current_password" {
 		t.Fatalf("wrong current_password = (%d, %q)", resp.StatusCode, body)
 	}
 
-	// Successful self password change.
+	// Successful self password change from short legacy password to 12-char password.
 	resp, body = matti.postJSON("/api/update_user_password", map[string]any{
 		"current_password": "oldpass123",
-		"new_password":     "newpass123",
+		"new_password":     "twelvechars!",
 	})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("self password update = (%d, %s)", resp.StatusCode, body)
 	}
 	checkClient := env.newClient()
-	checkClient.login("matti", "newpass123")
+	checkClient.login("matti", "twelvechars!")
 
-	// Admin resets another user's password without current_password.
+	// Admin resets another user's password without current_password (must also be >= 12 chars).
 	admin := env.newClient()
 	admin.login("admin", "admin123")
+	resp, body = admin.postJSON("/api/update_user_password", map[string]any{
+		"username":     "matti",
+		"new_password": "shortreset",
+	})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "short_password" {
+		t.Fatalf("admin short reset = (%d, %q)", resp.StatusCode, body)
+	}
+
 	resp, body = admin.postJSON("/api/update_user_password", map[string]any{
 		"username":     "matti",
 		"new_password": "adminreset123",

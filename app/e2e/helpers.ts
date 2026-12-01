@@ -21,10 +21,16 @@ export function attachErrorCollectors(page: Page) {
   });
 
   return {
-    expectClean(options?: { allowUnauthorized?: boolean }) {
-      const filteredConsole = options?.allowUnauthorized
-        ? consoleErrors.filter((msg) => !msg.includes("401 (Unauthorized)"))
-        : consoleErrors;
+    expectClean(options?: { allowUnauthorized?: boolean; allowBadRequest?: boolean }) {
+      const filteredConsole = consoleErrors.filter((msg) => {
+        if (options?.allowUnauthorized && msg.includes("401 (Unauthorized)")) {
+          return false;
+        }
+        if (options?.allowBadRequest && msg.includes("400 (Bad Request)")) {
+          return false;
+        }
+        return true;
+      });
       expect(filteredConsole).toEqual([]);
       expect(pageErrors).toEqual([]);
     },

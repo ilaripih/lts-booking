@@ -6,6 +6,11 @@ import { useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
+import {
+  MIN_PASSWORD_LENGTH,
+  passwordCharacterCount,
+  validateNewPassword,
+} from "../utils/password";
 
 export function ChangePasswordPage() {
   const { user } = useApp();
@@ -14,6 +19,7 @@ export function ChangePasswordPage() {
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
   const [saving, setSaving] = useState(false);
@@ -23,13 +29,19 @@ export function ChangePasswordPage() {
     setError("");
     setSuccess("");
 
-    if (!currentPassword || !newPassword) {
+    if (!currentPassword || !newPassword || !confirmPassword) {
       setError("missing_parameter");
       return;
     }
 
-    if (newPassword.length < 6) {
-      setError("short_password");
+    const passwordErr = validateNewPassword(newPassword);
+    if (passwordErr) {
+      setError(passwordErr);
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError("passwords_do_not_match");
       return;
     }
 
@@ -41,6 +53,7 @@ export function ChangePasswordPage() {
       });
       setCurrentPassword("");
       setNewPassword("");
+      setConfirmPassword("");
       setSuccess("auth.passwordUpdated");
     } catch (err) {
       setError(getErrorCode(err));
@@ -48,6 +61,8 @@ export function ChangePasswordPage() {
       setSaving(false);
     }
   }
+
+  const charCount = passwordCharacterCount(newPassword);
 
   return (
     <Card sx={{ maxWidth: 480, mx: "auto" }}>
@@ -89,7 +104,21 @@ export function ChangePasswordPage() {
               required
               fullWidth
               autoComplete="new-password"
-              helperText={t("errors.short_password")}
+              helperText={`${t("errors.short_password")} (${t("auth.passwordLengthProgress", {
+                count: charCount,
+                min: MIN_PASSWORD_LENGTH,
+              })})`}
+              disabled={saving}
+            />
+            <TextField
+              id="confirm_password"
+              type="password"
+              label={t("auth.confirmPassword")}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+              fullWidth
+              autoComplete="new-password"
               disabled={saving}
             />
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ pt: 0.5, flexWrap: "wrap" }}>

@@ -172,6 +172,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (item.matchPrefix === "/court") {
       return location.pathname === "/courts" || location.pathname.startsWith("/court/");
     }
+    if (item.matchPrefix === "/login") {
+      return (
+        location.pathname === "/login" ||
+        location.pathname === "/signup" ||
+        location.pathname === "/forgot-password" ||
+        location.pathname === "/activate" ||
+        location.pathname === "/reset-password"
+      );
+    }
     return location.pathname.startsWith(item.matchPrefix);
   }
 

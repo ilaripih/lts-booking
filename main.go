@@ -50,6 +50,8 @@ func main() {
 	}
 
 	srv := NewServer(db, []byte(sessionSecret), loc, appDir)
+	srv.mailer = newEmailSenderFromEnv()
+	srv.baseURL = baseURLFromEnv()
 	handler := srv.Routes()
 
 	port := os.Getenv("LTS_BOOKING_PORT")
