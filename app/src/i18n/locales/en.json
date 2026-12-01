@@ -43,6 +43,7 @@
     "allBookings": "All bookings",
     "statistics": "Statistics",
     "customization": "Customization",
+    "auditLog": "Audit log",
     "help": "Help",
     "login": "Log in",
     "logout": "Log out"
@@ -247,6 +248,40 @@
       "6": "Saturday"
     }
   },
+  "auditLog": {
+    "title": "Audit log",
+    "startDateTime": "Start time",
+    "endDateTime": "End time",
+    "category": "Category",
+    "action": "Action",
+    "status": "Status",
+    "assetId": "Asset ID",
+    "message": "Message",
+    "ipAddress": "IP address",
+    "userAgent": "User agent",
+    "all": "All",
+    "exportCsv": "Export to CSV",
+    "noLogs": "No audit log entries",
+    "categories": {
+      "user": "User",
+      "court": "Court",
+      "court_category": "Court category",
+      "booking": "Booking",
+      "org": "Organization"
+    },
+    "actions": {
+      "login": "Login",
+      "logout": "Logout",
+      "create": "Create",
+      "update": "Update",
+      "delete": "Delete",
+      "move": "Move"
+    },
+    "statuses": {
+      "allowed": "Allowed",
+      "denied": "Denied"
+    }
+  },
   "help": {
     "title": "Help",
     "helpText": "Help text",
@@ -259,6 +294,7 @@
   "errors": {
     "invalid_email": "Invalid email address",
     "missing_parameter": "A required field was left empty",
+    "invalid_parameter": "Invalid parameter",
     "short_password": "Password must be at least 12 characters long",
     "password_too_long": "Password is too long (max 72 bytes)",
     "passwords_do_not_match": "Passwords do not match",

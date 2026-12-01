@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"log/slog"
 	"net/http"
@@ -208,11 +209,22 @@ func (s *Server) saveSession(w http.ResponseWriter, r *http.Request, user *User)
 func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	ctx := r.Context()
 	isAdmin := isAdminSession(sess)
+	actor := sessionUsername(sess)
 	settings, err := s.getSettings(ctx, isAdmin)
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
 	if !settings.OpenRegistration && !isAdmin {
+		attemptedUser, _ := paramString(m, "username")
+		attemptedUser = strings.TrimSpace(attemptedUser)
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryUser,
+			Action:   AuditActionCreate,
+			AssetID:  attemptedUser,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied user registration for %q: open registration is disabled", attemptedUser),
+		})
 		return http.StatusBadRequest, errors.New("open_registration_disallowed")
 	}
 
@@ -234,6 +246,9 @@ func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[str
 	if err != nil {
 		return http.StatusBadRequest, err
 	}
+	if !isAdmin {
+		actor = username
+	}
 
 	c := s.db.Collection("users")
 	count, err := c.CountDocuments(ctx, bson.M{"username": username})
@@ -241,6 +256,14 @@ func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[str
 		return http.StatusInternalServerError, err
 	}
 	if count > 0 {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryUser,
+			Action:   AuditActionCreate,
+			AssetID:  username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied user creation for %q: username already exists", username),
+		})
 		return http.StatusBadRequest, errors.New("user_already_exists")
 	}
 
@@ -255,6 +278,14 @@ func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[str
 	}
 	if _, err := c.InsertOne(ctx, &user); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   actor,
+				Category: AuditCategoryUser,
+				Action:   AuditActionCreate,
+				AssetID:  username,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Denied user creation for %q: username already exists", username),
+			})
 			return http.StatusBadRequest, errors.New("user_already_exists")
 		}
 		return http.StatusInternalServerError, err
@@ -270,6 +301,19 @@ func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[str
 		}
 		return http.StatusInternalServerError, errors.New("email_send_failed")
 	}
+
+	msg := fmt.Sprintf("User %q registered (%s)", username, email)
+	if isAdmin {
+		msg = fmt.Sprintf("Provisioned user %q (%s)", username, email)
+	}
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   actor,
+		Category: AuditCategoryUser,
+		Action:   AuditActionCreate,
+		AssetID:  username,
+		Status:   AuditStatusAllowed,
+		Message:  msg,
+	})
 
 	return writeJSON(w, &user)
 }
@@ -324,6 +368,12 @@ func (s *Server) activateAccountHandler(w http.ResponseWriter, r *http.Request, 
 	ctx := r.Context()
 	rawToken, ok := paramString(m, "token")
 	if !ok || rawToken == "" {
+		s.recordAudit(ctx, r, auditEvent{
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			Status:   AuditStatusDenied,
+			Message:  "Account activation failed: invalid or expired token",
+		})
 		return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 	}
 	password, ok := paramString(m, "password")
@@ -337,6 +387,12 @@ func (s *Server) activateAccountHandler(w http.ResponseWriter, r *http.Request, 
 	tok, err := s.lookupValidToken(ctx, rawToken, tokenPurposeActivation)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
+			s.recordAudit(ctx, r, auditEvent{
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				Status:   AuditStatusDenied,
+				Message:  "Account activation failed: invalid or expired token",
+			})
 			return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 		}
 		return http.StatusInternalServerError, err
@@ -345,14 +401,38 @@ func (s *Server) activateAccountHandler(w http.ResponseWriter, r *http.Request, 
 	user, err := s.getUser(ctx, tok.Username)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   tok.Username,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  tok.Username,
+				Status:   AuditStatusDenied,
+				Message:  "Account activation failed: invalid or expired token",
+			})
 			return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 		}
 		return http.StatusInternalServerError, err
 	}
 	if user.Disabled {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   user.Username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Account activation denied for %q: account disabled", user.Username),
+		})
 		return http.StatusUnauthorized, errors.New("account_disabled")
 	}
 	if !user.PendingActivation {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   user.Username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Account activation failed for %q: account already active", user.Username),
+		})
 		return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 	}
 
@@ -363,6 +443,14 @@ func (s *Server) activateAccountHandler(w http.ResponseWriter, r *http.Request, 
 
 	if err := s.consumeAuthToken(ctx, rawToken, tokenPurposeActivation); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   user.Username,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  user.Username,
+				Status:   AuditStatusDenied,
+				Message:  "Account activation failed: invalid or expired token",
+			})
 			return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 		}
 		return http.StatusInternalServerError, err
@@ -380,6 +468,15 @@ func (s *Server) activateAccountHandler(w http.ResponseWriter, r *http.Request, 
 	if res.MatchedCount == 0 {
 		return http.StatusNotFound, errors.New("not_found")
 	}
+
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   user.Username,
+		Category: AuditCategoryUser,
+		Action:   AuditActionUpdate,
+		AssetID:  user.Username,
+		Status:   AuditStatusAllowed,
+		Message:  fmt.Sprintf("Activated user account %q", user.Username),
+	})
 
 	user.PendingActivation = false
 	return writeJSON(w, user)
@@ -421,19 +518,55 @@ func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m
 		return writeJSON(w, map[string]any{})
 	}
 
+	if len(users) == 0 {
+		s.recordAudit(ctx, r, auditEvent{
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  email,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Forgot password requested for unknown email %q", email),
+		})
+	}
+
 	for i := range users {
 		u := &users[i]
 		if u.Disabled {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   u.Username,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  u.Username,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Forgot password ignored for disabled user %q", u.Username),
+			})
 			continue
 		}
 		if u.PendingActivation {
 			if err := s.sendActivationEmail(ctx, r, u, settings.SystemName, lang); err != nil {
 				slog.Error("failed to resend activation email during forgot password", "username", u.Username, "err", err)
+			} else {
+				s.recordAudit(ctx, r, auditEvent{
+					UserID:   u.Username,
+					Category: AuditCategoryUser,
+					Action:   AuditActionUpdate,
+					AssetID:  u.Username,
+					Status:   AuditStatusAllowed,
+					Message:  fmt.Sprintf("Forgot password requested for pending user %q; resent activation email", u.Username),
+				})
 			}
 			continue
 		}
 		if err := s.sendPasswordResetEmail(ctx, r, u, settings.SystemName, lang); err != nil {
 			slog.Error("failed to send password reset email", "username", u.Username, "err", err)
+		} else {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   u.Username,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  u.Username,
+				Status:   AuditStatusAllowed,
+				Message:  fmt.Sprintf("Sent password reset email for user %q", u.Username),
+			})
 		}
 	}
 
@@ -444,6 +577,12 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 	ctx := r.Context()
 	rawToken, ok := paramString(m, "token")
 	if !ok || rawToken == "" {
+		s.recordAudit(ctx, r, auditEvent{
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			Status:   AuditStatusDenied,
+			Message:  "Password reset failed: invalid or expired token",
+		})
 		return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 	}
 	password, ok := paramString(m, "password")
@@ -457,6 +596,12 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 	tok, err := s.lookupValidToken(ctx, rawToken, tokenPurposePasswordReset)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
+			s.recordAudit(ctx, r, auditEvent{
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				Status:   AuditStatusDenied,
+				Message:  "Password reset failed: invalid or expired token",
+			})
 			return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 		}
 		return http.StatusInternalServerError, err
@@ -465,14 +610,38 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 	user, err := s.getUser(ctx, tok.Username)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   tok.Username,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  tok.Username,
+				Status:   AuditStatusDenied,
+				Message:  "Password reset failed: invalid or expired token",
+			})
 			return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 		}
 		return http.StatusInternalServerError, err
 	}
 	if user.Disabled {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   user.Username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Password reset denied for %q: account disabled", user.Username),
+		})
 		return http.StatusUnauthorized, errors.New("account_disabled")
 	}
 	if user.PendingActivation {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   user.Username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Password reset denied for %q: account not activated", user.Username),
+		})
 		return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 	}
 
@@ -483,6 +652,14 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 
 	if err := s.consumeAuthToken(ctx, rawToken, tokenPurposePasswordReset); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   user.Username,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  user.Username,
+				Status:   AuditStatusDenied,
+				Message:  "Password reset failed: invalid or expired token",
+			})
 			return http.StatusBadRequest, errors.New("invalid_or_expired_token")
 		}
 		return http.StatusInternalServerError, err
@@ -498,11 +675,21 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 		return http.StatusNotFound, errors.New("not_found")
 	}
 
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   user.Username,
+		Category: AuditCategoryUser,
+		Action:   AuditActionUpdate,
+		AssetID:  user.Username,
+		Status:   AuditStatusAllowed,
+		Message:  fmt.Sprintf("Reset password for user %q via reset token", user.Username),
+	})
+
 	return writeJSON(w, map[string]any{})
 }
 
-func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	ctx := r.Context()
+	actor := sessionUsername(sess)
 	username, ok := paramString(m, "username")
 	if !ok || strings.TrimSpace(username) == "" {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
@@ -517,9 +704,25 @@ func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request,
 		return http.StatusInternalServerError, err
 	}
 	if !user.PendingActivation {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied resending activation email for %q: account already active", user.Username),
+		})
 		return http.StatusBadRequest, errors.New("already_activated")
 	}
 	if user.Disabled {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied resending activation email for %q: account disabled", user.Username),
+		})
 		return http.StatusBadRequest, errors.New("account_disabled")
 	}
 	if _, err := validateEmail(user.Email); err != nil {
@@ -536,36 +739,101 @@ func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request,
 		return http.StatusInternalServerError, errors.New("email_send_failed")
 	}
 
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   actor,
+		Category: AuditCategoryUser,
+		Action:   AuditActionUpdate,
+		AssetID:  user.Username,
+		Status:   AuditStatusAllowed,
+		Message:  fmt.Sprintf("Resent activation email for user %q", user.Username),
+	})
+
 	return writeJSON(w, map[string]any{})
 }
 
 func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+	ctx := r.Context()
 	username, ok := paramString(m, "username")
 	if !ok {
+		s.recordAudit(ctx, r, auditEvent{
+			Category: AuditCategoryUser,
+			Action:   AuditActionLogin,
+			Status:   AuditStatusDenied,
+			Message:  "Login failed: invalid credentials",
+		})
 		return http.StatusUnauthorized, errors.New("invalid_credentials")
 	}
 	password, ok := paramString(m, "password")
 	if !ok {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionLogin,
+			AssetID:  username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Login failed for %q: invalid credentials", username),
+		})
 		return http.StatusUnauthorized, errors.New("invalid_credentials")
 	}
 
-	user, err := s.getUser(r.Context(), username)
+	user, err := s.getUser(ctx, username)
 	if err != nil {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionLogin,
+			AssetID:  username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Login failed for %q: invalid credentials", username),
+		})
 		return http.StatusUnauthorized, errors.New("invalid_credentials")
 	}
 	if user.PendingActivation {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   user.Username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionLogin,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Login denied for %q: account not activated", user.Username),
+		})
 		return http.StatusUnauthorized, errors.New("account_not_activated")
 	}
 	if !checkPasswordHash(password, user.Password) {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   user.Username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionLogin,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Login failed for %q: invalid credentials", user.Username),
+		})
 		return http.StatusUnauthorized, errors.New("invalid_credentials")
 	}
 	if user.Disabled {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   user.Username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionLogin,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Login denied for %q: account disabled", user.Username),
+		})
 		return http.StatusUnauthorized, errors.New("account_disabled")
 	}
 
 	if err := s.saveSession(w, r, user); err != nil {
 		return http.StatusInternalServerError, err
 	}
+
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   user.Username,
+		Category: AuditCategoryUser,
+		Action:   AuditActionLogin,
+		AssetID:  user.Username,
+		Status:   AuditStatusAllowed,
+		Message:  fmt.Sprintf("User %q logged in", user.Username),
+	})
 
 	return writeJSON(w, user)
 }
@@ -578,11 +846,25 @@ func (s *Server) logoutHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	username := sessionUsername(sess)
+
 	sess.Values = make(map[any]any)
 	sess.Options.MaxAge = -1
 	if err := sess.Save(r, w); err != nil {
 		log.Println("Could not save user session:", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if username != "" {
+		s.recordAudit(r.Context(), r, auditEvent{
+			UserID:   username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionLogout,
+			AssetID:  username,
+			Status:   AuditStatusAllowed,
+			Message:  fmt.Sprintf("User %q logged out", username),
+		})
 	}
 }
 

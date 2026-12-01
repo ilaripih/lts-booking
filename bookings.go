@@ -563,10 +563,24 @@ func (s *Server) redactBookingsForNonAdmin(ctx context.Context, bookings []Booki
 	return nil
 }
 
+func formatMinutesHHMM(minutes int) string {
+	return fmt.Sprintf("%02d:%02d", minutes/60, minutes%60)
+}
+
 func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	ctx := r.Context()
 	isAdmin := isAdminSession(sess)
+	myUsername := sessionUsername(sess)
 	if !isAdmin && !s.hasFullUserDetails(ctx, sess) {
+		courtIDStr, _ := paramString(m, "court_id")
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   myUsername,
+			Category: AuditCategoryBooking,
+			Action:   AuditActionCreate,
+			AssetID:  courtIDStr,
+			Status:   AuditStatusDenied,
+			Message:  "Booking denied: missing required user details",
+		})
 		return http.StatusUnauthorized, errors.New("missing_user_details")
 	}
 
@@ -604,6 +618,14 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 
 	now := time.Now()
 	if !begin.Before(end) || now.After(begin) {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   myUsername,
+			Category: AuditCategoryBooking,
+			Action:   AuditActionCreate,
+			AssetID:  courtID.Hex(),
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Booking denied for %s %s-%s: court unavailable", dateStr, formatMinutesHHMM(beginNum), formatMinutesHHMM(endNum)),
+		})
 		return http.StatusBadRequest, errors.New("court_unavailable")
 	}
 
@@ -647,7 +669,6 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 	s.bookMu.Lock()
 	defer s.bookMu.Unlock()
 
-	myUsername := sessionUsername(sess)
 	for _, cID := range courtIDs {
 		var targetCourt Court
 		if err := courtsCol.FindOne(ctx, bson.M{
@@ -655,10 +676,26 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 			fieldOpen:  bson.M{"$lte": beginNum},
 			fieldClose: bson.M{"$gte": endNum},
 		}).Decode(&targetCourt); err != nil {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   myUsername,
+				Category: AuditCategoryBooking,
+				Action:   AuditActionCreate,
+				AssetID:  courtID.Hex(),
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Booking denied for court %q (%s %s-%s): court unavailable", court.Name, dateStr, formatMinutesHHMM(beginNum), formatMinutesHHMM(endNum)),
+			})
 			return http.StatusBadRequest, errors.New("court_unavailable")
 		}
 
 		if !isAdmin && targetCourt.MaxBookingLength*60 < (endNum-beginNum) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   myUsername,
+				Category: AuditCategoryBooking,
+				Action:   AuditActionCreate,
+				AssetID:  courtID.Hex(),
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Booking denied for court %q (%s %s-%s): max booking length exceeded", court.Name, dateStr, formatMinutesHHMM(beginNum), formatMinutesHHMM(endNum)),
+			})
 			return http.StatusBadRequest, errors.New("max_booking_length_exceeded")
 		}
 
@@ -667,6 +704,14 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 			return http.StatusInternalServerError, err
 		}
 		if isBooked {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   myUsername,
+				Category: AuditCategoryBooking,
+				Action:   AuditActionCreate,
+				AssetID:  courtID.Hex(),
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Booking denied for court %q (%s %s-%s): court already booked", court.Name, dateStr, formatMinutesHHMM(beginNum), formatMinutesHHMM(endNum)),
+			})
 			return http.StatusBadRequest, errors.New("court_already_booked")
 		}
 
@@ -681,6 +726,14 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 				return http.StatusInternalServerError, err
 			}
 			if int(count) >= targetCourt.MaxBookings {
+				s.recordAudit(ctx, r, auditEvent{
+					UserID:   myUsername,
+					Category: AuditCategoryBooking,
+					Action:   AuditActionCreate,
+					AssetID:  courtID.Hex(),
+					Status:   AuditStatusDenied,
+					Message:  fmt.Sprintf("Booking denied for court %q (%s %s-%s): max bookings exceeded", court.Name, dateStr, formatMinutesHHMM(beginNum), formatMinutesHHMM(endNum)),
+				})
 				return http.StatusBadRequest, errors.New("max_bookings_exceeded")
 			}
 		}
@@ -712,11 +765,25 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 		}
 	}
 
+	msg := fmt.Sprintf("Booked court %q for %s %s-%s", court.Name, dateStr, formatMinutesHHMM(beginNum), formatMinutesHHMM(endNum))
+	if dayOfWeek >= 0 {
+		msg += " (recurring)"
+	}
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   myUsername,
+		Category: AuditCategoryBooking,
+		Action:   AuditActionCreate,
+		AssetID:  parentID.Hex(),
+		Status:   AuditStatusAllowed,
+		Message:  msg,
+	})
+
 	return http.StatusOK, nil
 }
 
 func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	ctx := r.Context()
+	actor := sessionUsername(sess)
 	idStr, ok := paramString(m, "_id")
 	if !ok {
 		return http.StatusNotFound, errors.New("not_found")
@@ -758,6 +825,15 @@ func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m 
 			return http.StatusNotFound, errors.New("not_found")
 		}
 
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryBooking,
+			Action:   AuditActionDelete,
+			AssetID:  id.Hex(),
+			Status:   AuditStatusAllowed,
+			Message:  fmt.Sprintf("Cancelled recurring booking occurrence on %s", dateStr),
+		})
+
 		return http.StatusOK, nil
 	}
 
@@ -774,7 +850,7 @@ func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m 
 
 	fields := bson.M{"_id": id}
 	if !isAdminSession(sess) {
-		fields["username"] = sessionUsername(sess)
+		fields["username"] = actor
 		fields["begin"] = bson.M{"$gt": time.Now().Add(time.Hour * time.Duration(court.CancellationPeriod))}
 	}
 
@@ -783,16 +859,37 @@ func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m 
 		return http.StatusInternalServerError, err
 	}
 	if res.DeletedCount == 0 {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryBooking,
+			Action:   AuditActionDelete,
+			AssetID:  id.Hex(),
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied cancelling booking on court %q (%s): unauthorized or past cancellation deadline", court.Name, booking.Begin.In(s.loc).Format("2006-01-02 15:04")),
+		})
 		return http.StatusBadRequest, errors.New("not_found")
 	}
 	if _, err := bookingsCol.DeleteMany(ctx, bson.M{"parent": id}); err != nil {
 		return http.StatusInternalServerError, err
 	}
 
+	msg := fmt.Sprintf("Cancelled booking on court %q (%s)", court.Name, booking.Begin.In(s.loc).Format("2006-01-02 15:04"))
+	if booking.Username != "" && booking.Username != actor {
+		msg += fmt.Sprintf(" for user %q", booking.Username)
+	}
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   actor,
+		Category: AuditCategoryBooking,
+		Action:   AuditActionDelete,
+		AssetID:  id.Hex(),
+		Status:   AuditStatusAllowed,
+		Message:  msg,
+	})
+
 	return http.StatusOK, nil
 }
 
-func (s *Server) setBookingPaymentHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) setBookingPaymentHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	ctx := r.Context()
 	idStr, ok := paramString(m, "_id")
 	if !ok {
@@ -803,10 +900,11 @@ func (s *Server) setBookingPaymentHandler(_ http.ResponseWriter, r *http.Request
 		return http.StatusNotFound, errors.New("not_found")
 	}
 
-	paymentType, ok := paramString(m, "payment_type")
+	rawPaymentType, ok := paramString(m, "payment_type")
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
 	}
+	paymentType := rawPaymentType
 
 	values := bson.M{}
 	if paymentType == "not_paid" {
@@ -818,7 +916,8 @@ func (s *Server) setBookingPaymentHandler(_ http.ResponseWriter, r *http.Request
 	values["payment_type"] = paymentType
 
 	var expiresAtPtr *time.Time
-	if expiresAtStr, ok := paramString(m, "expires_at"); ok && expiresAtStr != "" {
+	expiresAtStr, _ := paramString(m, "expires_at")
+	if expiresAtStr != "" {
 		expiresAt, err := time.ParseInLocation(dateTimeLayout, expiresAtStr+" 23:59:59", s.loc)
 		if err != nil {
 			return http.StatusBadRequest, err
@@ -840,6 +939,19 @@ func (s *Server) setBookingPaymentHandler(_ http.ResponseWriter, r *http.Request
 	if res.MatchedCount == 0 {
 		return http.StatusNotFound, errors.New("not_found")
 	}
+
+	msg := fmt.Sprintf("Updated booking payment status to %q", rawPaymentType)
+	if expiresAtStr != "" {
+		msg += fmt.Sprintf(" (expires %s)", expiresAtStr)
+	}
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   sessionUsername(sess),
+		Category: AuditCategoryBooking,
+		Action:   AuditActionUpdate,
+		AssetID:  id.Hex(),
+		Status:   AuditStatusAllowed,
+		Message:  msg,
+	})
 
 	return http.StatusOK, nil
 }

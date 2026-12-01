@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, getErrorCode, getLogoUrl } from "./client";
+import { api, ApiError, getAuditLogsCsvUrl, getErrorCode, getLogoUrl } from "./client";
 
 describe("api client", () => {
   afterEach(() => {
@@ -256,5 +256,89 @@ describe("api client", () => {
     );
 
     await expect(api.getUsersPageLink("https://evil.example/api/users")).rejects.toThrow(ApiError);
+  });
+
+  it("fetches cursor-paginated audit logs, follows cursor links, and builds CSV export URL", async () => {
+    const nextLink = "/api/audit_logs?limit=25&user_id=matti&after=tok1";
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            logs: [
+              {
+                _id: "a1",
+                timestamp: "2026-05-01T10:00:00Z",
+                user_agent: "Mozilla/5.0",
+                ip_address: "192.0.2.1",
+                user_id: "matti",
+                category: "user",
+                action: "login",
+                asset_id: "matti",
+                status: "allowed",
+                message: 'User "matti" logged in',
+              },
+            ],
+            limit: 25,
+            has_next: true,
+            has_prev: false,
+            next_cursor: "tok1",
+            links: { next: nextLink },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            logs: null,
+            limit: 25,
+            has_next: false,
+            has_prev: true,
+            links: null,
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const first = await api.getAuditLogsPage({
+      date_begin: "2026-05-01T00:00",
+      date_end: "2026-05-02T23:59",
+      user_id: "matti",
+      category: "user",
+      action: "login",
+      status: "allowed",
+      sort_desc: true,
+      limit: 25,
+    });
+    expect(first.logs).toHaveLength(1);
+    expect(first.links.next).toBe(nextLink);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/audit_logs?date_begin=2026-05-01T00%3A00&date_end=2026-05-02T23%3A59&user_id=matti&category=user&action=login&status=allowed&sort_desc=true&limit=25",
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+
+    const second = await api.getAuditLogsPageLink(nextLink);
+    expect(second.logs).toEqual([]);
+    expect(second.links).toEqual({});
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      nextLink,
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+
+    await expect(api.getAuditLogsPageLink("https://evil.example/api/audit_logs")).rejects.toThrow(
+      ApiError,
+    );
+
+    expect(getAuditLogsCsvUrl()).toBe("/api/audit_logs_csv");
+    expect(
+      getAuditLogsCsvUrl({
+        date_begin: "2026-05-01T00:00",
+        user_id: "matti",
+        status: "denied",
+      }),
+    ).toBe("/api/audit_logs_csv?date_begin=2026-05-01T00%3A00&user_id=matti&status=denied");
   });
 });

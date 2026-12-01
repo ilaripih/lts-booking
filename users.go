@@ -178,6 +178,14 @@ func (s *Server) updateUserHandler(w http.ResponseWriter, r *http.Request, m map
 		reqUsername = myUsername
 	}
 	if reqUsername != myUsername && !isAdmin {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   myUsername,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  reqUsername,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied updating user %q: insufficient permissions", reqUsername),
+		})
 		return http.StatusForbidden, errors.New("unauthorized")
 	}
 
@@ -210,6 +218,14 @@ func (s *Server) updateUserHandler(w http.ResponseWriter, r *http.Request, m map
 				return http.StatusBadRequest, errors.New("invalid_parameter")
 			}
 			if !isAdmin && restrictedFields[objName] {
+				s.recordAudit(ctx, r, auditEvent{
+					UserID:   myUsername,
+					Category: AuditCategoryUser,
+					Action:   AuditActionUpdate,
+					AssetID:  reqUsername,
+					Status:   AuditStatusDenied,
+					Message:  fmt.Sprintf("Denied setting restricted field %q for user %q", objName, reqUsername),
+				})
 				return http.StatusForbidden, fmt.Errorf("only admin can set %q", objName)
 			}
 			if objVal != "" {
@@ -247,6 +263,15 @@ func (s *Server) updateUserHandler(w http.ResponseWriter, r *http.Request, m map
 		}
 	}
 
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   myUsername,
+		Category: AuditCategoryUser,
+		Action:   AuditActionUpdate,
+		AssetID:  reqUsername,
+		Status:   AuditStatusAllowed,
+		Message:  fmt.Sprintf("Updated user details for %q", reqUsername),
+	})
+
 	return http.StatusOK, nil
 }
 
@@ -264,7 +289,8 @@ func (s *Server) updateUserPasswordHandler(_ http.ResponseWriter, r *http.Reques
 
 	checkCurrentPassword := true
 	isAdmin := isAdminSession(sess)
-	username := sessionUsername(sess)
+	actor := sessionUsername(sess)
+	username := actor
 	if isAdmin {
 		if targetUser, ok := paramString(m, "username"); ok && targetUser != "" {
 			username = targetUser
@@ -282,6 +308,14 @@ func (s *Server) updateUserPasswordHandler(_ http.ResponseWriter, r *http.Reques
 			return http.StatusInternalServerError, err
 		}
 		if !checkPasswordHash(currentPassword, user.Password) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   actor,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  username,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Password change failed for %q: invalid current password", username),
+			})
 			return http.StatusUnauthorized, errors.New("invalid_current_password")
 		}
 	}
@@ -307,6 +341,19 @@ func (s *Server) updateUserPasswordHandler(_ http.ResponseWriter, r *http.Reques
 	if err := s.deleteUserTokens(ctx, username, ""); err != nil {
 		return http.StatusInternalServerError, err
 	}
+
+	msg := fmt.Sprintf("Changed password for user %q", username)
+	if actor != username {
+		msg = fmt.Sprintf("Reset password for user %q", username)
+	}
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   actor,
+		Category: AuditCategoryUser,
+		Action:   AuditActionUpdate,
+		AssetID:  username,
+		Status:   AuditStatusAllowed,
+		Message:  msg,
+	})
 
 	return http.StatusOK, nil
 }
@@ -541,14 +588,15 @@ func (s *Server) usersPageHandler(w http.ResponseWriter, r *http.Request, m map[
 	return writeJSON(w, &resp)
 }
 
-func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	username, ok := paramString(m, "username")
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
 	}
 
 	c := s.db.Collection("users")
-	res, err := c.DeleteOne(r.Context(), bson.M{"username": username})
+	res, err := c.DeleteOne(ctx, bson.M{"username": username})
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -556,9 +604,18 @@ func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map
 		return http.StatusBadRequest, errors.New("not_found")
 	}
 
-	if err := s.deleteUserTokens(r.Context(), username, ""); err != nil {
+	if err := s.deleteUserTokens(ctx, username, ""); err != nil {
 		return http.StatusInternalServerError, err
 	}
+
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   sessionUsername(sess),
+		Category: AuditCategoryUser,
+		Action:   AuditActionDelete,
+		AssetID:  username,
+		Status:   AuditStatusAllowed,
+		Message:  fmt.Sprintf("Deleted user %q", username),
+	})
 
 	return http.StatusOK, nil
 }
@@ -656,7 +713,8 @@ func (s *Server) userDetailsHandler(w http.ResponseWriter, r *http.Request, m ma
 	return writeJSON(w, user)
 }
 
-func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	username, ok := paramString(m, "username")
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
@@ -667,7 +725,7 @@ func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Reques
 	}
 
 	c := s.db.Collection("users")
-	res, err := c.UpdateOne(r.Context(), bson.M{"username": username}, bson.M{
+	res, err := c.UpdateOne(ctx, bson.M{"username": username}, bson.M{
 		"$set": bson.M{"disabled": disabled},
 	})
 	if err != nil {
@@ -676,6 +734,19 @@ func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Reques
 	if res.MatchedCount == 0 {
 		return http.StatusNotFound, errors.New("not_found")
 	}
+
+	msg := fmt.Sprintf("Enabled user %q", username)
+	if disabled {
+		msg = fmt.Sprintf("Disabled user %q", username)
+	}
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   sessionUsername(sess),
+		Category: AuditCategoryUser,
+		Action:   AuditActionUpdate,
+		AssetID:  username,
+		Status:   AuditStatusAllowed,
+		Message:  msg,
+	})
 
 	return http.StatusOK, nil
 }

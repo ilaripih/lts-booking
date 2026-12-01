@@ -157,6 +157,28 @@ test.describe("Admin Management Views", () => {
     await page.getByRole("button", { name: "Tallenna" }).click();
     await expect(page).toHaveTitle("Ajanvaraus");
 
+    // Admin Audit Log page: cursor pagination, username filter, and CSV export link
+    await page.goto("/audit-log");
+    await expect(page.getByRole("heading", { level: 1, name: "Tapahtumaloki" })).toBeVisible();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Vie CSV-tiedostoon" })).toHaveAttribute(
+      "href",
+      /^\/api\/audit_logs_csv\?/,
+    );
+
+    await page.getByRole("button", { name: "Mene seuraavalle sivulle" }).click();
+    await expect(page.getByText(/^26–\d+/)).toBeVisible();
+    await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+
+    await page.getByLabel("Käyttäjätunnus").fill("admin");
+    await page.getByLabel("Käyttäjätunnus").press("Enter");
+    await expect(page.getByText("Deleted organization logo").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Vie CSV-tiedostoon" })).toHaveAttribute(
+      "href",
+      /user_id=admin/,
+    );
+
     errors.expectClean();
   });
 });

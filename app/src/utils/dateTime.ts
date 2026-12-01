@@ -118,6 +118,31 @@ export function formatDateTimeFi(input: Date | string | null | undefined): strin
   return `${formatDateFi(date)} ${intToTime(getHelsinkiMinutes(date))}`;
 }
 
+export function formatDateTimeSecondsFi(input: Date | string | null | undefined): string {
+  if (!input) {
+    return "";
+  }
+  const date = typeof input === "string" ? new Date(input) : input;
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: HELSINKI_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
+  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
+  const second = parts.find((p) => p.type === "second")?.value ?? "00";
+  return `${formatDateFi(date)} ${hour}:${minute}:${second}`;
+}
+
+export function formatDateTimeLocalQuery(date: Dayjs): string {
+  return date.format("YYYY-MM-DDTHH:mm");
+}
+
 export function formatIsoToPickerDate(input: string | null | undefined): string {
   if (!input) {
     return "";

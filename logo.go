@@ -248,7 +248,16 @@ func (s *Server) uploadLogoHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if sessionUsername(sess) == "" || !isAdminSession(sess) {
+	username := sessionUsername(sess)
+	if username == "" || !isAdminSession(sess) {
+		s.recordAudit(r.Context(), r, auditEvent{
+			UserID:   username,
+			Category: AuditCategoryOrg,
+			Action:   AuditActionUpdate,
+			AssetID:  logoAssetID,
+			Status:   AuditStatusDenied,
+			Message:  "Unauthorized attempt to upload organization logo",
+		})
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -346,13 +355,22 @@ func (s *Server) uploadLogoHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.recordAudit(r.Context(), r, auditEvent{
+		UserID:   username,
+		Category: AuditCategoryOrg,
+		Action:   AuditActionUpdate,
+		AssetID:  logoAssetID,
+		Status:   AuditStatusAllowed,
+		Message:  fmt.Sprintf("Uploaded organization logo (%s)", contentType),
+	})
+
 	status, writeErr := writeJSON(w, map[string]string{"logo_version": hash})
 	if writeErr != nil {
 		http.Error(w, writeErr.Error(), status)
 	}
 }
 
-func (s *Server) deleteLogoHandler(_ http.ResponseWriter, r *http.Request, _ map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) deleteLogoHandler(_ http.ResponseWriter, r *http.Request, _ map[string]any, sess *sessions.Session) (int, error) {
 	if _, err := s.db.Collection("assets").DeleteOne(r.Context(), bson.M{"_id": logoAssetID}); err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -365,6 +383,15 @@ func (s *Server) deleteLogoHandler(_ http.ResponseWriter, r *http.Request, _ map
 	); err != nil {
 		return http.StatusInternalServerError, err
 	}
+
+	s.recordAudit(r.Context(), r, auditEvent{
+		UserID:   sessionUsername(sess),
+		Category: AuditCategoryOrg,
+		Action:   AuditActionDelete,
+		AssetID:  logoAssetID,
+		Status:   AuditStatusAllowed,
+		Message:  "Deleted organization logo",
+	})
 
 	return http.StatusOK, nil
 }

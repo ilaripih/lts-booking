@@ -154,6 +154,48 @@ export interface UsersPageResponse {
   links: PaginationLinks;
 }
 
+export type AuditCategory = "user" | "court" | "court_category" | "booking" | "org";
+
+export type AuditAction = "login" | "logout" | "create" | "update" | "delete" | "move";
+
+export type AuditStatus = "allowed" | "denied";
+
+export interface AuditLogEntry {
+  _id: string;
+  timestamp: string;
+  user_agent: string;
+  ip_address: string;
+  user_id: string;
+  category: AuditCategory;
+  action: AuditAction;
+  asset_id: string;
+  status: AuditStatus;
+  message: string;
+}
+
+export interface AuditLogsPageQuery {
+  date_begin?: string;
+  date_end?: string;
+  user_id?: string;
+  category?: AuditCategory;
+  action?: AuditAction;
+  status?: AuditStatus;
+  sort_desc?: boolean;
+  limit?: number;
+  after?: string;
+  before?: string;
+}
+
+export interface AuditLogsPageResponse {
+  logs: AuditLogEntry[];
+  limit: number;
+  has_next: boolean;
+  has_prev: boolean;
+  next_cursor?: string;
+  prev_cursor?: string;
+  links: PaginationLinks;
+}
+
 export interface SaveCourtPayload {
   _id: string;
   name: string;

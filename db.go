@@ -172,6 +172,36 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 				Options: options.Index().SetSparse(true),
 			},
 		},
+		auditLogCollectionName: {
+			// Automatically expires audit log entries after 365 days.
+			{
+				Keys:    bson.D{{Key: "timestamp", Value: 1}},
+				Options: options.Index().SetExpireAfterSeconds(auditLogRetentionSecs),
+			},
+			// Optimizes cursor-paginated audit log listings sorted by (timestamp, _id).
+			{
+				Keys: bson.D{
+					{Key: "timestamp", Value: -1},
+					{Key: "_id", Value: -1},
+				},
+			},
+			// Optimizes user-filtered cursor-paginated audit log queries.
+			{
+				Keys: bson.D{
+					{Key: "user_id", Value: 1},
+					{Key: "timestamp", Value: -1},
+					{Key: "_id", Value: -1},
+				},
+			},
+			// Optimizes category-filtered cursor-paginated audit log queries.
+			{
+				Keys: bson.D{
+					{Key: "category", Value: 1},
+					{Key: "timestamp", Value: -1},
+					{Key: "_id", Value: -1},
+				},
+			},
+		},
 	}
 
 	for colName, models := range indexes {
