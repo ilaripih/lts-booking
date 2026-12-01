@@ -1,14 +1,17 @@
-import { screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router";
+import { StrictMode } from "react";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
+import { AppProvider } from "../context/AppContext";
 import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
 import type { User } from "../types/api";
 import { ActivateAccountPage } from "./ActivateAccountPage";
 import { ChangePasswordPage } from "./ChangePasswordPage";
 import { CreateUserPage } from "./CreateUserPage";
 import { ForgotPasswordPage } from "./ForgotPasswordPage";
+import { LogoutPage } from "./LogoutPage";
 import { ResetPasswordPage } from "./ResetPasswordPage";
 import { SignUpPage } from "./SignUpPage";
 
@@ -246,5 +249,42 @@ describe("ChangePasswordPage & CreateUserPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Käyttäjä uusi luotu. Aktivointilinkki on lähetetty osoitteeseen uusi@example.fi.",
     );
+  });
+});
+
+describe("LogoutPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("sends only a single logout request under React StrictMode and navigates to /login", async () => {
+    vi.spyOn(api, "getSession").mockResolvedValue({
+      username: "matti",
+      name: "Matti",
+      email: "matti@example.fi",
+      street_address: "",
+      postal_code: "",
+      phone_number: "",
+      level: "user",
+    });
+    vi.spyOn(api, "getCourts").mockResolvedValue([]);
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
+    const logoutSpy = vi.spyOn(api, "logout").mockResolvedValue();
+
+    render(
+      <StrictMode>
+        <AppProvider>
+          <MemoryRouter initialEntries={["/logout"]}>
+            <Routes>
+              <Route path="/logout" element={<LogoutPage />} />
+              <Route path="/login" element={<div>Login destination</div>} />
+            </Routes>
+          </MemoryRouter>
+        </AppProvider>
+      </StrictMode>,
+    );
+
+    expect(await screen.findByText("Login destination")).toBeInTheDocument();
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
   });
 });

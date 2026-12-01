@@ -629,4 +629,67 @@ for (let daysAgo = 1; daysAgo <= 27; daysAgo += 1) {
 
 db.bookings.insertMany(historicalBookings);
 
+// 5. Audit log entries (30 entries over the past 20 days for pagination testing)
+const sampleAuditLogs = [];
+const auditTemplates = [
+  {
+    user_id: "matti",
+    category: "user",
+    action: "login",
+    asset_id: "matti",
+    status: "allowed",
+    message: 'User "matti" logged in',
+  },
+  {
+    user_id: "matti",
+    category: "booking",
+    action: "create",
+    asset_id: "seed-booking",
+    status: "allowed",
+    message: 'Booked court "Kenttä 1" for 16:00-17:00',
+  },
+  {
+    user_id: "liisa",
+    category: "user",
+    action: "login",
+    asset_id: "liisa",
+    status: "allowed",
+    message: 'User "liisa" logged in',
+  },
+  {
+    user_id: "admin",
+    category: "org",
+    action: "update",
+    asset_id: "help_text",
+    status: "allowed",
+    message: "Updated help text",
+  },
+  {
+    user_id: "vanha",
+    category: "user",
+    action: "login",
+    asset_id: "vanha",
+    status: "denied",
+    message: 'Login denied for "vanha": account disabled',
+  },
+];
+
+for (let i = 0; i < 30; i += 1) {
+  const tpl = auditTemplates[i % auditTemplates.length];
+  sampleAuditLogs.push({
+    _id: ObjectId(),
+    timestamp: dateAt(-Math.floor(i / 2) - 1, 9 + (i % 10), (i * 7) % 60),
+    user_agent: "Mozilla/5.0 (LTS Booking Seed)",
+    ip_address: `192.0.2.${10 + (i % 20)}`,
+    user_id: tpl.user_id,
+    category: tpl.category,
+    action: tpl.action,
+    asset_id: tpl.asset_id,
+    status: tpl.status,
+    message: tpl.message,
+  });
+}
+
+db.audit_log.insertMany(sampleAuditLogs);
+
 print("Mock data seeded successfully!");

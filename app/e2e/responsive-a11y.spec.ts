@@ -47,6 +47,7 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
         "/all-bookings",
         "/statistics",
         "/customization",
+        "/audit-log",
       ];
 
       for (const route of routes) {

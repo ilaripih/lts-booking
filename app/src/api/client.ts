@@ -1,4 +1,7 @@
 import type {
+  AuditLogEntry,
+  AuditLogsPageQuery,
+  AuditLogsPageResponse,
   BookCourtPayload,
   Booking,
   BookingsPageQuery,
@@ -99,6 +102,11 @@ interface RawUsersPageResponse extends Omit<UsersPageResponse, "users" | "links"
   links?: PaginationLinks | null;
 }
 
+interface RawAuditLogsPageResponse extends Omit<AuditLogsPageResponse, "logs" | "links"> {
+  logs: AuditLogEntry[] | null;
+  links?: PaginationLinks | null;
+}
+
 interface RawSettings extends Omit<
   Settings,
   "user_details" | "groups" | "system_name" | "primary_color" | "secondary_color" | "logo_version"
@@ -139,6 +147,56 @@ function normalizeUsersPage(raw: RawUsersPageResponse): UsersPageResponse {
     users: (raw.users ?? []).map(normalizeUser),
     links: raw.links ?? {},
   };
+}
+
+function normalizeAuditLogsPage(raw: RawAuditLogsPageResponse): AuditLogsPageResponse {
+  return {
+    ...raw,
+    logs: raw.logs ?? [],
+    links: raw.links ?? {},
+  };
+}
+
+function buildAuditLogsParams(query: AuditLogsPageQuery): URLSearchParams {
+  const params = new URLSearchParams();
+  if (query.date_begin) {
+    params.set("date_begin", query.date_begin);
+  }
+  if (query.date_end) {
+    params.set("date_end", query.date_end);
+  }
+  if (query.user_id) {
+    params.set("user_id", query.user_id);
+  }
+  if (query.category) {
+    params.set("category", query.category);
+  }
+  if (query.action) {
+    params.set("action", query.action);
+  }
+  if (query.status) {
+    params.set("status", query.status);
+  }
+  if (query.sort_desc !== undefined) {
+    params.set("sort_desc", String(query.sort_desc));
+  }
+  if (query.limit !== undefined) {
+    params.set("limit", String(query.limit));
+  }
+  if (query.after !== undefined) {
+    params.set("after", query.after);
+  }
+  if (query.before !== undefined) {
+    params.set("before", query.before);
+  }
+  return params;
+}
+
+export function getAuditLogsCsvUrl(
+  query: Omit<AuditLogsPageQuery, "limit" | "after" | "before"> = {},
+): string {
+  const qs = buildAuditLogsParams(query).toString();
+  return qs ? `/api/audit_logs_csv?${qs}` : "/api/audit_logs_csv";
 }
 
 function normalizeSettings(raw: RawSettings): Settings {
@@ -434,5 +492,21 @@ export const api = {
 
   async deleteUser(username: string): Promise<void> {
     await apiPostVoid("/api/delete_user", { username });
+  },
+
+  async getAuditLogsPage(query: AuditLogsPageQuery = {}): Promise<AuditLogsPageResponse> {
+    const qs = buildAuditLogsParams(query).toString();
+    const raw = await apiGet<RawAuditLogsPageResponse>(
+      qs ? `/api/audit_logs?${qs}` : "/api/audit_logs",
+    );
+    return normalizeAuditLogsPage(raw);
+  },
+
+  async getAuditLogsPageLink(link: string): Promise<AuditLogsPageResponse> {
+    if (link !== "/api/audit_logs" && !link.startsWith("/api/audit_logs?")) {
+      throw new ApiError(400, "invalid_cursor");
+    }
+    const raw = await apiGet<RawAuditLogsPageResponse>(link);
+    return normalizeAuditLogsPage(raw);
   },
 };

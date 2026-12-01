@@ -144,3 +144,54 @@ type Asset struct {
 	Hash        string    `bson:"hash"`
 	UpdatedAt   time.Time `bson:"updated_at"`
 }
+
+type AuditCategory string
+
+const (
+	AuditCategoryUser          AuditCategory = "user"
+	AuditCategoryCourt         AuditCategory = "court"
+	AuditCategoryCourtCategory AuditCategory = "court_category"
+	AuditCategoryBooking       AuditCategory = "booking"
+	AuditCategoryOrg           AuditCategory = "org"
+)
+
+type AuditAction string
+
+const (
+	AuditActionLogin  AuditAction = "login"
+	AuditActionLogout AuditAction = "logout"
+	AuditActionCreate AuditAction = "create"
+	AuditActionUpdate AuditAction = "update"
+	AuditActionDelete AuditAction = "delete"
+	AuditActionMove   AuditAction = "move"
+)
+
+type AuditStatus string
+
+const (
+	AuditStatusAllowed AuditStatus = "allowed"
+	AuditStatusDenied  AuditStatus = "denied"
+)
+
+type AuditLogEntry struct {
+	ID        bson.ObjectID `json:"_id" bson:"_id"`
+	Timestamp time.Time     `json:"timestamp" bson:"timestamp"`
+	UserAgent string        `json:"user_agent" bson:"user_agent"`
+	IPAddress string        `json:"ip_address" bson:"ip_address"`
+	UserID    string        `json:"user_id" bson:"user_id"`
+	Category  AuditCategory `json:"category" bson:"category"`
+	Action    AuditAction   `json:"action" bson:"action"`
+	AssetID   string        `json:"asset_id" bson:"asset_id"`
+	Status    AuditStatus   `json:"status" bson:"status"`
+	Message   string        `json:"message" bson:"message"`
+}
+
+type AuditLogsPageResponse struct {
+	Logs       []AuditLogEntry `json:"logs"`
+	Limit      int             `json:"limit"`
+	HasNext    bool            `json:"has_next"`
+	HasPrev    bool            `json:"has_prev"`
+	NextCursor string          `json:"next_cursor,omitempty"`
+	PrevCursor string          `json:"prev_cursor,omitempty"`
+	Links      PaginationLinks `json:"links"`
+}

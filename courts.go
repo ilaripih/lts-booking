@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -49,9 +50,10 @@ func (s *Server) courtHandler(w http.ResponseWriter, r *http.Request, m map[stri
 	return writeJSON(w, &court)
 }
 
-func (s *Server) saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
 	ctx := r.Context()
 	c := s.db.Collection("courts")
+	actor := sessionUsername(sess)
 
 	idStr, ok := paramString(m, "_id")
 	if !ok {
@@ -142,10 +144,26 @@ func (s *Server) saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[
 		data["created_at"] = time.Now()
 		if _, err := c.InsertOne(ctx, data); err != nil {
 			if mongo.IsDuplicateKeyError(err) {
+				s.recordAudit(ctx, r, auditEvent{
+					UserID:   actor,
+					Category: AuditCategoryCourt,
+					Action:   AuditActionCreate,
+					AssetID:  name,
+					Status:   AuditStatusDenied,
+					Message:  fmt.Sprintf("Failed to create court %q: already exists", name),
+				})
 				return http.StatusBadRequest, errors.New("already_exists")
 			}
 			return http.StatusInternalServerError, err
 		}
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryCourt,
+			Action:   AuditActionCreate,
+			AssetID:  id.Hex(),
+			Status:   AuditStatusAllowed,
+			Message:  fmt.Sprintf("Created court %q", name),
+		})
 	} else {
 		var err error
 		id, err = bson.ObjectIDFromHex(idStr)
@@ -156,6 +174,14 @@ func (s *Server) saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[
 		res, err := c.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": data})
 		if err != nil {
 			if mongo.IsDuplicateKeyError(err) {
+				s.recordAudit(ctx, r, auditEvent{
+					UserID:   actor,
+					Category: AuditCategoryCourt,
+					Action:   AuditActionUpdate,
+					AssetID:  id.Hex(),
+					Status:   AuditStatusDenied,
+					Message:  fmt.Sprintf("Failed to update court %q: already exists", name),
+				})
 				return http.StatusBadRequest, errors.New("already_exists")
 			}
 			return http.StatusInternalServerError, err
@@ -163,12 +189,21 @@ func (s *Server) saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[
 		if res.MatchedCount == 0 {
 			return http.StatusNotFound, errors.New("not_found")
 		}
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryCourt,
+			Action:   AuditActionUpdate,
+			AssetID:  id.Hex(),
+			Status:   AuditStatusAllowed,
+			Message:  fmt.Sprintf("Updated court %q", name),
+		})
 	}
 
 	return writeJSON(w, bson.M{"_id": id})
 }
 
-func (s *Server) deleteCourtHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) deleteCourtHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	idStr, ok := paramString(m, "_id")
 	if !ok {
 		return http.StatusNotFound, errors.New("not_found")
@@ -179,13 +214,23 @@ func (s *Server) deleteCourtHandler(_ http.ResponseWriter, r *http.Request, m ma
 	}
 
 	c := s.db.Collection("courts")
-	res, err := c.DeleteOne(r.Context(), bson.M{"_id": id})
+	var deleted Court
+	err = c.FindOneAndDelete(ctx, bson.M{"_id": id}).Decode(&deleted)
 	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return http.StatusBadRequest, errors.New("not_found")
+		}
 		return http.StatusInternalServerError, err
 	}
-	if res.DeletedCount == 0 {
-		return http.StatusBadRequest, errors.New("not_found")
-	}
+
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   sessionUsername(sess),
+		Category: AuditCategoryCourt,
+		Action:   AuditActionDelete,
+		AssetID:  id.Hex(),
+		Status:   AuditStatusAllowed,
+		Message:  fmt.Sprintf("Deleted court %q", deleted.Name),
+	})
 
 	return http.StatusOK, nil
 }

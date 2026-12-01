@@ -18,6 +18,7 @@ describe("AppShell", () => {
     expect(container.querySelector('[data-testid="SportsTennisIcon"]')).not.toBeNull();
     expect(screen.queryByRole("link", { name: "Tilastot" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Mukauttaminen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Tapahtumaloki" })).not.toBeInTheDocument();
   });
 
   it("renders custom system name, replaces drawer tennis icon with custom logo, and shows admin customization link", () => {
@@ -61,6 +62,7 @@ describe("AppShell", () => {
 
     expect(screen.getAllByRole("link", { name: "Tilastot" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Mukauttaminen" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Tapahtumaloki" }).length).toBeGreaterThan(0);
   });
 
   it("switches UI language between Finnish and English via the language menu", async () => {

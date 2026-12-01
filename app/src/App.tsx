@@ -9,6 +9,7 @@ import { AppProvider, useApp } from "./context/AppContext";
 import { normalizeLanguage } from "./i18n";
 import { ActivateAccountPage } from "./pages/ActivateAccountPage";
 import { AllBookingsPage } from "./pages/AllBookingsPage";
+import { AuditLogPage } from "./pages/AuditLogPage";
 import { BookPage } from "./pages/BookPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
@@ -181,6 +182,14 @@ function ThemedApp() {
                 element={
                   <RequireAdmin>
                     <CustomizationPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/audit-log"
+                element={
+                  <RequireAdmin>
+                    <AuditLogPage />
                   </RequireAdmin>
                 }
               />

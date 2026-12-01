@@ -2,6 +2,7 @@ import BarChartIcon from "@mui/icons-material/BarChart";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import EventNoteIcon from "@mui/icons-material/EventNote";
 import HelpCenterOutlinedIcon from "@mui/icons-material/HelpCenterOutlined";
+import HistoryIcon from "@mui/icons-material/History";
 import LanguageIcon from "@mui/icons-material/Language";
 import ListAltIcon from "@mui/icons-material/ListAlt";
 import LoginIcon from "@mui/icons-material/Login";
@@ -132,6 +133,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             to: "/customization",
             icon: <PaletteIcon aria-hidden="true" />,
             matchPrefix: "/customization",
+          },
+          {
+            label: t("nav.auditLog"),
+            to: "/audit-log",
+            icon: <HistoryIcon aria-hidden="true" />,
+            matchPrefix: "/audit-log",
           },
         ]
       : []),

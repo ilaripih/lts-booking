@@ -121,6 +121,10 @@ func (s *Server) Routes() http.Handler {
 	apiMux.HandleFunc("POST /api/upload_logo", s.uploadLogoHandler)
 	apiMux.HandleFunc("POST /api/delete_logo", s.apiHandler(s.deleteLogoHandler, authAdmin))
 
+	// Audit log endpoints
+	apiMux.HandleFunc("GET /api/audit_logs", s.apiHandler(s.auditLogsPageHandler, authAdmin))
+	apiMux.HandleFunc("GET /api/audit_logs_csv", s.apiHandler(s.auditLogsCsvHandler, authAdmin))
+
 	staticMux := http.NewServeMux()
 	fs := http.FileServer(http.Dir(s.appDir))
 	staticMux.Handle("GET /app/", http.StripPrefix("/app/", fs))
@@ -150,11 +154,31 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 			return
 		}
 		if auth != authNone {
-			if sessionUsername(sess) == "" {
+			username := sessionUsername(sess)
+			if username == "" {
+				if cat, act, ok := auditMetaForPath(r.URL.Path); ok {
+					s.recordAudit(r.Context(), r, auditEvent{
+						Category: cat,
+						Action:   act,
+						AssetID:  r.URL.Path,
+						Status:   AuditStatusDenied,
+						Message:  "Unauthenticated access attempt to " + r.URL.Path,
+					})
+				}
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
 			if auth == authAdmin && !isAdminSession(sess) {
+				if cat, act, ok := auditMetaForPath(r.URL.Path); ok {
+					s.recordAudit(r.Context(), r, auditEvent{
+						UserID:   username,
+						Category: cat,
+						Action:   act,
+						AssetID:  r.URL.Path,
+						Status:   AuditStatusDenied,
+						Message:  "Unauthorized access attempt to " + r.URL.Path,
+					})
+				}
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}

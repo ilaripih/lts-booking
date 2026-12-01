@@ -43,6 +43,7 @@
     "allBookings": "Kaikki varaukset",
     "statistics": "Tilastot",
     "customization": "Mukauttaminen",
+    "auditLog": "Tapahtumaloki",
     "help": "Apua",
     "login": "Kirjaudu sisään",
     "logout": "Kirjaudu ulos"
@@ -247,6 +248,40 @@
       "6": "Lauantai"
     }
   },
+  "auditLog": {
+    "title": "Tapahtumaloki",
+    "startDateTime": "Alkuaika",
+    "endDateTime": "Loppuaika",
+    "category": "Kategoria",
+    "action": "Toiminto",
+    "status": "Tila",
+    "assetId": "Kohteen tunnus",
+    "message": "Viesti",
+    "ipAddress": "IP-osoite",
+    "userAgent": "Asiakasohjelma",
+    "all": "Kaikki",
+    "exportCsv": "Vie CSV-tiedostoon",
+    "noLogs": "Ei lokimerkintöjä",
+    "categories": {
+      "user": "Käyttäjä",
+      "court": "Kohde",
+      "court_category": "Kategoria",
+      "booking": "Varaus",
+      "org": "Organisaatio"
+    },
+    "actions": {
+      "login": "Kirjautuminen",
+      "logout": "Uloskirjautuminen",
+      "create": "Luonti",
+      "update": "Muokkaus",
+      "delete": "Poisto",
+      "move": "Siirto"
+    },
+    "statuses": {
+      "allowed": "Sallittu",
+      "denied": "Estetty"
+    }
+  },
   "help": {
     "title": "Apua",
     "helpText": "Ohjeistus-teksti",
@@ -259,6 +294,7 @@
   "errors": {
     "invalid_email": "Virheellinen sähköpostiosoite",
     "missing_parameter": "Pakollinen kenttä jäi täyttämättä",
+    "invalid_parameter": "Virheellinen parametri",
     "short_password": "Salasanan täytyy olla vähintään 12 merkkiä pitkä",
     "password_too_long": "Salasana on liian pitkä (maks. 72 tavua)",
     "passwords_do_not_match": "Salasanat eivät täsmää",

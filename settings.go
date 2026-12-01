@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -53,28 +56,30 @@ func (s *Server) settingsHandler(w http.ResponseWriter, r *http.Request, _ map[s
 	return writeJSON(w, settings)
 }
 
-func validateGroups(groups any) error {
+func validateGroups(groups any) ([]string, error) {
 	values, ok := groups.([]any)
 	if !ok {
-		return errors.New("invalid type for groups")
+		return nil, errors.New("invalid type for groups")
 	}
 
 	keys := make(map[string]bool, len(values))
+	result := make([]string, 0, len(values))
 	for _, val := range values {
 		strVal, ok := val.(string)
 		if !ok {
-			return errors.New("invalid type for groups")
+			return nil, errors.New("invalid type for groups")
 		}
 		if strVal == "" {
-			return errors.New("empty_value")
+			return nil, errors.New("empty_value")
 		}
 		if keys[strVal] {
-			return errors.New("already_exists")
+			return nil, errors.New("already_exists")
 		}
 		keys[strVal] = true
+		result = append(result, strVal)
 	}
 
-	return nil
+	return result, nil
 }
 
 func validateSystemName(val any) (string, error) {
@@ -104,30 +109,92 @@ func validateHexColor(val any) (string, error) {
 	return strings.ToLower(trimmed), nil
 }
 
-func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) auditCourtCategoryChanges(ctx context.Context, r *http.Request, actor string, prevGroups, nextGroups []string) {
+	prevSet := make(map[string]struct{}, len(prevGroups))
+	for _, g := range prevGroups {
+		prevSet[g] = struct{}{}
+	}
+	nextSet := make(map[string]struct{}, len(nextGroups))
+	for _, g := range nextGroups {
+		nextSet[g] = struct{}{}
+	}
+
+	changed := false
+	for _, g := range nextGroups {
+		if _, existed := prevSet[g]; !existed {
+			changed = true
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   actor,
+				Category: AuditCategoryCourtCategory,
+				Action:   AuditActionCreate,
+				AssetID:  g,
+				Status:   AuditStatusAllowed,
+				Message:  fmt.Sprintf("Created court category %q", g),
+			})
+		}
+	}
+	for _, g := range prevGroups {
+		if _, exists := nextSet[g]; !exists {
+			changed = true
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   actor,
+				Category: AuditCategoryCourtCategory,
+				Action:   AuditActionDelete,
+				AssetID:  g,
+				Status:   AuditStatusAllowed,
+				Message:  fmt.Sprintf("Deleted court category %q", g),
+			})
+		}
+	}
+	if !changed && !slices.Equal(prevGroups, nextGroups) {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryCourtCategory,
+			Action:   AuditActionMove,
+			AssetID:  "groups",
+			Status:   AuditStatusAllowed,
+			Message:  "Reordered court categories",
+		})
+	}
+}
+
+func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+	ctx := r.Context()
 	c := s.db.Collection("settings")
 
 	obj := bson.M{}
+	var hasGroups bool
+	var nextGroups []string
+	var orgFields []string
+
 	if val, ok := m["open_registration"]; ok {
 		obj["open_registration"] = val
+		orgFields = append(orgFields, "open_registration")
 	}
 	if val, ok := m["user_details"]; ok {
 		obj["user_details"] = val
+		orgFields = append(orgFields, "user_details")
 	}
 	if val, ok := m["groups"]; ok {
-		if err := validateGroups(val); err != nil {
+		parsedGroups, err := validateGroups(val)
+		if err != nil {
 			return http.StatusBadRequest, err
 		}
 		obj["groups"] = val
+		hasGroups = true
+		nextGroups = parsedGroups
 	}
 	if val, ok := m["help_text"]; ok {
 		obj["help_text"] = val
+		orgFields = append(orgFields, "help_text")
 	}
 	if val, ok := m["unique"]; ok {
 		obj["unique"] = val
+		orgFields = append(orgFields, "unique")
 	}
 	if val, ok := m["restricted"]; ok {
 		obj["restricted"] = val
+		orgFields = append(orgFields, "restricted")
 	}
 	if val, ok := m["system_name"]; ok {
 		name, err := validateSystemName(val)
@@ -135,6 +202,7 @@ func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m
 			return http.StatusBadRequest, err
 		}
 		obj["system_name"] = name
+		orgFields = append(orgFields, "system_name")
 	}
 	if val, ok := m["primary_color"]; ok {
 		color, err := validateHexColor(val)
@@ -142,6 +210,7 @@ func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m
 			return http.StatusBadRequest, err
 		}
 		obj["primary_color"] = color
+		orgFields = append(orgFields, "primary_color")
 	}
 	if val, ok := m["secondary_color"]; ok {
 		color, err := validateHexColor(val)
@@ -149,14 +218,59 @@ func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m
 			return http.StatusBadRequest, err
 		}
 		obj["secondary_color"] = color
+		orgFields = append(orgFields, "secondary_color")
 	}
 
 	if len(obj) == 0 {
 		return http.StatusOK, nil
 	}
 
-	if _, err := c.UpdateOne(r.Context(), bson.M{}, bson.M{"$set": obj}, options.UpdateOne().SetUpsert(true)); err != nil {
+	var prevGroups []string
+	if hasGroups {
+		prevSettings, err := s.getSettings(ctx, true)
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		prevGroups = prevSettings.Groups
+	}
+
+	if _, err := c.UpdateOne(ctx, bson.M{}, bson.M{"$set": obj}, options.UpdateOne().SetUpsert(true)); err != nil {
 		return http.StatusInternalServerError, err
+	}
+
+	actor := sessionUsername(sess)
+	if hasGroups {
+		s.auditCourtCategoryChanges(ctx, r, actor, prevGroups, nextGroups)
+	}
+	if len(orgFields) > 0 {
+		sort.Strings(orgFields)
+		assetID := "settings"
+		msg := "Updated organization settings: " + strings.Join(orgFields, ", ")
+		if len(orgFields) == 1 {
+			assetID = orgFields[0]
+			switch orgFields[0] {
+			case "help_text":
+				msg = "Updated help text"
+			case "open_registration":
+				if enabled, ok := paramBool(m, "open_registration"); ok {
+					if enabled {
+						msg = "Enabled open registration"
+					} else {
+						msg = "Disabled open registration"
+					}
+				}
+			case "user_details":
+				msg = "Updated required user details"
+			}
+		}
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryOrg,
+			Action:   AuditActionUpdate,
+			AssetID:  assetID,
+			Status:   AuditStatusAllowed,
+			Message:  msg,
+		})
 	}
 
 	return http.StatusOK, nil
