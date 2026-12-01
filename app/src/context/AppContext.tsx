@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { api, getLogoUrl } from "../api/client";
 import { DEFAULT_PRIMARY_COLOR, HEX_COLOR_PATTERN } from "../theme";
@@ -59,6 +67,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [courts, setCourts] = useState<Court[]>([]);
   const [courtsLoading, setCourtsLoading] = useState(true);
   const [customization, setCustomization] = useState<SystemCustomization>(DEFAULT_CUSTOMIZATION);
+  const logoutPromiseRef = useRef<Promise<void> | null>(null);
 
   async function refreshSession() {
     try {
@@ -96,13 +105,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function logout() {
-    try {
-      await api.logout();
-    } finally {
-      setUser(null);
+  const logout = useCallback(async () => {
+    if (logoutPromiseRef.current) {
+      return logoutPromiseRef.current;
     }
-  }
+    const pending = (async () => {
+      try {
+        await api.logout();
+      } finally {
+        setUser(null);
+        logoutPromiseRef.current = null;
+      }
+    })();
+    logoutPromiseRef.current = pending;
+    return pending;
+  }, []);
 
   useEffect(() => {
     let active = true;

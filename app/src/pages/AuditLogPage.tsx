@@ -101,8 +101,8 @@ function identityMapRows(items: AuditLogEntry[]): AuditLogEntry[] {
 
 export function AuditLogPage() {
   const { t } = useTranslation();
-  const [startDateTime, setStartDateTime] = useState<Dayjs | null>(() => getDefaultStartDateTime());
-  const [endDateTime, setEndDateTime] = useState<Dayjs | null>(() => getDefaultEndDateTime());
+  const [startDateTime, setStartDateTime] = useState<Dayjs>(() => getDefaultStartDateTime());
+  const [endDateTime, setEndDateTime] = useState<Dayjs>(() => getDefaultEndDateTime());
   const [usernameInput, setUsernameInput] = useState("");
   const [usernameFilter, setUsernameFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<AuditCategory | "">("");
@@ -124,16 +124,26 @@ export function AuditLogPage() {
     };
   }, [usernameInput, usernameFilter]);
 
-  const validStart = startDateTime?.isValid() ? startDateTime : null;
-  const validEnd = endDateTime?.isValid() ? endDateTime : null;
-  const isInvalidRange = Boolean(validStart && validEnd && validStart.isAfter(validEnd));
+  function handleStartChange(val: Dayjs | null) {
+    if (val?.isValid()) {
+      setStartDateTime(val);
+    }
+  }
 
-  const dateBeginStr = validStart ? formatDateTimeLocalQuery(validStart) : undefined;
-  const dateEndStr = validEnd ? formatDateTimeLocalQuery(validEnd) : undefined;
+  function handleEndChange(val: Dayjs | null) {
+    if (val?.isValid()) {
+      setEndDateTime(val);
+    }
+  }
+
+  const isInvalidRange = startDateTime.isAfter(endDateTime);
+
+  const dateBeginStr = formatDateTimeLocalQuery(startDateTime);
+  const dateEndStr = formatDateTimeLocalQuery(endDateTime);
 
   const activeFilters: Omit<AuditLogsPageQuery, "limit" | "after" | "before"> = {
-    ...(dateBeginStr ? { date_begin: dateBeginStr } : {}),
-    ...(dateEndStr ? { date_end: dateEndStr } : {}),
+    date_begin: dateBeginStr,
+    date_end: dateEndStr,
     ...(usernameFilter ? { user_id: usernameFilter } : {}),
     ...(categoryFilter ? { category: categoryFilter } : {}),
     ...(actionFilter ? { action: actionFilter } : {}),
@@ -142,8 +152,8 @@ export function AuditLogPage() {
   };
 
   const queryKey = [
-    dateBeginStr ?? "",
-    dateEndStr ?? "",
+    dateBeginStr,
+    dateEndStr,
     usernameFilter,
     categoryFilter,
     actionFilter,
@@ -158,8 +168,8 @@ export function AuditLogPage() {
       setSortDesc(nextSortDesc);
     }
     const data = await api.getAuditLogsPage({
-      ...(dateBeginStr ? { date_begin: dateBeginStr } : {}),
-      ...(dateEndStr ? { date_end: dateEndStr } : {}),
+      date_begin: dateBeginStr,
+      date_end: dateEndStr,
       ...(usernameFilter ? { user_id: usernameFilter } : {}),
       ...(categoryFilter ? { category: categoryFilter } : {}),
       ...(actionFilter ? { action: actionFilter } : {}),
@@ -368,23 +378,29 @@ export function AuditLogPage() {
           <DateTimePicker
             label={t("auditLog.startDateTime")}
             value={startDateTime}
-            onChange={(val) => setStartDateTime(val)}
+            onChange={handleStartChange}
             ampm={false}
             format="DD.MM.YYYY HH:mm"
             slotProps={{
-              field: { clearable: true },
-              textField: { size: "small", sx: { width: { xs: "100%", sm: 215 } } },
+              textField: {
+                size: "small",
+                required: true,
+                sx: { width: { xs: "100%", sm: 250 } },
+              },
             }}
           />
           <DateTimePicker
             label={t("auditLog.endDateTime")}
             value={endDateTime}
-            onChange={(val) => setEndDateTime(val)}
+            onChange={handleEndChange}
             ampm={false}
             format="DD.MM.YYYY HH:mm"
             slotProps={{
-              field: { clearable: true },
-              textField: { size: "small", sx: { width: { xs: "100%", sm: 215 } } },
+              textField: {
+                size: "small",
+                required: true,
+                sx: { width: { xs: "100%", sm: 250 } },
+              },
             }}
           />
           <TextField

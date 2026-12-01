@@ -100,6 +100,10 @@ describe("AuditLogPage", () => {
     expect(await screen.findByText("Updated help text")).toBeInTheDocument();
     expect(screen.getByText('Login failed for "matti": invalid credentials')).toBeInTheDocument();
     expect(screen.getByText("1–25 / yli 25")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /tyhjennä|clear/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Alkuaika" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Loppuaika" })).toBeInTheDocument();
+    expect(document.querySelectorAll("input[required]")).toHaveLength(2);
 
     // Navigate forward via server cursor link.
     await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
