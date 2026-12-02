@@ -329,7 +329,7 @@ export function CalendarPage() {
   return (
     <Card>
       <CardContent sx={{ p: { xs: 1.5, sm: 2.5, md: 3 } }}>
-        <Typography variant="h1" sx={{ mb: 2 }}>
+        <Typography variant="h1" sx={{ mb: { xs: 1.5, sm: 2 } }}>
           {t("nav.calendar")}
         </Typography>
 
@@ -341,16 +341,20 @@ export function CalendarPage() {
 
         <Stack
           direction={{ xs: "column", md: "row" }}
-          spacing={1.5}
+          spacing={{ xs: 1.25, sm: 1.5 }}
           useFlexGap
           sx={{
-            mb: 2.5,
+            mb: { xs: 1.5, sm: 2.5 },
             alignItems: { xs: "stretch", md: "center" },
             flexWrap: "wrap",
+            minWidth: 0,
           }}
         >
           {groups.length > 0 && (
-            <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 200 } }}>
+            <FormControl
+              size="small"
+              sx={{ width: { xs: "100%", md: "auto" }, minWidth: { xs: 0, md: 200 } }}
+            >
               <InputLabel id="calendar-group-label">{t("court.group")}</InputLabel>
               <Select
                 labelId="calendar-group-label"
@@ -372,9 +376,13 @@ export function CalendarPage() {
             direction={{ xs: "column", sm: "row" }}
             spacing={1.25}
             useFlexGap
-            sx={{ alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap" }}
+            sx={{ alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap", minWidth: 0 }}
           >
-            <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+            <Stack
+              direction="row"
+              spacing={0.75}
+              sx={{ alignItems: "center", width: { xs: "100%", sm: "auto" }, minWidth: 0 }}
+            >
               <Tooltip title={t("calendar.previousDay")}>
                 <IconButton
                   aria-label={t("calendar.previousDay")}
@@ -399,7 +407,14 @@ export function CalendarPage() {
                 slotProps={{
                   textField: {
                     size: "small",
-                    sx: { flex: { xs: "1 1 auto", sm: "0 0 auto" }, width: { sm: 175 } },
+                    fullWidth: true,
+                    sx: {
+                      flex: { xs: "1 1 0%", sm: "0 0 auto" },
+                      minWidth: 0,
+                      width: { sm: 175 },
+                      "& .MuiPickersInputBase-root": { minWidth: 0 },
+                      "& .MuiPickersInputBase-sectionsContainer": { width: "auto", minWidth: 0 },
+                    },
                   },
                 }}
               />
@@ -428,6 +443,7 @@ export function CalendarPage() {
               sx={{
                 alignItems: "center",
                 justifyContent: { xs: "space-between", sm: "flex-start" },
+                minWidth: 0,
               }}
             >
               <Button
@@ -459,7 +475,7 @@ export function CalendarPage() {
               borderColor: "divider",
               borderRadius: 1.5,
               overflow: "auto",
-              maxHeight: { xs: "calc(100dvh - 280px)", md: "calc(100dvh - 220px)" },
+              maxHeight: { xs: "calc(100dvh - 104px)", md: "calc(100dvh - 220px)" },
               minHeight: 340,
             }}
           >

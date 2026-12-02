@@ -4,7 +4,11 @@ import type { GridColDef } from "@mui/x-data-grid";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, getErrorCode } from "../api/client";
-import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
+import {
+  FULL_HEIGHT_PAGE_CARD_HEIGHT,
+  RESPONSIVE_DATAGRID_CARD_HEIGHT,
+  RESPONSIVE_DATAGRID_CONTAINER_SX,
+} from "../components/AppShell";
 import { BookingsDataGrid, type BookingGridRow } from "../components/BookingsDataGrid";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
@@ -104,22 +108,22 @@ export function MyBookingsPage() {
           : {
               display: "flex",
               flexDirection: "column",
-              height: FULL_HEIGHT_PAGE_CARD_HEIGHT,
-              minHeight: 520,
+              height: RESPONSIVE_DATAGRID_CARD_HEIGHT,
+              minHeight: { sm: 520 },
             }
       }
     >
       <CardContent
         sx={{
-          p: { xs: 2, sm: 3 },
-          "&:last-child": { pb: { xs: 2, sm: 3 } },
+          p: { xs: 1.5, sm: 3 },
+          "&:last-child": { pb: { xs: 1.5, sm: 3 } },
           display: "flex",
           flexDirection: "column",
           flex: 1,
           minHeight: 0,
         }}
       >
-        <Typography variant="h1" sx={{ mb: 2.5 }}>
+        <Typography variant="h1" sx={{ mb: { xs: 1.5, sm: 2.5 } }}>
           {t("booking.myBookings")}
         </Typography>
 
@@ -199,9 +203,7 @@ export function MyBookingsPage() {
             </Box>
           </Stack>
         ) : (
-          <Box
-            sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column" }}
-          >
+          <Box sx={RESPONSIVE_DATAGRID_CONTAINER_SX}>
             <BookingsDataGrid
               query={{
                 my_bookings: true,

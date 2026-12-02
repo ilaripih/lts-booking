@@ -28,6 +28,8 @@
     "language": "Language",
     "loading": "Loading...",
     "actions": "Actions",
+    "filters": "Filters",
+    "options": "Options",
     "paginationDisplayedRows": "{{from}}–{{to}} of {{count}}",
     "paginationDisplayedRowsMore": "{{from}}–{{to}} of more than {{to}}"
   },

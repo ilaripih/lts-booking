@@ -1,12 +1,17 @@
+import FilterListIcon from "@mui/icons-material/FilterList";
 import { Alert, Box, Card, CardContent, Stack, Typography } from "@mui/material";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
+import {
+  RESPONSIVE_DATAGRID_CARD_HEIGHT,
+  RESPONSIVE_DATAGRID_CONTAINER_SX,
+} from "../components/AppShell";
 import { BookingsDataGrid } from "../components/BookingsDataGrid";
+import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
 import { translateError } from "../i18n";
-import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
+import { formatDateFi, formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 
 function getDefaultBeginDate(): string {
   const today = parseDateStr(getHelsinkiTodayStr());
@@ -39,26 +44,28 @@ export function AllBookingsPage() {
     }
   }
 
+  const dateRangeSummary = `${formatDateFi(dateBegin)} – ${formatDateFi(dateEnd)}`;
+
   return (
     <Card
       sx={{
         display: "flex",
         flexDirection: "column",
-        height: FULL_HEIGHT_PAGE_CARD_HEIGHT,
-        minHeight: 520,
+        height: RESPONSIVE_DATAGRID_CARD_HEIGHT,
+        minHeight: { sm: 520 },
       }}
     >
       <CardContent
         sx={{
-          p: { xs: 2, sm: 3 },
-          "&:last-child": { pb: { xs: 2, sm: 3 } },
+          p: { xs: 1.5, sm: 3 },
+          "&:last-child": { pb: { xs: 1.5, sm: 3 } },
           display: "flex",
           flexDirection: "column",
           flex: 1,
           minHeight: 0,
         }}
       >
-        <Typography variant="h1" sx={{ mb: 2.5 }}>
+        <Typography variant="h1" sx={{ mb: { xs: 1.5, sm: 2.5 } }}>
           {t("booking.bookings")}
         </Typography>
 
@@ -74,31 +81,40 @@ export function AllBookingsPage() {
           </Alert>
         )}
 
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={2}
-          useFlexGap
-          sx={{ mb: 2, alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap" }}
+        <MobileCollapsiblePanel
+          label={t("common.filters")}
+          icon={<FilterListIcon aria-hidden="true" />}
+          summary={dateRangeSummary}
+          forceExpanded={isInvalidRange}
         >
-          <DatePicker
-            label={t("booking.beginDate")}
-            value={parseDateStr(dateBegin)}
-            onChange={handleBeginChange}
-            format="DD.MM.YYYY"
-            slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
-          />
-          <DatePicker
-            label={t("booking.endDate")}
-            value={parseDateStr(dateEnd)}
-            onChange={handleEndChange}
-            format="DD.MM.YYYY"
-            slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
-          />
-        </Stack>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={{ xs: 1.5, sm: 2 }}
+            useFlexGap
+            sx={{
+              mb: { xs: 0, sm: 2 },
+              alignItems: { xs: "stretch", sm: "center" },
+              flexWrap: "wrap",
+            }}
+          >
+            <DatePicker
+              label={t("booking.beginDate")}
+              value={parseDateStr(dateBegin)}
+              onChange={handleBeginChange}
+              format="DD.MM.YYYY"
+              slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
+            />
+            <DatePicker
+              label={t("booking.endDate")}
+              value={parseDateStr(dateEnd)}
+              onChange={handleEndChange}
+              format="DD.MM.YYYY"
+              slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
+            />
+          </Stack>
+        </MobileCollapsiblePanel>
 
-        <Box
-          sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column" }}
-        >
+        <Box sx={RESPONSIVE_DATAGRID_CONTAINER_SX}>
           <BookingsDataGrid
             query={{
               date_begin: dateBegin,

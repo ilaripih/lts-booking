@@ -1,3 +1,4 @@
+import FilterListIcon from "@mui/icons-material/FilterList";
 import {
   Alert,
   Box,
@@ -23,11 +24,12 @@ import type { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, getErrorCode } from "../api/client";
+import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
 import { WeekdayUtilizationChart } from "../components/WeekdayUtilizationChart";
 import { useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
 import type { StatisticsResponse } from "../types/api";
-import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
+import { formatDateFi, formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 
 const ALL_GROUPS_VALUE = "__all__";
 const SELECT_ALL_COURTS_VALUE = "__select_all__";
@@ -268,97 +270,124 @@ export function StatisticsPage() {
 
   const yAxisMax = stats ? computeSharedYAxisMax(stats) : 100;
 
+  const activeFilterCount =
+    (effectiveGroup !== ALL_GROUPS_VALUE ? 1 : 0) +
+    (categoryCourts.length > 0 && !allCategoryCourtsSelected ? 1 : 0);
+  const dateRangeSummary = `${formatDateFi(dateBegin)} – ${formatDateFi(dateEnd)}`;
+
   return (
     <Card>
-      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-        <Typography variant="h1" sx={{ mb: 2.5 }}>
+      <CardContent sx={{ p: { xs: 1.5, sm: 3 } }}>
+        <Typography variant="h1" sx={{ mb: { xs: 1.5, sm: 2.5 } }}>
           {t("statistics.title")}
         </Typography>
 
-        <Stack
-          direction={{ xs: "column", md: "row" }}
-          spacing={2}
-          useFlexGap
-          sx={{ mb: 3, alignItems: { xs: "stretch", md: "center" }, flexWrap: "wrap" }}
+        <MobileCollapsiblePanel
+          label={t("common.filters")}
+          icon={<FilterListIcon aria-hidden="true" />}
+          activeCount={activeFilterCount}
+          summary={dateRangeSummary}
+          forceExpanded={
+            isInvalidRange || (!courtsLoading && courts.length > 0 && selectedCourtIds.length === 0)
+          }
+          mb={2}
         >
-          <DatePicker
-            label={t("booking.beginDate")}
-            value={parseDateStr(dateBegin)}
-            onChange={handleBeginChange}
-            format="DD.MM.YYYY"
-            slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", md: 175 } } } }}
-          />
-          <DatePicker
-            label={t("booking.endDate")}
-            value={parseDateStr(dateEnd)}
-            onChange={handleEndChange}
-            format="DD.MM.YYYY"
-            slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", md: 175 } } } }}
-          />
+          <Stack
+            direction={{ xs: "column", md: "row" }}
+            spacing={{ xs: 1.5, sm: 2 }}
+            useFlexGap
+            sx={{
+              mb: { xs: 0, sm: 3 },
+              alignItems: { xs: "stretch", md: "center" },
+              flexWrap: "wrap",
+            }}
+          >
+            <DatePicker
+              label={t("booking.beginDate")}
+              value={parseDateStr(dateBegin)}
+              onChange={handleBeginChange}
+              format="DD.MM.YYYY"
+              slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", md: 175 } } } }}
+            />
+            <DatePicker
+              label={t("booking.endDate")}
+              value={parseDateStr(dateEnd)}
+              onChange={handleEndChange}
+              format="DD.MM.YYYY"
+              slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", md: 175 } } } }}
+            />
 
-          {groups.length > 0 && (
-            <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 200 } }}>
-              <InputLabel id="statistics-group-label">{t("court.group")}</InputLabel>
-              <Select
-                labelId="statistics-group-label"
-                label={t("court.group")}
-                value={effectiveGroup}
-                onChange={(e) => handleGroupChange(e.target.value)}
+            {groups.length > 0 && (
+              <FormControl
+                size="small"
+                sx={{ width: { xs: "100%", md: "auto" }, minWidth: { xs: 0, md: 200 } }}
               >
-                <MenuItem value={ALL_GROUPS_VALUE}>{t("calendar.allGroups")}</MenuItem>
-                {groups.map((group) => (
-                  <MenuItem key={group} value={group}>
-                    {group}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          )}
+                <InputLabel id="statistics-group-label">{t("court.group")}</InputLabel>
+                <Select
+                  labelId="statistics-group-label"
+                  label={t("court.group")}
+                  value={effectiveGroup}
+                  onChange={(e) => handleGroupChange(e.target.value)}
+                >
+                  <MenuItem value={ALL_GROUPS_VALUE}>{t("calendar.allGroups")}</MenuItem>
+                  {groups.map((group) => (
+                    <MenuItem key={group} value={group}>
+                      {group}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
 
-          {categoryCourts.length > 0 && (
-            <FormControl
-              size="small"
-              sx={{ minWidth: { xs: "100%", md: 240 }, maxWidth: { xs: "100%", md: 340 } }}
-            >
-              <InputLabel id="statistics-courts-label">{t("statistics.courts")}</InputLabel>
-              <Select<string[]>
-                labelId="statistics-courts-label"
-                label={t("statistics.courts")}
-                multiple
-                value={selectedCourtIds}
-                onChange={handleCourtsChange}
-                renderValue={(selected) => {
-                  if (selected.length === 0) {
-                    return "—";
-                  }
-                  if (selected.length === categoryCourts.length) {
-                    return `${t("statistics.allCourts")} (${selected.length})`;
-                  }
-                  return selected.map((id) => courtNameById.get(id) ?? id).join(", ");
+            {categoryCourts.length > 0 && (
+              <FormControl
+                size="small"
+                sx={{
+                  width: { xs: "100%", md: "auto" },
+                  minWidth: { xs: 0, md: 240 },
+                  maxWidth: { xs: "100%", md: 340 },
                 }}
               >
-                <MenuItem value={SELECT_ALL_COURTS_VALUE}>
-                  <Checkbox
-                    size="small"
-                    checked={allCategoryCourtsSelected}
-                    indeterminate={someCategoryCourtsSelected}
-                  />
-                  <ListItemText
-                    primary={t("statistics.selectAllCourts")}
-                    slotProps={{ primary: { sx: { fontWeight: 600 } } }}
-                  />
-                </MenuItem>
-                <Divider />
-                {categoryCourts.map((court) => (
-                  <MenuItem key={court._id} value={court._id}>
-                    <Checkbox size="small" checked={selectedCourtIds.includes(court._id)} />
-                    <ListItemText primary={court.name} />
+                <InputLabel id="statistics-courts-label">{t("statistics.courts")}</InputLabel>
+                <Select<string[]>
+                  labelId="statistics-courts-label"
+                  label={t("statistics.courts")}
+                  multiple
+                  value={selectedCourtIds}
+                  onChange={handleCourtsChange}
+                  renderValue={(selected) => {
+                    if (selected.length === 0) {
+                      return "—";
+                    }
+                    if (selected.length === categoryCourts.length) {
+                      return `${t("statistics.allCourts")} (${selected.length})`;
+                    }
+                    return selected.map((id) => courtNameById.get(id) ?? id).join(", ");
+                  }}
+                >
+                  <MenuItem value={SELECT_ALL_COURTS_VALUE}>
+                    <Checkbox
+                      size="small"
+                      checked={allCategoryCourtsSelected}
+                      indeterminate={someCategoryCourtsSelected}
+                    />
+                    <ListItemText
+                      primary={t("statistics.selectAllCourts")}
+                      slotProps={{ primary: { sx: { fontWeight: 600 } } }}
+                    />
                   </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          )}
-        </Stack>
+                  <Divider />
+                  {categoryCourts.map((court) => (
+                    <MenuItem key={court._id} value={court._id}>
+                      <Checkbox size="small" checked={selectedCourtIds.includes(court._id)} />
+                      <ListItemText primary={court.name} />
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+          </Stack>
+        </MobileCollapsiblePanel>
 
         {isInvalidRange && (
           <Alert severity="warning" sx={{ mb: 2 }}>

@@ -28,6 +28,8 @@
     "language": "Kieli",
     "loading": "Ladataan...",
     "actions": "Toiminnot",
+    "filters": "Suodattimet",
+    "options": "Valinnat",
     "paginationDisplayedRows": "{{from}}–{{to}} / {{count}}",
     "paginationDisplayedRowsMore": "{{from}}–{{to}} / yli {{to}}"
   },
