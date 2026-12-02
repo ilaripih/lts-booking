@@ -1,4 +1,5 @@
 import DownloadIcon from "@mui/icons-material/Download";
+import FilterListIcon from "@mui/icons-material/FilterList";
 import {
   Alert,
   Box,
@@ -11,7 +12,9 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import type { GridColDef, GridSortDirection, GridSortModel } from "@mui/x-data-grid";
 import { DateTimePicker } from "@mui/x-date-pickers/DateTimePicker";
 import type { Dayjs } from "dayjs";
@@ -19,8 +22,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getAuditLogsCsvUrl } from "../api/client";
-import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
+import {
+  RESPONSIVE_DATAGRID_CARD_HEIGHT,
+  RESPONSIVE_DATAGRID_CONTAINER_SX,
+} from "../components/AppShell";
 import { CursorPaginatedDataGrid } from "../components/CursorPaginatedDataGrid";
+import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
 import { translateError } from "../i18n";
 import type {
   AuditAction,
@@ -101,6 +108,8 @@ function identityMapRows(items: AuditLogEntry[]): AuditLogEntry[] {
 
 export function AuditLogPage() {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [startDateTime, setStartDateTime] = useState<Dayjs>(() => getDefaultStartDateTime());
   const [endDateTime, setEndDateTime] = useState<Dayjs>(() => getDefaultEndDateTime());
   const [usernameInput, setUsernameInput] = useState("");
@@ -303,19 +312,51 @@ export function AuditLogPage() {
     },
   ];
 
+  const activeFilterCount =
+    (usernameFilter ? 1 : 0) +
+    (categoryFilter ? 1 : 0) +
+    (actionFilter ? 1 : 0) +
+    (statusFilter ? 1 : 0);
+
+  const dateRangeSummary = `${startDateTime.format("DD.MM.YYYY HH:mm")} – ${endDateTime.format("DD.MM.YYYY HH:mm")}`;
+
+  const exportCsvButton = isInvalidRange ? (
+    <Button
+      variant="outlined"
+      size="small"
+      startIcon={<DownloadIcon aria-hidden="true" />}
+      disabled
+    >
+      {t("auditLog.exportCsv")}
+    </Button>
+  ) : (
+    <Button
+      component="a"
+      href={csvExportUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      download
+      variant="outlined"
+      size="small"
+      startIcon={<DownloadIcon aria-hidden="true" />}
+    >
+      {t("auditLog.exportCsv")}
+    </Button>
+  );
+
   return (
     <Card
       sx={{
         display: "flex",
         flexDirection: "column",
-        height: FULL_HEIGHT_PAGE_CARD_HEIGHT,
-        minHeight: 560,
+        height: RESPONSIVE_DATAGRID_CARD_HEIGHT,
+        minHeight: { sm: 560 },
       }}
     >
       <CardContent
         sx={{
-          p: { xs: 2, sm: 3 },
-          "&:last-child": { pb: { xs: 2, sm: 3 } },
+          p: { xs: 1.5, sm: 3 },
+          "&:last-child": { pb: { xs: 1.5, sm: 3 } },
           display: "flex",
           flexDirection: "column",
           flex: 1,
@@ -326,35 +367,13 @@ export function AuditLogPage() {
           direction={{ xs: "column", sm: "row" }}
           spacing={1.5}
           sx={{
-            mb: 2,
+            mb: { xs: 1.5, sm: 2 },
             alignItems: { xs: "flex-start", sm: "center" },
             justifyContent: "space-between",
           }}
         >
           <Typography variant="h1">{t("auditLog.title")}</Typography>
-          {isInvalidRange ? (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<DownloadIcon aria-hidden="true" />}
-              disabled
-            >
-              {t("auditLog.exportCsv")}
-            </Button>
-          ) : (
-            <Button
-              component="a"
-              href={csvExportUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              download
-              variant="outlined"
-              size="small"
-              startIcon={<DownloadIcon aria-hidden="true" />}
-            >
-              {t("auditLog.exportCsv")}
-            </Button>
-          )}
+          {!isMobile && exportCsvButton}
         </Stack>
 
         {isInvalidRange && (
@@ -369,111 +388,122 @@ export function AuditLogPage() {
           </Alert>
         )}
 
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={1.5}
-          useFlexGap
-          sx={{ mb: 2, alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap" }}
+        <MobileCollapsiblePanel
+          label={t("common.filters")}
+          icon={<FilterListIcon aria-hidden="true" />}
+          activeCount={activeFilterCount}
+          summary={dateRangeSummary}
+          actions={exportCsvButton}
+          forceExpanded={isInvalidRange}
         >
-          <DateTimePicker
-            label={t("auditLog.startDateTime")}
-            value={startDateTime}
-            onChange={handleStartChange}
-            ampm={false}
-            format="DD.MM.YYYY HH:mm"
-            slotProps={{
-              textField: {
-                size: "small",
-                required: true,
-                sx: { width: { xs: "100%", sm: 250 } },
-              },
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.5}
+            useFlexGap
+            sx={{
+              mb: { xs: 0, sm: 2 },
+              alignItems: { xs: "stretch", sm: "center" },
+              flexWrap: "wrap",
             }}
-          />
-          <DateTimePicker
-            label={t("auditLog.endDateTime")}
-            value={endDateTime}
-            onChange={handleEndChange}
-            ampm={false}
-            format="DD.MM.YYYY HH:mm"
-            slotProps={{
-              textField: {
-                size: "small",
-                required: true,
-                sx: { width: { xs: "100%", sm: 250 } },
-              },
-            }}
-          />
-          <TextField
-            label={t("common.username")}
-            size="small"
-            value={usernameInput}
-            onChange={(e) => setUsernameInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                setUsernameFilter(usernameInput.trim());
-              }
-            }}
-            sx={{ width: { xs: "100%", sm: 170 } }}
-          />
-          <TextField
-            select
-            label={t("auditLog.category")}
-            size="small"
-            value={categoryFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setCategoryFilter(isAuditCategory(val) ? val : "");
-            }}
-            sx={{ width: { xs: "100%", sm: 155 } }}
           >
-            <MenuItem value="">{t("auditLog.all")}</MenuItem>
-            {AUDIT_CATEGORIES.map((cat) => (
-              <MenuItem key={cat} value={cat}>
-                {t(`auditLog.categories.${cat}`)}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            label={t("auditLog.action")}
-            size="small"
-            value={actionFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setActionFilter(isAuditAction(val) ? val : "");
-            }}
-            sx={{ width: { xs: "100%", sm: 155 } }}
-          >
-            <MenuItem value="">{t("auditLog.all")}</MenuItem>
-            {AUDIT_ACTIONS.map((act) => (
-              <MenuItem key={act} value={act}>
-                {t(`auditLog.actions.${act}`)}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            label={t("auditLog.status")}
-            size="small"
-            value={statusFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setStatusFilter(isAuditStatus(val) ? val : "");
-            }}
-            sx={{ width: { xs: "100%", sm: 135 } }}
-          >
-            <MenuItem value="">{t("auditLog.all")}</MenuItem>
-            {AUDIT_STATUSES.map((st) => (
-              <MenuItem key={st} value={st}>
-                {t(`auditLog.statuses.${st}`)}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Stack>
+            <DateTimePicker
+              label={t("auditLog.startDateTime")}
+              value={startDateTime}
+              onChange={handleStartChange}
+              ampm={false}
+              format="DD.MM.YYYY HH:mm"
+              slotProps={{
+                textField: {
+                  size: "small",
+                  required: true,
+                  sx: { width: { xs: "100%", sm: 250 } },
+                },
+              }}
+            />
+            <DateTimePicker
+              label={t("auditLog.endDateTime")}
+              value={endDateTime}
+              onChange={handleEndChange}
+              ampm={false}
+              format="DD.MM.YYYY HH:mm"
+              slotProps={{
+                textField: {
+                  size: "small",
+                  required: true,
+                  sx: { width: { xs: "100%", sm: 250 } },
+                },
+              }}
+            />
+            <TextField
+              label={t("common.username")}
+              size="small"
+              value={usernameInput}
+              onChange={(e) => setUsernameInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  setUsernameFilter(usernameInput.trim());
+                }
+              }}
+              sx={{ width: { xs: "100%", sm: 170 } }}
+            />
+            <TextField
+              select
+              label={t("auditLog.category")}
+              size="small"
+              value={categoryFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCategoryFilter(isAuditCategory(val) ? val : "");
+              }}
+              sx={{ width: { xs: "100%", sm: 155 } }}
+            >
+              <MenuItem value="">{t("auditLog.all")}</MenuItem>
+              {AUDIT_CATEGORIES.map((cat) => (
+                <MenuItem key={cat} value={cat}>
+                  {t(`auditLog.categories.${cat}`)}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label={t("auditLog.action")}
+              size="small"
+              value={actionFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setActionFilter(isAuditAction(val) ? val : "");
+              }}
+              sx={{ width: { xs: "100%", sm: 155 } }}
+            >
+              <MenuItem value="">{t("auditLog.all")}</MenuItem>
+              {AUDIT_ACTIONS.map((act) => (
+                <MenuItem key={act} value={act}>
+                  {t(`auditLog.actions.${act}`)}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label={t("auditLog.status")}
+              size="small"
+              value={statusFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setStatusFilter(isAuditStatus(val) ? val : "");
+              }}
+              sx={{ width: { xs: "100%", sm: 135 } }}
+            >
+              <MenuItem value="">{t("auditLog.all")}</MenuItem>
+              {AUDIT_STATUSES.map((st) => (
+                <MenuItem key={st} value={st}>
+                  {t(`auditLog.statuses.${st}`)}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
+        </MobileCollapsiblePanel>
 
-        <Box
-          sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column" }}
-        >
+        <Box sx={RESPONSIVE_DATAGRID_CONTAINER_SX}>
           <CursorPaginatedDataGrid<AuditLogEntry, AuditLogEntry>
             columns={columns}
             getRowId={(row) => row._id}

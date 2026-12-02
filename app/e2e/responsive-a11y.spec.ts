@@ -181,4 +181,71 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
     }
     errors.expectClean();
   });
+
+  test("fits calendar controls without clipping and preserves generous DataGrid height on 360x740 portrait phones", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+
+    await loginAs(page, "admin", "admin123");
+    await expect(page).toHaveURL(/\/calendar$/);
+
+    // Calendar: every control outside the scrollable table must fit inside the Card without clipping.
+    const calendarAudit = await page.evaluate(() => {
+      const card = document.querySelector("main .MuiCard-root");
+      const cardRect = card ? card.getBoundingClientRect() : null;
+      const clipped: string[] = [];
+      if (card && cardRect) {
+        for (const el of card.querySelectorAll("button, input, [role='combobox'], .MuiChip-root")) {
+          if (el.closest(".MuiTableContainer-root")) continue;
+          const style = getComputedStyle(el);
+          if (style.display === "none" || style.visibility === "hidden") continue;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          if (r.right > cardRect.right + 1 || r.left < cardRect.left - 1) {
+            clipped.push(el.getAttribute("aria-label") || el.textContent?.trim() || el.tagName);
+          }
+        }
+      }
+      return {
+        docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        clipped,
+      };
+    });
+    expect(calendarAudit.docOverflow).toBeLessThanOrEqual(1);
+    expect(calendarAudit.clipped).toEqual([]);
+
+    // Users: options panel starts collapsed on mobile while Create user & tall DataGrid stay visible.
+    await page.goto("/users");
+    await expect(page.getByRole("link", { name: "matti" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Luo käyttäjä" })).toBeVisible();
+    const usersToggle = page.getByRole("button", { name: /^Valinnat/ });
+    await expect(usersToggle).toHaveAttribute("aria-expanded", "false");
+    const usersGridCollapsed = await page.locator(".MuiDataGrid-root").first().boundingBox();
+    expect(usersGridCollapsed?.height ?? 0).toBeGreaterThanOrEqual(400);
+
+    await usersToggle.click();
+    await expect(usersToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByLabel("Näytä myös käytöstä poistetut käyttäjät")).toBeVisible();
+    const usersGridExpanded = await page.locator(".MuiDataGrid-root").first().boundingBox();
+    expect(usersGridExpanded?.height ?? 0).toBeGreaterThanOrEqual(400);
+
+    // Audit log: filters start collapsed on mobile, keeping Export to CSV & tall DataGrid above the fold.
+    await page.goto("/audit-log");
+    await expect(page.getByRole("heading", { level: 1, name: "Tapahtumaloki" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Vie CSV-tiedostoon" })).toBeVisible();
+    const auditToggle = page.getByRole("button", { name: /^Suodattimet/ });
+    await expect(auditToggle).toHaveAttribute("aria-expanded", "false");
+    const auditGridCollapsed = await page.locator(".MuiDataGrid-root").first().boundingBox();
+    expect(auditGridCollapsed?.height ?? 0).toBeGreaterThanOrEqual(400);
+
+    await auditToggle.click();
+    await expect(auditToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("textbox", { name: "Käyttäjätunnus" })).toBeVisible();
+    const auditGridExpanded = await page.locator(".MuiDataGrid-root").first().boundingBox();
+    expect(auditGridExpanded?.height ?? 0).toBeGreaterThanOrEqual(400);
+
+    errors.expectClean();
+  });
 });

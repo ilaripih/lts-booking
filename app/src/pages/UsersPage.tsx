@@ -13,14 +13,20 @@ import {
   Stack,
   Switch,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import type { GridColDef, GridSortDirection, GridSortModel } from "@mui/x-data-grid";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
-import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
+import {
+  RESPONSIVE_DATAGRID_CARD_HEIGHT,
+  RESPONSIVE_DATAGRID_CONTAINER_SX,
+} from "../components/AppShell";
 import { CursorPaginatedDataGrid } from "../components/CursorPaginatedDataGrid";
+import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
 import { translateError } from "../i18n";
 import type { CursorPage, User, UserSortField, UsersPageResponse } from "../types/api";
 import { formatDateTimeFi } from "../utils/dateTime";
@@ -54,6 +60,8 @@ function resolveUserSortField(field: string | undefined): UserSortField {
 
 export function UsersPage() {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [openRegistration, setOpenRegistration] = useState(false);
   const [disabledUsersVisible, setDisabledUsersVisible] = useState(true);
   const [disabledOverrides, setDisabledOverrides] = useState<Record<string, boolean>>({});
@@ -182,27 +190,38 @@ export function UsersPage() {
   ];
 
   const displayedError = actionError || gridError;
+  const createUserButton = (
+    <Button
+      component={RouterLink}
+      to="/create-user"
+      variant="contained"
+      size="small"
+      startIcon={<AddIcon aria-hidden="true" />}
+    >
+      {t("user.createUser")}
+    </Button>
+  );
 
   return (
     <Card
       sx={{
         display: "flex",
         flexDirection: "column",
-        height: FULL_HEIGHT_PAGE_CARD_HEIGHT,
-        minHeight: 560,
+        height: RESPONSIVE_DATAGRID_CARD_HEIGHT,
+        minHeight: { sm: 560 },
       }}
     >
       <CardContent
         sx={{
-          p: { xs: 2, sm: 3 },
-          "&:last-child": { pb: { xs: 2, sm: 3 } },
+          p: { xs: 1.5, sm: 3 },
+          "&:last-child": { pb: { xs: 1.5, sm: 3 } },
           display: "flex",
           flexDirection: "column",
           flex: 1,
           minHeight: 0,
         }}
       >
-        <Typography variant="h1" sx={{ mb: 2 }}>
+        <Typography variant="h1" sx={{ mb: { xs: 1.5, sm: 2 } }}>
           {t("user.users")}
         </Typography>
 
@@ -212,63 +231,65 @@ export function UsersPage() {
           </Alert>
         )}
 
-        <Stack spacing={1} sx={{ mb: 2.5 }}>
-          <FormControlLabel
-            control={
-              <Switch
-                checked={openRegistration}
-                onChange={(e) => void handleToggleOpenRegistration(e.target.checked)}
-              />
-            }
-            label={t("user.openRegistrationToggle")}
-          />
-          <FormControlLabel
-            control={
-              <Switch
-                checked={disabledUsersVisible}
-                onChange={(e) => setDisabledUsersVisible(e.target.checked)}
-              />
-            }
-            label={t("user.disabledUsersVisibleToggle")}
-          />
-        </Stack>
-
-        <Stack direction="row" spacing={1.25} useFlexGap sx={{ mb: 2.5, flexWrap: "wrap" }}>
-          <Button
-            component={RouterLink}
-            to="/required-user-details"
-            variant="outlined"
-            size="small"
-            startIcon={<TuneIcon aria-hidden="true" />}
-          >
-            {t("user.requiredUserDetails")}
-          </Button>
-          <Button
-            component="a"
-            href="/api/users_csv"
-            target="_blank"
-            rel="noopener noreferrer"
-            download
-            variant="outlined"
-            size="small"
-            startIcon={<DownloadIcon aria-hidden="true" />}
-          >
-            {t("user.csvExport")}
-          </Button>
-          <Button
-            component={RouterLink}
-            to="/create-user"
-            variant="contained"
-            size="small"
-            startIcon={<AddIcon aria-hidden="true" />}
-          >
-            {t("user.createUser")}
-          </Button>
-        </Stack>
-
-        <Box
-          sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column" }}
+        <MobileCollapsiblePanel
+          label={t("common.options")}
+          icon={<TuneIcon aria-hidden="true" />}
+          activeCount={disabledUsersVisible ? 0 : 1}
+          actions={createUserButton}
         >
+          <Stack spacing={1} sx={{ mb: { xs: 1.5, sm: 2.5 } }}>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={openRegistration}
+                  onChange={(e) => void handleToggleOpenRegistration(e.target.checked)}
+                />
+              }
+              label={t("user.openRegistrationToggle")}
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={disabledUsersVisible}
+                  onChange={(e) => setDisabledUsersVisible(e.target.checked)}
+                />
+              }
+              label={t("user.disabledUsersVisibleToggle")}
+            />
+          </Stack>
+
+          <Stack
+            direction="row"
+            spacing={1.25}
+            useFlexGap
+            sx={{ mb: { xs: 0, sm: 2.5 }, flexWrap: "wrap" }}
+          >
+            <Button
+              component={RouterLink}
+              to="/required-user-details"
+              variant="outlined"
+              size="small"
+              startIcon={<TuneIcon aria-hidden="true" />}
+            >
+              {t("user.requiredUserDetails")}
+            </Button>
+            <Button
+              component="a"
+              href="/api/users_csv"
+              target="_blank"
+              rel="noopener noreferrer"
+              download
+              variant="outlined"
+              size="small"
+              startIcon={<DownloadIcon aria-hidden="true" />}
+            >
+              {t("user.csvExport")}
+            </Button>
+            {!isMobile && createUserButton}
+          </Stack>
+        </MobileCollapsiblePanel>
+
+        <Box sx={RESPONSIVE_DATAGRID_CONTAINER_SX}>
           <CursorPaginatedDataGrid<User, User>
             columns={columns}
             getRowId={(row) => row.username}

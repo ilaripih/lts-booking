@@ -48,6 +48,26 @@ export const FULL_HEIGHT_PAGE_CARD_HEIGHT = {
   sm: "calc(100dvh - 112px)",
 } as const;
 
+// On tablet/desktop (sm+), primary DataGrid page Cards fill the viewport with matching
+// margins. On portrait phones (xs), Cards grow with their content so the entire page
+// scrolls naturally and the DataGrid is never crushed by stacked controls.
+export const RESPONSIVE_DATAGRID_CARD_HEIGHT = {
+  xs: "auto",
+  sm: FULL_HEIGHT_PAGE_CARD_HEIGHT.sm,
+} as const;
+
+// Responsive wrapper styles for the primary DataGrid on full-height list pages:
+// guarantees a generous scrollable table on mobile while stretching to fill remaining
+// Card height on sm+.
+export const RESPONSIVE_DATAGRID_CONTAINER_SX = {
+  flex: { xs: "0 0 auto", sm: 1 },
+  height: { xs: "clamp(420px, 65dvh, 640px)", sm: "auto" },
+  minHeight: { xs: 420, sm: 0 },
+  width: "100%",
+  display: "flex",
+  flexDirection: "column",
+} as const;
+
 interface NavItem {
   label: string;
   to: string;
