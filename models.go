@@ -89,6 +89,15 @@ type Court struct {
 	HourPrecision      bool            `json:"hour_precision" bson:"hour_precision"`
 }
 
+type CourtClosure struct {
+	ID        bson.ObjectID   `json:"_id" bson:"_id"`
+	CourtIDs  []bson.ObjectID `json:"court_ids" bson:"court_ids"`
+	StartDate string          `json:"start_date" bson:"start_date"`
+	EndDate   *string         `json:"end_date" bson:"end_date"`
+	CreatedAt time.Time       `json:"created_at" bson:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at" bson:"updated_at"`
+}
+
 type Cancellation struct {
 	Begin time.Time `json:"begin" bson:"begin"`
 	End   time.Time `json:"end" bson:"end"`

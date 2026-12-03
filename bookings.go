@@ -671,6 +671,22 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 	s.bookMu.Lock()
 	defer s.bookMu.Unlock()
 
+	isClosed, err := s.isAnyCourtClosedOnDate(ctx, courtIDs, dateStr)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if isClosed {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   myUsername,
+			Category: AuditCategoryBooking,
+			Action:   AuditActionCreate,
+			AssetID:  courtID.Hex(),
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Booking denied for court %q (%s %s-%s): court closed", court.Name, dateStr, formatMinutesHHMM(beginNum), formatMinutesHHMM(endNum)),
+		})
+		return http.StatusBadRequest, errors.New("court_closed")
+	}
+
 	for _, cID := range courtIDs {
 		var targetCourt Court
 		if err := courtsCol.FindOne(ctx, bson.M{

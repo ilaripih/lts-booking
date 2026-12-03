@@ -96,6 +96,7 @@ func TestEnsureValidatorsIdempotentAndExistingCollections(t *testing.T) {
 		"auth_tokens",
 		"sessions",
 		"courts",
+		"court_closures",
 		"bookings",
 		"settings",
 		"assets",
@@ -327,6 +328,54 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		for _, tc := range invalidCases {
 			t.Run(tc.name, func(t *testing.T) {
 				doc := validCourt("Bad " + tc.name)
+				tc.mutate(doc)
+				_, err := col.InsertOne(ctx, doc)
+				assertValidationFailure(t, err, tc.name)
+			})
+		}
+	})
+
+	t.Run("court_closures", func(t *testing.T) {
+		col := env.db.Collection("court_closures")
+		now := time.Now().UTC()
+
+		validClosure := func() bson.M {
+			return bson.M{
+				"_id":        bson.NewObjectID(),
+				"court_ids":  bson.A{bson.NewObjectID()},
+				"start_date": "2026-12-03",
+				"end_date":   nil,
+				"created_at": now,
+				"updated_at": now,
+			}
+		}
+
+		if _, err := col.InsertOne(ctx, validClosure()); err != nil {
+			t.Fatalf("insert valid open-ended court closure: %v", err)
+		}
+		bounded := validClosure()
+		bounded["court_ids"] = bson.A{bson.NewObjectID(), bson.NewObjectID()}
+		bounded["end_date"] = "2026-12-10"
+		if _, err := col.InsertOne(ctx, bounded); err != nil {
+			t.Fatalf("insert valid bounded court closure: %v", err)
+		}
+
+		invalidCases := []struct {
+			name   string
+			mutate func(doc bson.M)
+		}{
+			{"empty court_ids", func(d bson.M) { d["court_ids"] = bson.A{} }},
+			{"non-objectId court_ids", func(d bson.M) { d["court_ids"] = bson.A{"not-an-id"} }},
+			{"missing start_date", func(d bson.M) { delete(d, "start_date") }},
+			{"null start_date", func(d bson.M) { d["start_date"] = nil }},
+			{"invalid start_date format", func(d bson.M) { d["start_date"] = "2026-1-3" }},
+			{"invalid end_date format", func(d bson.M) { d["end_date"] = "03.12.2026" }},
+			{"wrong end_date type", func(d bson.M) { d["end_date"] = 12345 }},
+			{"unknown field", func(d bson.M) { d["reason"] = "maintenance" }},
+		}
+		for _, tc := range invalidCases {
+			t.Run(tc.name, func(t *testing.T) {
+				doc := validClosure()
 				tc.mutate(doc)
 				_, err := col.InsertOne(ctx, doc)
 				assertValidationFailure(t, err, tc.name)

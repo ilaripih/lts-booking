@@ -10,12 +10,14 @@ import {
   Chip,
   CircularProgress,
   FormControl,
+  FormControlLabel,
   IconButton,
   InputLabel,
   Link as MuiLink,
   MenuItem,
   Select,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -34,8 +36,9 @@ import { Link as RouterLink, useSearchParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
-import type { Booking, Court } from "../types/api";
+import type { Booking, Court, CourtClosure } from "../types/api";
 import { buildCalendarUrl, parseValidDateParam } from "../utils/calendarNavigation";
+import { getClosedCourtIdsForDate } from "../utils/courtClosures";
 import {
   formatDateFi,
   formatDateStr,
@@ -114,7 +117,12 @@ function getCourtSchedule(
   return { open: court.week_days_open, close: court.week_days_close };
 }
 
-function buildGrid(dateStr: string, courts: Court[], bookings: Booking[]): GridRow[] {
+function buildGrid(
+  dateStr: string,
+  courts: Court[],
+  bookings: Booking[],
+  closedCourtIds: Set<string>,
+): GridRow[] {
   if (courts.length === 0) {
     return [];
   }
@@ -166,6 +174,10 @@ function buildGrid(dateStr: string, courts: Court[], bookings: Booking[]): GridR
         return { kind: "booked", booking: directMatch.booking };
       }
 
+      if (closedCourtIds.has(court._id)) {
+        return { kind: "unavailable" };
+      }
+
       if (court.targets.length > 0) {
         const linkedBooked = court.targets.some((targetId) => {
           const targetBookings = bookedByCourt.get(targetId) ?? [];
@@ -204,25 +216,34 @@ export function CalendarPage() {
   const todayStr = getHelsinkiTodayStr();
   const dateStr = parseValidDateParam(searchParams.get("date")) ?? todayStr;
   const selectedGroup = searchParams.get("group") || ALL_GROUPS_VALUE;
+  const [showClosedCourts, setShowClosedCourts] = useState(false);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [closures, setClosures] = useState<CourtClosure[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
 
-    async function fetchBookings(initial: boolean) {
+    async function fetchSchedule(initial: boolean) {
       if (initial) {
         setLoading(true);
       }
       try {
-        const data = await api.getBookings({
-          date_begin: dateStr,
-          date_end: dateStr,
-          recurring: true,
-        });
+        const [bookingsData, closuresData] = await Promise.all([
+          api.getBookings({
+            date_begin: dateStr,
+            date_end: dateStr,
+            recurring: true,
+          }),
+          api.getCourtClosures({
+            date_begin: dateStr,
+            date_end: dateStr,
+          }),
+        ]);
         if (active) {
-          setBookings(data);
+          setBookings(bookingsData);
+          setClosures(closuresData);
           setError("");
         }
       } catch (err) {
@@ -236,10 +257,10 @@ export function CalendarPage() {
       }
     }
 
-    void fetchBookings(true);
+    void fetchSchedule(true);
 
     const intervalId = window.setInterval(() => {
-      void fetchBookings(false);
+      void fetchSchedule(false);
     }, REFRESH_INTERVAL_MS);
 
     return () => {
@@ -257,12 +278,17 @@ export function CalendarPage() {
       ? selectedGroup
       : ALL_GROUPS_VALUE;
 
-  const filteredCourts =
+  const groupCourts =
     effectiveGroup === ALL_GROUPS_VALUE
       ? courts
       : courts.filter((court) => court.group === effectiveGroup);
 
-  const grid = buildGrid(dateStr, filteredCourts, bookings);
+  const closedCourtIds = getClosedCourtIdsForDate(courts, closures, dateStr);
+  const filteredCourts = showClosedCourts
+    ? groupCourts
+    : groupCourts.filter((court) => !closedCourtIds.has(court._id));
+
+  const grid = buildGrid(dateStr, filteredCourts, bookings, closedCourtIds);
   const currentDayjs = parseDateStr(dateStr);
   const weekdayLabel = t(`statistics.weekdays.${toWeekdayKey(currentDayjs.day())}`);
   const formattedDate = formatDateFi(dateStr);
@@ -458,14 +484,29 @@ export function CalendarPage() {
               <Chip label={weekdayLabel} size="small" variant="outlined" sx={{ fontWeight: 600 }} />
             </Stack>
           </Stack>
+
+          <FormControlLabel
+            control={
+              <Switch
+                size="small"
+                checked={showClosedCourts}
+                onChange={(e) => setShowClosedCourts(e.target.checked)}
+                sx={{ "& .MuiSwitch-input": { left: 0, width: "100%" } }}
+              />
+            }
+            label={t("calendar.showClosedCourts")}
+            sx={{ ml: { xs: 0, md: "auto" }, mr: 0 }}
+          />
         </Stack>
 
         {courtsLoading || loading ? (
           <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
             <CircularProgress aria-label={t("common.loading")} />
           </Box>
-        ) : filteredCourts.length === 0 ? (
+        ) : groupCourts.length === 0 ? (
           <Alert severity="info">{t("court.noCourts")}</Alert>
+        ) : filteredCourts.length === 0 ? (
+          <Alert severity="info">{t("calendar.allCourtsClosed")}</Alert>
         ) : grid.length === 0 ? (
           <Alert severity="info">{t("errors.court_unavailable")}</Alert>
         ) : (
@@ -509,29 +550,51 @@ export function CalendarPage() {
                   >
                     {t("common.time")}
                   </TableCell>
-                  {filteredCourts.map((court) => (
-                    <TableCell
-                      key={court._id}
-                      component="th"
-                      scope="col"
-                      sx={(theme) => ({
-                        minWidth: MIN_COURT_COL_WIDTH,
-                        fontWeight: 700,
-                        textAlign: "center",
-                        bgcolor:
-                          theme.palette.mode === "dark" ? "#242a32" : theme.palette.grey[100],
-                        borderRight: "1px solid",
-                        borderColor: "divider",
-                        "&:last-of-type": { borderRight: "none" },
-                        py: 1.25,
-                        px: 1,
-                        lineHeight: 1.25,
-                        overflowWrap: "break-word",
-                      })}
-                    >
-                      {court.name}
-                    </TableCell>
-                  ))}
+                  {filteredCourts.map((court) => {
+                    const isClosed = closedCourtIds.has(court._id);
+                    return (
+                      <TableCell
+                        key={court._id}
+                        component="th"
+                        scope="col"
+                        sx={(theme) => ({
+                          minWidth: MIN_COURT_COL_WIDTH,
+                          fontWeight: 700,
+                          textAlign: "center",
+                          bgcolor:
+                            theme.palette.mode === "dark" ? "#242a32" : theme.palette.grey[100],
+                          borderRight: "1px solid",
+                          borderColor: "divider",
+                          "&:last-of-type": { borderRight: "none" },
+                          py: 1.25,
+                          px: 1,
+                          lineHeight: 1.25,
+                          overflowWrap: "break-word",
+                        })}
+                      >
+                        <Stack
+                          direction="row"
+                          spacing={0.5}
+                          useFlexGap
+                          sx={{
+                            justifyContent: "center",
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span>{court.name}</span>
+                          {isClosed && (
+                            <Chip
+                              label={t("calendar.closed")}
+                              size="small"
+                              color="warning"
+                              sx={{ height: 20, fontSize: "0.7rem" }}
+                            />
+                          )}
+                        </Stack>
+                      </TableCell>
+                    );
+                  })}
                 </TableRow>
               </TableHead>
               <TableBody>

@@ -136,6 +136,23 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 				},
 			},
 		},
+		"court_closures": {
+			// Multikey index for court-scoped lookups (booking checks, statistics, deleteCourt cleanup).
+			{
+				Keys: bson.D{
+					{Key: "court_ids", Value: 1},
+					{Key: "start_date", Value: 1},
+					{Key: "end_date", Value: 1},
+				},
+			},
+			// Optimizes date-range queries across all courts (Calendar page).
+			{
+				Keys: bson.D{
+					{Key: "start_date", Value: 1},
+					{Key: "end_date", Value: 1},
+				},
+			},
+		},
 		"bookings": {
 			// Optimizes isCourtBooked overlap checks and court-filtered booking queries.
 			{

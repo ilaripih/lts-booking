@@ -23,8 +23,9 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
-import type { Booking, Court } from "../types/api";
+import type { Booking, Court, CourtClosure } from "../types/api";
 import { buildCalendarUrl, getReturnTo } from "../utils/calendarNavigation";
+import { getClosedCourtIdsForDate } from "../utils/courtClosures";
 import {
   formatDateFi,
   getDayScheduleKey,
@@ -106,6 +107,7 @@ export function BookPage() {
   }
 
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [closures, setClosures] = useState<CourtClosure[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [selectedDuration, setSelectedDuration] = useState<number | null>(null);
   const [title, setTitle] = useState("");
@@ -129,13 +131,20 @@ export function BookPage() {
       setBooked(false);
       setSelectedDuration(null);
       try {
-        const data = await api.getBookings({
-          date_begin: dateStr,
-          date_end: dateStr,
-          recurring: true,
-        });
+        const [bookingsData, closuresData] = await Promise.all([
+          api.getBookings({
+            date_begin: dateStr,
+            date_end: dateStr,
+            recurring: true,
+          }),
+          api.getCourtClosures({
+            date_begin: dateStr,
+            date_end: dateStr,
+          }),
+        ]);
         if (active) {
-          setBookings(data);
+          setBookings(bookingsData);
+          setClosures(closuresData);
         }
       } catch (err) {
         if (active) {
@@ -154,9 +163,13 @@ export function BookPage() {
   }, [dateStr]);
 
   const court = courts.find((c) => c._id === courtId) ?? null;
+  const closedCourtIds = dateStr
+    ? getClosedCourtIdsForDate(courts, closures, dateStr)
+    : new Set<string>();
+  const isCourtClosed = court !== null && closedCourtIds.has(court._id);
 
   const durationOptions =
-    court && dateStr && Number.isFinite(timeBegin)
+    court && dateStr && Number.isFinite(timeBegin) && !isCourtClosed
       ? computeDurationOptions(court, dateStr, timeBegin, bookings, isAdmin)
       : [];
 
@@ -174,7 +187,11 @@ export function BookPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!court || effectiveDuration <= 0) {
+    if (!court || isCourtClosed) {
+      setError(isCourtClosed ? "court_closed" : "court_unavailable");
+      return;
+    }
+    if (effectiveDuration <= 0) {
       setError("court_unavailable");
       return;
     }
@@ -293,7 +310,9 @@ export function BookPage() {
               </Box>
 
               {durationOptions.length === 0 ? (
-                <Alert severity="warning">{t("errors.court_unavailable")}</Alert>
+                <Alert severity="warning">
+                  {isCourtClosed ? t("errors.court_closed") : t("errors.court_unavailable")}
+                </Alert>
               ) : (
                 <FormControl fullWidth disabled={saving || booked}>
                   <InputLabel id="booking-duration-label">{t("common.duration")}</InputLabel>

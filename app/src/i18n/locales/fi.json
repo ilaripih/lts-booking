@@ -88,6 +88,9 @@
     "previousDay": "Edellinen päivä",
     "nextDay": "Seuraava päivä",
     "scheduleForDate": "Varauskalenteri {{date}}",
+    "showClosedCourts": "Näytä suljetut kohteet",
+    "closed": "Suljettu",
+    "allCourtsClosed": "Kaikki kohteet ovat suljettuina tänä päivänä.",
     "weekdaysShort": {
       "sun": "su",
       "mon": "ma",
@@ -151,7 +154,29 @@
     "availableSaturday": "Aukiolo la",
     "availableSunday": "Aukiolo su",
     "opensAt": "Avataan",
-    "closesAt": "Suljetaan"
+    "closesAt": "Suljetaan",
+    "closeCourts": "Sulje kohteita",
+    "editClosure": "Muokkaa kohteen sulkemista",
+    "closures": "Suljetut kohteet",
+    "noClosures": "Ei sulkemisia",
+    "showPastClosures": "Näytä päättyneet sulkemiset",
+    "closureSaved": "Kohteen sulkeminen tallennettiin onnistuneesti",
+    "closureDeleted": "Kohteen sulkeminen poistettiin onnistuneesti",
+    "removeClosure": "Poista sulkeminen",
+    "closureDeleteConfirm": "Haluatko varmasti poistaa tämän sulkemisen?",
+    "closureStatusActive": "Suljettu",
+    "closureStatusScheduled": "Ajastettu",
+    "closureStatusEnded": "Päättynyt",
+    "selectCourtsToClose": "Suljettavat kohteet",
+    "startDateLockedHelp": "Alkupäivää ei voi muuttaa sulkemisen alettua.",
+    "endDateOptionalHelp": "Jätä tyhjäksi pitääksesi kohteen suljettuna toistaiseksi.",
+    "conflictingBookingsTitle": "Päällekkäiset varaukset ({{count}})",
+    "conflictingBookingsHelp": "Valitse varaukset, jotka haluat peruuttaa sulkemista tallennettaessa. Valitsemattomat varaukset säilyvät ennallaan. Vakiovuoroista peruutetaan vain päällekkäiset päivät (tai vuoro päättyy sulkemista edeltävään päivään, jos loppupäivää ei ole asetettu).",
+    "conflictingBookingsSelected_one": "{{count}} varaus valittu peruutettavaksi",
+    "conflictingBookingsSelected_other": "{{count}} varausta valittu peruutettavaksi",
+    "noConflictingBookings": "Ei päällekkäisiä varauksia tällä aikavälillä.",
+    "selectAtLeastOneCourt": "Valitse vähintään yksi kohde",
+    "editClosureAction": "Muokkaa sulkemista"
   },
   "user": {
     "users": "Käyttäjät",
@@ -312,6 +337,7 @@
     "already_exists": "Kohde on jo olemassa",
     "could_not_fetch_bookings": "Varaustietoja ei voitu hakea",
     "court_unavailable": "Kohde ei ole vapaana valittuun aikaan",
+    "court_closed": "Kohde on suljettu valittuna päivänä",
     "court_already_booked": "Kentällä on valittuun aikaan toinen varaus",
     "missing_user_details": "Puutteelliset käyttäjätiedot. Täydennä tietosi Omat tiedot-sivulla.",
     "cancel_error": "Varausta ei voitu peruuttaa",
@@ -330,6 +356,8 @@
     "invalid_logo_format": "Virheellinen kuvatiedosto. Käytä turvallista PNG- tai SVG-tiedostoa.",
     "logo_too_large": "Logotiedosto on liian suuri (maks. 512 kt)",
     "invalid_date_range": "Alkupäivän täytyy olla ennen loppupäivää tai sama kuin loppupäivä",
+    "invalid_closure_start_date": "Alkupäivä ei voi olla menneisyydessä",
+    "closure_already_started": "Alkupäivää ei voi muuttaa sulkemisen alettua",
     "invalid_cursor": "Virheellinen sivutuskursori"
   }
 }

@@ -232,8 +232,59 @@ func (s *Server) statisticsHandler(w http.ResponseWriter, r *http.Request, m map
 	}
 
 	selectedCourtIDs := make([]bson.ObjectID, 0, len(courts))
+	courtByID := make(map[bson.ObjectID]Court, len(courts))
+	closureQueryIDSet := make(map[bson.ObjectID]struct{}, len(courts))
+	closureQueryIDs := make([]bson.ObjectID, 0, len(courts))
 	for _, court := range courts {
 		selectedCourtIDs = append(selectedCourtIDs, court.ID)
+		courtByID[court.ID] = court
+		if _, seen := closureQueryIDSet[court.ID]; !seen {
+			closureQueryIDSet[court.ID] = struct{}{}
+			closureQueryIDs = append(closureQueryIDs, court.ID)
+		}
+		for _, targetID := range court.Targets {
+			if _, seen := closureQueryIDSet[targetID]; !seen {
+				closureQueryIDSet[targetID] = struct{}{}
+				closureQueryIDs = append(closureQueryIDs, targetID)
+			}
+		}
+	}
+
+	closuresByCourt := make(map[bson.ObjectID][]CourtClosure)
+	if len(closureQueryIDs) > 0 {
+		closureFilter := closureOverlapsRangeFilter(beginStr, endStr)
+		closureFilter["court_ids"] = bson.M{"$in": closureQueryIDs}
+		closureCur, err := s.db.Collection("court_closures").Find(ctx, closureFilter)
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		defer func() { _ = closureCur.Close(ctx) }()
+
+		var closures []CourtClosure
+		if err := closureCur.All(ctx, &closures); err != nil {
+			return http.StatusInternalServerError, err
+		}
+		for _, cl := range closures {
+			for _, cID := range cl.CourtIDs {
+				closuresByCourt[cID] = append(closuresByCourt[cID], cl)
+			}
+		}
+	}
+
+	isCourtClosedOnDate := func(court Court, dateStr string) bool {
+		for _, cl := range closuresByCourt[court.ID] {
+			if closureCoversDate(cl, dateStr) {
+				return true
+			}
+		}
+		for _, targetID := range court.Targets {
+			for _, cl := range closuresByCourt[targetID] {
+				if closureCoversDate(cl, dateStr) {
+					return true
+				}
+			}
+		}
+		return false
 	}
 
 	var (
@@ -255,9 +306,13 @@ func (s *Server) statisticsHandler(w http.ResponseWriter, r *http.Request, m map
 
 	for _, d := range dates {
 		wd := d.Weekday()
+		dStr := d.Format(dateOnlyLayout)
 		dayCount[wd]++
 		dayOpen := false
 		for _, court := range courts {
+			if isCourtClosedOnDate(court, dStr) {
+				continue
+			}
 			openMin, closeMin := courtScheduleForWeekday(court, wd)
 			if closeMin > openMin {
 				dayOpen = true
@@ -398,8 +453,12 @@ func (s *Server) statisticsHandler(w http.ResponseWriter, r *http.Request, m map
 			bStartDate := time.Date(bBeginLoc.Year(), bBeginLoc.Month(), bBeginLoc.Day(), 0, 0, 0, 0, s.loc)
 			isOrg := customTitles[weeklyOffset+i]
 
+			court, hasCourt := courtByID[b.CourtID]
 			for _, d := range datesByWeekday[b.WeekDay] {
 				if d.Before(bStartDate) {
+					continue
+				}
+				if hasCourt && isCourtClosedOnDate(court, d.Format(dateOnlyLayout)) {
 					continue
 				}
 				occBegin := time.Date(d.Year(), d.Month(), d.Day(), startMin/60, startMin%60, 0, 0, s.loc)
