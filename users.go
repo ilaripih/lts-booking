@@ -361,7 +361,10 @@ func (s *Server) userHandler(w http.ResponseWriter, r *http.Request, m map[strin
 
 	user, err := s.getUser(r.Context(), username)
 	if err != nil {
-		return http.StatusNotFound, err
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+		return http.StatusInternalServerError, err
 	}
 
 	return writeJSON(w, user)
@@ -955,7 +958,10 @@ func (s *Server) userDetailsHandler(w http.ResponseWriter, r *http.Request, m ma
 
 	user, err := s.getUser(r.Context(), reqUsername)
 	if err != nil {
-		return http.StatusNotFound, err
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+		return http.StatusInternalServerError, err
 	}
 
 	return writeJSON(w, user)

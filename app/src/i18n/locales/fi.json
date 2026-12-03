@@ -110,6 +110,7 @@
     "deleteBookingConfirm": "Haluatko varmasti poistaa varauksen?",
     "bookingDeletionSuccess": "Varaus poistettiin onnistuneesti",
     "bookedBy": "varauksen teki",
+    "bookedByDeletedUser": "varauksen teki poistettu käyttäjä",
     "lastDay": "Viimeinen päivä",
     "weeklyRecurringBooking": "Viikoittain toistuva varaus",
     "myBookings": "Omat varaukset",

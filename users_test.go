@@ -815,6 +815,41 @@ func TestCloseOwnAccount(t *testing.T) {
 		t.Fatalf("unexpected audit entries: anonDenied=%v pwdDenied=%v closedAllowed=%v canceledBookingAudits=%d",
 			sawAnonDenied, sawPwdDenied, sawClosedAllowed, canceledBookingAudits)
 	}
+
+	// Admin viewing preserved past booking sees user_deleted=true, while existing user's booking has user_deleted=false,
+	// and fetching the deleted user directly returns clean "not_found".
+	env.seedUser(User{Username: "admin", Name: "Admin", Level: "admin"}, "adminpass123")
+	admin := env.newClient()
+	admin.login("admin", "adminpass123")
+
+	resp, body = admin.postJSON("/api/booking", map[string]any{"_id": pastBooking.ID.Hex()})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin /api/booking for deleted user's past booking = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	var fetchedPast Booking
+	if err := json.Unmarshal([]byte(body), &fetchedPast); err != nil {
+		t.Fatalf("unmarshal past booking: %v", err)
+	}
+	if !fetchedPast.UserDeleted {
+		t.Errorf("expected user_deleted=true for deleted user's booking, got %+v", fetchedPast)
+	}
+
+	resp, body = admin.postJSON("/api/booking", map[string]any{"_id": liisaBooking.ID.Hex()})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin /api/booking for existing user's booking = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	var fetchedLiisa Booking
+	if err := json.Unmarshal([]byte(body), &fetchedLiisa); err != nil {
+		t.Fatalf("unmarshal liisa booking: %v", err)
+	}
+	if fetchedLiisa.UserDeleted {
+		t.Errorf("expected user_deleted=false for existing user's booking, got %+v", fetchedLiisa)
+	}
+
+	resp, body = admin.postJSON("/api/user", map[string]any{"username": "matti"})
+	if resp.StatusCode != http.StatusNotFound || strings.TrimSpace(body) != "not_found" {
+		t.Fatalf("admin /api/user for deleted user = (%d, %q), want (404, not_found)", resp.StatusCode, body)
+	}
 }
 
 func TestCloseOwnAccountAdminAndRecurringBookings(t *testing.T) {

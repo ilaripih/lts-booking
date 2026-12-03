@@ -119,6 +119,7 @@ type Booking struct {
 	Parent        *bson.ObjectID `json:"parent,omitempty" bson:"parent,omitempty"`
 	Cancellations []Cancellation `json:"cancellations,omitempty" bson:"cancellations,omitempty"`
 	ExtraInfo     string         `json:"extra_info,omitempty" bson:"extra_info"`
+	UserDeleted   bool           `json:"user_deleted,omitempty" bson:"-"`
 }
 
 type PaginationLinks struct {
