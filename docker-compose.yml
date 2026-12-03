@@ -12,6 +12,7 @@ services:
 
   mongo-seed:
     image: mongo:9
+    entrypoint: ["mongosh"]
     environment:
       - TZ=Europe/Helsinki
     volumes:
@@ -19,7 +20,7 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
-    command: ["mongosh", "mongodb://mongo:27017/lts-booking", "/seed.js"]
+    command: ["mongodb://mongo:27017/lts-booking", "/seed.js"]
     restart: "no"
 
   backend:
