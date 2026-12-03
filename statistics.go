@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -177,7 +176,7 @@ func utilizationPercent(bookedMin, availableMin int) float64 {
 	return float64(bookedMin) * 100.0 / float64(availableMin)
 }
 
-func (s *Server) statisticsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) statisticsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 
 	beginStr, ok := paramString(m, "date_begin")

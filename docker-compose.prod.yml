@@ -25,7 +25,6 @@ services:
       - MONGO_URL=mongodb://mongo:27017/lts-booking
       - LTS_BOOKING_PORT=8080
       - LTS_BOOKING_BASE_URL=${LTS_BOOKING_BASE_URL:-}
-      - SESSION_SECRET=${SESSION_SECRET:?SESSION_SECRET must be set}
       - TZ=${TZ:-Europe/Helsinki}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}

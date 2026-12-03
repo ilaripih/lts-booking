@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -291,7 +290,7 @@ func TestParamHelpersAndPanicRecovery(t *testing.T) {
 
 	// Verify panic recovery returns 500 internal_error.
 	env := newTestEnv(t)
-	h := env.srv.apiHandler(func(http.ResponseWriter, *http.Request, map[string]any, *sessions.Session) (int, error) {
+	h := env.srv.apiHandler(func(http.ResponseWriter, *http.Request, map[string]any, *SessionInfo) (int, error) {
 		panic("unexpected boom")
 	}, authNone)
 	rr := httptest.NewRecorder()
@@ -369,4 +368,54 @@ func TestInvalidSessionCookieHandling(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"cookieuser"`) {
 		t.Fatalf("POST /api/session after re-login = (%d, %q), want cookieuser", resp.StatusCode, body)
 	}
+}
+
+func TestSessionCookieSecurityAttributes(t *testing.T) {
+	env := newTestEnv(t)
+
+	checkCookie := func(t *testing.T, setCookie string, wantSecure bool) {
+		t.Helper()
+		if !strings.Contains(setCookie, "HttpOnly") {
+			t.Errorf("cookie missing HttpOnly: %q", setCookie)
+		}
+		if !strings.Contains(setCookie, "SameSite=Lax") {
+			t.Errorf("cookie missing SameSite=Lax: %q", setCookie)
+		}
+		if !strings.Contains(setCookie, "Path=/") {
+			t.Errorf("cookie missing Path=/: %q", setCookie)
+		}
+		gotSecure := strings.Contains(setCookie, "; Secure")
+		if gotSecure != wantSecure {
+			t.Errorf("cookie Secure=%v, want %v (header=%q)", gotSecure, wantSecure, setCookie)
+		}
+	}
+
+	// Plain HTTP request without TLS or proxy header omits Secure.
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/login", nil)
+	rr := httptest.NewRecorder()
+	env.srv.setSessionCookie(rr, req, "tok1", defaultSessionTTL)
+	checkCookie(t, rr.Header().Get("Set-Cookie"), false)
+
+	// X-Forwarded-Proto: https sets Secure (including multi-hop header).
+	reqProxy := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/login", nil)
+	reqProxy.Header.Set("X-Forwarded-Proto", "https, http")
+	rrProxy := httptest.NewRecorder()
+	env.srv.setSessionCookie(rrProxy, reqProxy, "tok2", defaultSessionTTL)
+	checkCookie(t, rrProxy.Header().Get("Set-Cookie"), true)
+
+	// Direct TLS sets Secure.
+	reqTLS := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "https://booking.example.fi/api/login", nil)
+	rrTLS := httptest.NewRecorder()
+	env.srv.setSessionCookie(rrTLS, reqTLS, "tok3", defaultSessionTTL)
+	checkCookie(t, rrTLS.Header().Get("Set-Cookie"), true)
+
+	// Server-level secureCookies forces Secure even on plain HTTP requests (for both set and clear).
+	env.srv.secureCookies = true
+	rrForced := httptest.NewRecorder()
+	env.srv.setSessionCookie(rrForced, req, "tok4", defaultSessionTTL)
+	checkCookie(t, rrForced.Header().Get("Set-Cookie"), true)
+
+	rrClear := httptest.NewRecorder()
+	env.srv.clearSessionCookie(rrClear, req)
+	checkCookie(t, rrClear.Header().Get("Set-Cookie"), true)
 }

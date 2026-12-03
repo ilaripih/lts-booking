@@ -44,6 +44,32 @@ type AuthToken struct {
 	UsedAt    *time.Time    `bson:"used_at,omitempty"`
 }
 
+type Session struct {
+	ID        bson.ObjectID `bson:"_id,omitempty"`
+	TokenHash string        `bson:"token_hash"`
+	Username  string        `bson:"username"`
+	CreatedAt time.Time     `bson:"created_at"`
+	ExpiresAt time.Time     `bson:"expires_at"`
+}
+
+// SessionInfo holds the validated server-side session and live user document for a request.
+type SessionInfo struct {
+	TokenHash string
+	User      *User
+}
+
+// SessionResponse is the JSON payload returned by POST /api/session for authenticated requests.
+type SessionResponse struct {
+	Username      string `json:"username"`
+	Name          string `json:"name"`
+	Email         string `json:"email"`
+	StreetAddress string `json:"street_address"`
+	PostalCode    string `json:"postal_code"`
+	PhoneNumber   string `json:"phone_number"`
+	LtsMember     bool   `json:"lts_member"`
+	Level         string `json:"level"`
+}
+
 type Court struct {
 	ID                 bson.ObjectID   `json:"_id" bson:"_id"`
 	Name               string          `json:"name" bson:"name"`

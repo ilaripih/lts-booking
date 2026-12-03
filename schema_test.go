@@ -94,6 +94,7 @@ func TestEnsureValidatorsIdempotentAndExistingCollections(t *testing.T) {
 	expectedCollections := []string{
 		"users",
 		"auth_tokens",
+		"sessions",
 		"courts",
 		"bookings",
 		"settings",
@@ -230,6 +231,44 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		for i, tc := range invalidCases {
 			t.Run(tc.name, func(t *testing.T) {
 				doc := validToken(byte('0' + i))
+				tc.mutate(doc)
+				_, err := col.InsertOne(ctx, doc)
+				assertValidationFailure(t, err, tc.name)
+			})
+		}
+	})
+
+	t.Run("sessions", func(t *testing.T) {
+		col := env.db.Collection("sessions")
+
+		now := time.Now().UTC()
+		validSession := func(prefix byte) bson.M {
+			return bson.M{
+				"token_hash": strings.Repeat(string(prefix), 64),
+				"username":   "matti",
+				"created_at": now,
+				"expires_at": now.Add(24 * time.Hour),
+			}
+		}
+
+		if _, err := col.InsertOne(ctx, validSession('a')); err != nil {
+			t.Fatalf("insert valid session: %v", err)
+		}
+
+		invalidCases := []struct {
+			name   string
+			mutate func(doc bson.M)
+		}{
+			{"short token_hash", func(d bson.M) { d["token_hash"] = "deadbeef" }},
+			{"uppercase token_hash", func(d bson.M) { d["token_hash"] = strings.Repeat("A", 64) }},
+			{"empty username", func(d bson.M) { d["username"] = "" }},
+			{"missing expires_at", func(d bson.M) { delete(d, "expires_at") }},
+			{"wrong created_at type", func(d bson.M) { d["created_at"] = "now" }},
+			{"unknown field", func(d bson.M) { d["extra"] = true }},
+		}
+		for i, tc := range invalidCases {
+			t.Run(tc.name, func(t *testing.T) {
+				doc := validSession(byte('0' + i))
 				tc.mutate(doc)
 				_, err := col.InsertOne(ctx, doc)
 				assertValidationFailure(t, err, tc.name)

@@ -203,7 +203,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 
 	mailer := &recordingEmailSender{}
-	srv := NewServer(db, []byte("test-session-secret-key"), loc, appDir)
+	srv := NewServer(db, loc, appDir)
 	srv.bcryptCost = bcrypt.MinCost
 	srv.mailer = mailer
 	srv.baseURL = "https://booking.example.fi"

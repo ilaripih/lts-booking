@@ -181,6 +181,43 @@ func collectionSchemas() []collectionSchema {
 			},
 		},
 		{
+			name: "sessions",
+			validator: bson.M{
+				"$jsonSchema": bson.M{
+					"title":                "Session",
+					"bsonType":             "object",
+					"additionalProperties": false,
+					"required": bson.A{
+						"_id",
+						"token_hash",
+						"username",
+						"created_at",
+						"expires_at",
+					},
+					"properties": bson.M{
+						"_id": bson.M{
+							"bsonType": "objectId",
+						},
+						"token_hash": bson.M{
+							"bsonType":    "string",
+							"pattern":     "^[0-9a-f]{64}$",
+							"description": "Lowercase hex SHA-256 hash of the opaque session token",
+						},
+						"username": bson.M{
+							"bsonType":  "string",
+							"minLength": 1,
+						},
+						"created_at": bson.M{
+							"bsonType": "date",
+						},
+						"expires_at": bson.M{
+							"bsonType": "date",
+						},
+					},
+				},
+			},
+		},
+		{
 			name: "courts",
 			validator: bson.M{
 				"$jsonSchema": bson.M{

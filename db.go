@@ -106,6 +106,22 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 				Options: options.Index().SetExpireAfterSeconds(0),
 			},
 		},
+		"sessions": {
+			// Unique lookup by SHA-256 hash of opaque session tokens.
+			{
+				Keys:    bson.D{{Key: "token_hash", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			// Optimizes revoking all active sessions for a user on disable, delete, or password change/reset.
+			{
+				Keys: bson.D{{Key: "username", Value: 1}},
+			},
+			// Automatically garbage-collects expired sessions.
+			{
+				Keys:    bson.D{{Key: "expires_at", Value: 1}},
+				Options: options.Index().SetExpireAfterSeconds(0),
+			},
+		},
 		"courts": {
 			// Enforces unique court names.
 			{

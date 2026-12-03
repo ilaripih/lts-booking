@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -110,7 +109,7 @@ func (s *Server) isCourtBooked(ctx context.Context, id bson.ObjectID, begin, end
 	return false, nil
 }
 
-func (s *Server) bookingHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) bookingHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	idStr, ok := paramString(m, "_id")
 	if !ok {
 		return http.StatusNotFound, errors.New("not_found")
@@ -186,7 +185,7 @@ func (q *bookingsQuerySpec) pageLink(limit int, cursorParam, cursorValue string)
 	return "/api/bookings?" + params.Encode()
 }
 
-func (s *Server) buildBookingsQuery(m map[string]any, sess *sessions.Session) (*bookingsQuerySpec, int, error) {
+func (s *Server) buildBookingsQuery(m map[string]any, sess *SessionInfo) (*bookingsQuerySpec, int, error) {
 	_, hasBeginKey := m["date_begin"]
 	_, hasEndKey := m["date_end"]
 	if hasBeginKey != hasEndKey {
@@ -393,7 +392,7 @@ func buildCursorFilter(q *bookingsQuerySpec, cursor decodedBookingCursor, dir in
 	}
 }
 
-func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	q, status, err := s.buildBookingsQuery(m, sess)
 	if err != nil {
@@ -429,7 +428,7 @@ func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[s
 	return writeJSON(w, bookings)
 }
 
-func (s *Server) bookingsPageHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) bookingsPageHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	q, status, err := s.buildBookingsQuery(m, sess)
 	if err != nil {
@@ -567,7 +566,7 @@ func formatMinutesHHMM(minutes int) string {
 	return fmt.Sprintf("%02d:%02d", minutes/60, minutes%60)
 }
 
-func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	isAdmin := isAdminSession(sess)
 	myUsername := sessionUsername(sess)
@@ -649,7 +648,10 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 	courtIDs := append(append([]bson.ObjectID{}, court.Targets...), courtID)
 
 	dayOfWeek := -1
-	title, _ := sess.Values["name"].(string)
+	title := ""
+	if sess != nil && sess.User != nil {
+		title = sess.User.Name
+	}
 	hasCustomTitle := false
 	if isAdmin {
 		if customTitle, ok := paramString(m, "title"); ok {
@@ -781,7 +783,7 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 	return http.StatusOK, nil
 }
 
-func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	actor := sessionUsername(sess)
 	idStr, ok := paramString(m, "_id")
@@ -889,7 +891,7 @@ func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m 
 	return http.StatusOK, nil
 }
 
-func (s *Server) setBookingPaymentHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) setBookingPaymentHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	idStr, ok := paramString(m, "_id")
 	if !ok {

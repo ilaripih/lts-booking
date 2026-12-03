@@ -13,13 +13,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 const (
 	sessionName       = "user"
 	defaultBcryptCost = 14
+	defaultSessionTTL = 30 * 24 * time.Hour
 )
 
 type authLevel string
@@ -30,11 +30,10 @@ const (
 	authAdmin authLevel = "admin"
 )
 
-type apiHandlerFunc func(http.ResponseWriter, *http.Request, map[string]any, *sessions.Session) (int, error)
+type apiHandlerFunc func(http.ResponseWriter, *http.Request, map[string]any, *SessionInfo) (int, error)
 
 type Server struct {
 	db               *mongo.Database
-	store            *sessions.CookieStore
 	loc              *time.Location
 	appDir           string
 	bcryptCost       int
@@ -42,26 +41,21 @@ type Server struct {
 	mailer           EmailSender
 	baseURL          string
 	now              func() time.Time
+	sessionTTL       time.Duration
+	secureCookies    bool
 	activationTTL    time.Duration
 	passwordResetTTL time.Duration
 }
 
-func NewServer(db *mongo.Database, sessionSecret []byte, loc *time.Location, appDir string) *Server {
-	store := sessions.NewCookieStore(sessionSecret)
-	store.Options = &sessions.Options{
-		Path:     "/",
-		MaxAge:   86400 * 30,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	}
+func NewServer(db *mongo.Database, loc *time.Location, appDir string) *Server {
 	return &Server{
 		db:               db,
-		store:            store,
 		loc:              loc,
 		appDir:           appDir,
 		bcryptCost:       defaultBcryptCost,
 		mailer:           NewStdoutEmailSender(os.Stdout, defaultEmailFrom),
 		now:              time.Now,
+		sessionTTL:       defaultSessionTTL,
 		activationTTL:    defaultActivationTokenTTL,
 		passwordResetTTL: defaultPasswordResetTokenTTL,
 	}
@@ -143,24 +137,6 @@ func (s *Server) Routes() http.Handler {
 
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, filepath.Join(s.appDir, "index.html"))
-}
-
-func (s *Server) loadSession(w http.ResponseWriter, r *http.Request) *sessions.Session {
-	sess, err := s.store.Get(r, sessionName)
-	if err == nil {
-		return sess
-	}
-
-	slog.Warn("ignoring invalid session cookie", "path", r.URL.Path, "remote", r.RemoteAddr, "err", err)
-	if sess == nil {
-		sess, _ = s.store.New(r, sessionName)
-	}
-	if w != nil {
-		clearOpts := *s.store.Options
-		clearOpts.MaxAge = -1
-		http.SetCookie(w, sessions.NewCookie(sessionName, "", &clearOpts))
-	}
-	return sess
 }
 
 func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...string) http.HandlerFunc {
@@ -268,14 +244,15 @@ func writeJSON(w http.ResponseWriter, v any) (int, error) {
 	return http.StatusOK, nil
 }
 
-func sessionUsername(sess *sessions.Session) string {
-	v, _ := sess.Values["username"].(string)
-	return v
+func sessionUsername(sess *SessionInfo) string {
+	if sess == nil || sess.User == nil {
+		return ""
+	}
+	return sess.User.Username
 }
 
-func isAdminSession(sess *sessions.Session) bool {
-	v, _ := sess.Values["level"].(string)
-	return v == "admin"
+func isAdminSession(sess *SessionInfo) bool {
+	return sess != nil && sess.User != nil && sess.User.Level == "admin"
 }
 
 func paramString(m map[string]any, key string) (string, bool) {

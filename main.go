@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/acme/autocert"
@@ -43,21 +44,20 @@ func main() {
 		log.Panic("Unable to ensure MongoDB indexes:", err)
 	}
 
-	sessionSecret := os.Getenv("SESSION_SECRET")
-	if sessionSecret == "" {
-		sessionSecret = "lts-cookie-store"
-	}
 	appDir := os.Getenv("LTS_BOOKING_APP_DIR")
 	if appDir == "" {
 		appDir = "./app"
 	}
 
-	srv := NewServer(db, []byte(sessionSecret), loc, appDir)
+	srv := NewServer(db, loc, appDir)
 	srv.mailer = newEmailSenderFromEnv()
 	srv.baseURL = baseURLFromEnv()
+	port := os.Getenv("LTS_BOOKING_PORT")
+	if port == "" || strings.HasPrefix(strings.ToLower(srv.baseURL), "https://") {
+		srv.secureCookies = true
+	}
 	handler := srv.Routes()
 
-	port := os.Getenv("LTS_BOOKING_PORT")
 	if port != "" {
 		httpServer := &http.Server{
 			Addr:              ":" + port,

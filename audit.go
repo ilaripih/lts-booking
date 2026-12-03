@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -407,7 +406,7 @@ func buildAuditLogCursorFilter(q *auditLogQuerySpec, cursor decodedAuditLogCurso
 	}
 }
 
-func (s *Server) auditLogsPageHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) auditLogsPageHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	q, status, err := s.buildAuditLogQuery(m)
 	if err != nil {
 		return status, err
@@ -459,7 +458,7 @@ func (s *Server) auditLogsPageHandler(w http.ResponseWriter, r *http.Request, m 
 	return writeJSON(w, &resp)
 }
 
-func (s *Server) auditLogsCsvHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) auditLogsCsvHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 	q, status, err := s.buildAuditLogQuery(m)
 	if err != nil {
