@@ -204,7 +204,7 @@
     "resetPassword": "Reset password",
     "confirmResetUserPassword": "Are you sure you want to reset this user's password?",
     "deleteUser": "Delete user",
-    "confirmDeleteUser": "Are you sure you want to delete this user?",
+    "confirmDeleteUser": "Are you sure you want to delete this user? All of their upcoming bookings will be canceled, while past bookings remain in history and statistics.",
     "deleteUserSuccess": "User deleted successfully",
     "closeAccount": "Close account",
     "closeAccountHelp": "Permanently delete your account and cancel any upcoming bookings. Past bookings remain in history and statistics. This action cannot be undone.",

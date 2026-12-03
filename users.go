@@ -588,6 +588,7 @@ func (s *Server) usersPageHandler(w http.ResponseWriter, r *http.Request, m map[
 
 func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
+	actor := sessionUsername(sess)
 	username, ok := paramString(m, "username")
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
@@ -602,6 +603,11 @@ func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map
 		return http.StatusBadRequest, errors.New("not_found")
 	}
 
+	canceledBookings, err := s.cancelUserFutureBookings(ctx, r, actor, username, "user deletion")
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+
 	if err := s.deleteUserTokens(ctx, username, ""); err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -609,13 +615,17 @@ func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map
 		return http.StatusInternalServerError, err
 	}
 
+	msg := fmt.Sprintf("Deleted user %q", username)
+	if canceledBookings > 0 {
+		msg = fmt.Sprintf("Deleted user %q (canceled %d upcoming booking(s))", username, canceledBookings)
+	}
 	s.recordAudit(ctx, r, auditEvent{
-		UserID:   sessionUsername(sess),
+		UserID:   actor,
 		Category: AuditCategoryUser,
 		Action:   AuditActionDelete,
 		AssetID:  username,
 		Status:   AuditStatusAllowed,
-		Message:  fmt.Sprintf("Deleted user %q", username),
+		Message:  msg,
 	})
 
 	return http.StatusOK, nil
@@ -688,7 +698,7 @@ func (s *Server) closeAccountHandler(w http.ResponseWriter, r *http.Request, m m
 		return http.StatusNotFound, errors.New("not_found")
 	}
 
-	canceledBookings, err := s.cancelUserFutureBookings(ctx, r, username)
+	canceledBookings, err := s.cancelUserFutureBookings(ctx, r, username, username, "account closure")
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -718,7 +728,7 @@ func (s *Server) closeAccountHandler(w http.ResponseWriter, r *http.Request, m m
 	return http.StatusOK, nil
 }
 
-func (s *Server) cancelUserFutureBookings(ctx context.Context, r *http.Request, username string) (int, error) {
+func (s *Server) cancelUserFutureBookings(ctx context.Context, r *http.Request, actor, username, reason string) (int, error) {
 	now := s.currentTime()
 	nowLoc := now.In(s.loc)
 	bookingsCol := s.db.Collection("bookings")
@@ -730,6 +740,11 @@ func (s *Server) cancelUserFutureBookings(ctx context.Context, r *http.Request, 
 			return court.Name
 		}
 		return courtID.Hex()
+	}
+
+	forUserSuffix := ""
+	if actor != username {
+		forUserSuffix = fmt.Sprintf(" for user %q", username)
 	}
 
 	canceledCount := 0
@@ -767,12 +782,12 @@ func (s *Server) cancelUserFutureBookings(ctx context.Context, r *http.Request, 
 		}
 		canceledCount++
 		s.recordAudit(ctx, r, auditEvent{
-			UserID:   username,
+			UserID:   actor,
 			Category: AuditCategoryBooking,
 			Action:   AuditActionDelete,
 			AssetID:  booking.ID.Hex(),
 			Status:   AuditStatusAllowed,
-			Message:  fmt.Sprintf("Canceled booking on court %q (%s) due to account closure", courtNameOf(booking.CourtID), booking.Begin.In(s.loc).Format("2006-01-02 15:04")),
+			Message:  fmt.Sprintf("Canceled booking on court %q (%s) due to %s%s", courtNameOf(booking.CourtID), booking.Begin.In(s.loc).Format("2006-01-02 15:04"), reason, forUserSuffix),
 		})
 	}
 
@@ -817,12 +832,12 @@ func (s *Server) cancelUserFutureBookings(ctx context.Context, r *http.Request, 
 			}
 			canceledCount++
 			s.recordAudit(ctx, r, auditEvent{
-				UserID:   username,
+				UserID:   actor,
 				Category: AuditCategoryBooking,
 				Action:   AuditActionDelete,
 				AssetID:  booking.ID.Hex(),
 				Status:   AuditStatusAllowed,
-				Message:  fmt.Sprintf("Canceled recurring booking on court %q (%s) due to account closure", courtName, booking.Begin.In(s.loc).Format("2006-01-02 15:04")),
+				Message:  fmt.Sprintf("Canceled recurring booking on court %q (%s) due to %s%s", courtName, booking.Begin.In(s.loc).Format("2006-01-02 15:04"), reason, forUserSuffix),
 			})
 			continue
 		}
@@ -859,12 +874,12 @@ func (s *Server) cancelUserFutureBookings(ctx context.Context, r *http.Request, 
 		}
 		canceledCount++
 		s.recordAudit(ctx, r, auditEvent{
-			UserID:   username,
+			UserID:   actor,
 			Category: AuditCategoryBooking,
 			Action:   AuditActionUpdate,
 			AssetID:  booking.ID.Hex(),
 			Status:   AuditStatusAllowed,
-			Message:  fmt.Sprintf("Set recurring booking on court %q to expire on %s due to account closure", courtName, expireDateStr),
+			Message:  fmt.Sprintf("Set recurring booking on court %q to expire on %s due to %s%s", courtName, expireDateStr, reason, forUserSuffix),
 		})
 	}
 

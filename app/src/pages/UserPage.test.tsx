@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -171,5 +171,67 @@ describe("UserPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Uusi aktivointilinkki on lähetetty osoitteeseen pending@example.fi.",
     );
+  });
+
+  it("explains upcoming booking cancellation when deleting a user and reloads the bookings grid", async () => {
+    vi.spyOn(api, "getUser").mockResolvedValue(USER_MATTI);
+    const getPageSpy = vi
+      .spyOn(api, "getBookingsPage")
+      .mockResolvedValueOnce({
+        bookings: [
+          {
+            _id: "b-future",
+            username: "matti",
+            title: "Matti Meikäläinen",
+            court_id: "c1",
+            begin: "2026-12-29T10:00:00Z",
+            end: "2026-12-29T11:00:00Z",
+            paid_at: null,
+            payment_type: "",
+            weekday: -1,
+          },
+        ],
+        limit: 25,
+        has_next: false,
+        has_prev: false,
+        links: {},
+      })
+      .mockResolvedValueOnce({
+        bookings: [],
+        limit: 25,
+        has_next: false,
+        has_prev: false,
+        links: {},
+      });
+    const deleteSpy = vi.spyOn(api, "deleteUser").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/user/:username" element={<UserPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/user/matti"],
+        appContext: { isAdmin: true, courts: [COURT_1] },
+      },
+    );
+
+    expect(await screen.findByText("LTS-101")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Poista käyttäjä" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Poista käyttäjä" });
+    expect(dialog).toHaveTextContent("Kaikki käyttäjän tulevat varaukset peruutetaan");
+
+    await user.click(within(dialog).getByRole("button", { name: "Poista käyttäjä" }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith("matti");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Käyttäjä poistettiin onnistuneesti",
+    );
+    await waitFor(() => {
+      expect(getPageSpy).toHaveBeenCalledTimes(2);
+    });
   });
 });

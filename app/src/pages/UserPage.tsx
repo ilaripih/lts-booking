@@ -41,6 +41,7 @@ export function UserPage() {
   const [bookingsError, setBookingsError] = useState("");
   const [success, setSuccess] = useState<UserPageSuccess>(null);
   const [deleted, setDeleted] = useState(false);
+  const [bookingsReloadToken, setBookingsReloadToken] = useState(0);
 
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -130,6 +131,7 @@ export function UserPage() {
     try {
       await api.deleteUser(user.username);
       setDeleted(true);
+      setBookingsReloadToken((prev) => prev + 1);
       setSuccess({ kind: "deleted" });
     } catch (err) {
       setError(getErrorCode(err));
@@ -316,6 +318,7 @@ export function UserPage() {
                       username: user.username,
                       exclude_children: true,
                     }}
+                    reloadToken={bookingsReloadToken}
                     showCustomer={isAdminUser}
                     showPayment
                     paidAtFormat="dateTime"
