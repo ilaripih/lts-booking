@@ -987,3 +987,116 @@ func TestCloseOwnAccountAdminAndRecurringBookings(t *testing.T) {
 		t.Fatalf("admin2 close_account as remaining last admin = (%d, %q), want (400, last_admin_cannot_close)", resp.StatusCode, body)
 	}
 }
+
+func TestAdminDeleteUserCancelsFutureBookings(t *testing.T) {
+	env := newTestEnv(t)
+	now := time.Date(2026, time.May, 20, 12, 0, 0, 0, env.loc) // Wednesday 12:00
+	env.srv.now = func() time.Time { return now }
+
+	env.seedUser(User{
+		Username: "admin", Name: "Admin", Email: "admin@lts.fi", Level: "admin",
+	}, "adminpass123")
+	env.seedUser(User{
+		Username: "matti", Name: "Matti", Email: "matti@example.fi",
+	}, "password1234")
+	env.seedUser(User{
+		Username: "liisa", Name: "Liisa", Email: "liisa@example.fi",
+	}, "password1234")
+
+	court1 := env.seedCourt(Court{Name: "Kentta 1", WeekDaysOpen: 480, WeekDaysClose: 1320})
+	court2 := env.seedCourt(Court{Name: "Kentta 2", WeekDaysOpen: 480, WeekDaysClose: 1320})
+	linked := env.seedCourt(Court{
+		Name: "Hallit", WeekDaysOpen: 480, WeekDaysClose: 1320,
+		Targets: []bson.ObjectID{court1.ID, court2.ID},
+	})
+
+	pastBooking := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: court1.ID,
+		Begin: now.Add(-24 * time.Hour), End: now.Add(-23 * time.Hour), WeekDay: -1,
+	})
+	ongoingBooking := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: court1.ID,
+		Begin: now.Add(-15 * time.Minute), End: now.Add(45 * time.Minute), WeekDay: -1,
+	})
+	futureParent := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: linked.ID,
+		Begin: now.Add(4 * time.Hour), End: now.Add(5 * time.Hour), WeekDay: -1,
+	})
+	futureChild := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: court1.ID, Parent: &futureParent.ID,
+		Begin: now.Add(4 * time.Hour), End: now.Add(5 * time.Hour), WeekDay: -1,
+	})
+	activeWeekly := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti Weekly", CourtID: court2.ID,
+		Begin:   time.Date(2026, time.May, 6, 18, 0, 0, 0, env.loc),
+		End:     time.Date(2026, time.May, 6, 19, 0, 0, 0, env.loc),
+		WeekDay: int(time.Wednesday),
+	})
+	liisaFuture := env.seedBooking(Booking{
+		Username: "liisa", Title: "Liisa", CourtID: court1.ID,
+		Begin: now.Add(24 * time.Hour), End: now.Add(25 * time.Hour), WeekDay: -1,
+	})
+
+	admin := env.newClient()
+	admin.login("admin", "adminpass123")
+
+	resp, body := admin.postJSON("/api/delete_user", map[string]any{"username": "matti"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin delete_user = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	fetchBooking := func(id bson.ObjectID) (*Booking, bool) {
+		t.Helper()
+		var b Booking
+		if err := env.db.Collection("bookings").FindOne(context.Background(), bson.M{"_id": id}).Decode(&b); err != nil {
+			return nil, false
+		}
+		return &b, true
+	}
+
+	if _, ok := fetchBooking(pastBooking.ID); !ok {
+		t.Errorf("past booking should be preserved")
+	}
+	if _, ok := fetchBooking(ongoingBooking.ID); !ok {
+		t.Errorf("ongoing booking should be preserved")
+	}
+	if _, ok := fetchBooking(futureParent.ID); ok {
+		t.Errorf("future one-off parent booking should be deleted")
+	}
+	if _, ok := fetchBooking(futureChild.ID); ok {
+		t.Errorf("future one-off child booking should be deleted")
+	}
+	wantYesterdayEnd := time.Date(2026, time.May, 19, 23, 59, 59, 0, env.loc)
+	if b, ok := fetchBooking(activeWeekly.ID); !ok || b.ExpiresAt == nil || !b.ExpiresAt.Equal(wantYesterdayEnd) {
+		t.Errorf("activeWeekly expires_at = %v (found=%v), want %v", b, ok, wantYesterdayEnd)
+	}
+	if _, ok := fetchBooking(liisaFuture.ID); !ok {
+		t.Errorf("other user's future booking should remain untouched")
+	}
+
+	// Verify audit logs attribute the cancellations and user deletion to admin with "for user \"matti\"".
+	cur, err := env.db.Collection(auditLogCollectionName).Find(context.Background(), bson.M{})
+	if err != nil {
+		t.Fatalf("find audit logs: %v", err)
+	}
+	var logs []AuditLogEntry
+	if err := cur.All(context.Background(), &logs); err != nil {
+		t.Fatalf("decode audit logs: %v", err)
+	}
+	var sawUserDelete, sawOneOffCancel, sawWeeklyExpire bool
+	for _, entry := range logs {
+		if entry.UserID == "admin" && entry.Category == AuditCategoryUser && entry.Action == AuditActionDelete && entry.AssetID == "matti" && strings.Contains(entry.Message, "canceled 2 upcoming booking(s)") {
+			sawUserDelete = true
+		}
+		if entry.UserID == "admin" && entry.Category == AuditCategoryBooking && entry.Action == AuditActionDelete && entry.AssetID == futureParent.ID.Hex() && strings.Contains(entry.Message, `due to user deletion for user "matti"`) {
+			sawOneOffCancel = true
+		}
+		if entry.UserID == "admin" && entry.Category == AuditCategoryBooking && entry.Action == AuditActionUpdate && entry.AssetID == activeWeekly.ID.Hex() && strings.Contains(entry.Message, `due to user deletion for user "matti"`) {
+			sawWeeklyExpire = true
+		}
+	}
+	if !sawUserDelete || !sawOneOffCancel || !sawWeeklyExpire {
+		t.Fatalf("missing expected audit entries: userDelete=%v oneOffCancel=%v weeklyExpire=%v",
+			sawUserDelete, sawOneOffCancel, sawWeeklyExpire)
+	}
+}

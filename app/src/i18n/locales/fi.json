@@ -204,7 +204,7 @@
     "resetPassword": "Resetoi salasana",
     "confirmResetUserPassword": "Haluatko varmasti resetoida käyttäjän salasanan?",
     "deleteUser": "Poista käyttäjä",
-    "confirmDeleteUser": "Haluatko varmasti poistaa käyttäjän?",
+    "confirmDeleteUser": "Haluatko varmasti poistaa käyttäjän? Kaikki käyttäjän tulevat varaukset peruutetaan, mutta menneet varaukset säilyvät historiassa ja tilastoissa.",
     "deleteUserSuccess": "Käyttäjä poistettiin onnistuneesti",
     "closeAccount": "Sulje tili",
     "closeAccountHelp": "Poista käyttäjätilisi pysyvästi ja peruuta mahdolliset tulevat varaukset. Menneet varaukset säilyvät historiassa ja tilastoissa. Tätä toimintoa ei voi perua.",
