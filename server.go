@@ -20,6 +20,10 @@ const (
 	sessionName       = "user"
 	defaultBcryptCost = 14
 	defaultSessionTTL = 30 * 24 * time.Hour
+
+	defaultContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
+	defaultPermissionsPolicy     = "accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+	defaultStrictTransportHeader = "max-age=31536000; includeSubDomains"
 )
 
 type authLevel string
@@ -138,7 +142,28 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("/app/", staticMux)
 	mux.Handle("/", spaMux)
 
-	return mux
+	return s.securityHeadersMiddleware(mux)
+}
+
+func (s *Server) securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		csp := defaultContentSecurityPolicy
+		if s.shouldSetSecureCookie(r) {
+			csp += "; upgrade-insecure-requests"
+		}
+		h.Set("Content-Security-Policy", csp)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", defaultPermissionsPolicy)
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		if r.TLS != nil {
+			h.Set("Strict-Transport-Security", defaultStrictTransportHeader)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
