@@ -205,6 +205,10 @@
     "deleteUser": "Poista käyttäjä",
     "confirmDeleteUser": "Haluatko varmasti poistaa käyttäjän?",
     "deleteUserSuccess": "Käyttäjä poistettiin onnistuneesti",
+    "closeAccount": "Sulje tili",
+    "closeAccountHelp": "Poista käyttäjätilisi pysyvästi ja peruuta mahdolliset tulevat varaukset. Menneet varaukset säilyvät historiassa ja tilastoissa. Tätä toimintoa ei voi perua.",
+    "confirmCloseAccount": "Haluatko varmasti sulkea käyttäjätilisi pysyvästi? Kaikki tulevat varauksesi peruutetaan ja sinut kirjataan ulos välittömästi. Vahvista antamalla nykyinen salasanasi.",
+    "closeAccountSuccess": "Käyttäjätilisi on suljettu.",
     "requiredUserDetails": "Pakolliset käyttäjätiedot",
     "requiredUserDetailsUpdated": "Pakolliset käyttäjätiedot päivitettiin onnistuneesti",
     "fields": "Kentät",
@@ -358,6 +362,7 @@
     "invalid_date_range": "Alkupäivän täytyy olla ennen loppupäivää tai sama kuin loppupäivä",
     "invalid_closure_start_date": "Alkupäivä ei voi olla menneisyydessä",
     "closure_already_started": "Alkupäivää ei voi muuttaa sulkemisen alettua",
-    "invalid_cursor": "Virheellinen sivutuskursori"
+    "invalid_cursor": "Virheellinen sivutuskursori",
+    "last_admin_cannot_close": "Ainoaa aktiivista pääkäyttäjätiliä ei voi sulkea"
   }
 }

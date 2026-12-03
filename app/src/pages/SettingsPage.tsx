@@ -1,3 +1,4 @@
+import DeleteIcon from "@mui/icons-material/Delete";
 import LockResetIcon from "@mui/icons-material/LockReset";
 import SaveIcon from "@mui/icons-material/Save";
 import {
@@ -7,6 +8,12 @@ import {
   Card,
   CardContent,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  Divider,
   FormControl,
   InputLabel,
   MenuItem,
@@ -15,9 +22,9 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState, type FormEvent } from "react";
+import { startTransition, useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, Navigate, useParams } from "react-router";
+import { Link as RouterLink, Navigate, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
@@ -80,9 +87,12 @@ function isFieldVisible(
 export function SettingsPage() {
   const { user, isAdmin, setUser } = useApp();
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const params = useParams<{ username?: string }>();
   const targetUsername = params.username ?? user?.username ?? "";
   const isOwnProfile = Boolean(user && targetUsername === user.username);
+  const closeDialogTitleId = useId();
+  const closeDialogDescId = useId();
 
   const [formData, setFormData] = useState<StandardFormState>(EMPTY_FORM);
   const [fields, setFields] = useState<CustomUserDetail[]>([]);
@@ -91,6 +101,11 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
+
+  const [closeDialogOpen, setCloseDialogOpen] = useState(false);
+  const [closePassword, setClosePassword] = useState("");
+  const [closeError, setCloseError] = useState("");
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     if (!targetUsername) {
@@ -208,6 +223,45 @@ export function SettingsPage() {
       setError(getErrorCode(err));
     } finally {
       setSaving(false);
+    }
+  }
+
+  function handleOpenCloseDialog() {
+    setClosePassword("");
+    setCloseError("");
+    setCloseDialogOpen(true);
+  }
+
+  function handleCancelCloseDialog() {
+    if (closing) {
+      return;
+    }
+    setCloseDialogOpen(false);
+    setClosePassword("");
+    setCloseError("");
+  }
+
+  async function handleCloseAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCloseError("");
+
+    if (!closePassword) {
+      setCloseError("missing_parameter");
+      return;
+    }
+
+    setClosing(true);
+    try {
+      await api.closeAccount(closePassword);
+      setCloseDialogOpen(false);
+      startTransition(() => {
+        void navigate("/login", { replace: true, state: { accountClosed: true } });
+        setUser(null);
+      });
+    } catch (err) {
+      setCloseError(getErrorCode(err));
+    } finally {
+      setClosing(false);
     }
   }
 
@@ -346,8 +400,8 @@ export function SettingsPage() {
                 <Button
                   type="submit"
                   variant="contained"
-                  startIcon={<SaveIcon />}
-                  disabled={saving}
+                  startIcon={<SaveIcon aria-hidden="true" />}
+                  disabled={saving || closing}
                 >
                   {t("common.save")}
                 </Button>
@@ -355,6 +409,71 @@ export function SettingsPage() {
             </Stack>
           </Box>
         )}
+
+        {!loading && isOwnProfile && (
+          <>
+            <Divider sx={{ my: 3.5 }} />
+            <Box component="section" aria-labelledby="close-account-heading">
+              <Typography id="close-account-heading" variant="h2" sx={{ mb: 1 }}>
+                {t("user.closeAccount")}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {t("user.closeAccountHelp")}
+              </Typography>
+              <Button
+                variant="outlined"
+                color="error"
+                startIcon={<DeleteIcon aria-hidden="true" />}
+                disabled={saving || closing}
+                onClick={handleOpenCloseDialog}
+              >
+                {t("user.closeAccount")}
+              </Button>
+            </Box>
+          </>
+        )}
+
+        <Dialog
+          open={closeDialogOpen}
+          onClose={closing ? undefined : handleCancelCloseDialog}
+          maxWidth="xs"
+          fullWidth
+          aria-labelledby={closeDialogTitleId}
+          aria-describedby={closeDialogDescId}
+        >
+          <Box component="form" onSubmit={(e) => void handleCloseAccount(e)} noValidate>
+            <DialogTitle id={closeDialogTitleId}>{t("user.closeAccount")}</DialogTitle>
+            <DialogContent>
+              <DialogContentText id={closeDialogDescId} sx={{ mb: 2 }}>
+                {t("user.confirmCloseAccount")}
+              </DialogContentText>
+              {closeError && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {translateError(t, closeError)}
+                </Alert>
+              )}
+              <TextField
+                id="close-account-password"
+                type="password"
+                label={t("auth.currentPassword")}
+                value={closePassword}
+                onChange={(e) => setClosePassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                fullWidth
+                disabled={closing}
+              />
+            </DialogContent>
+            <DialogActions sx={{ px: 3, pb: 2 }}>
+              <Button onClick={handleCancelCloseDialog} disabled={closing}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" color="error" variant="contained" disabled={closing}>
+                {t("user.closeAccount")}
+              </Button>
+            </DialogActions>
+          </Box>
+        </Dialog>
       </CardContent>
     </Card>
   );

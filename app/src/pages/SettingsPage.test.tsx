@@ -1,10 +1,14 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
+import { RequireAuth } from "../components/RouteGuards";
+import { AppContext, DEFAULT_CUSTOMIZATION, type AppContextValue } from "../context/AppContext";
 import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
 import type { SessionUser, Settings, User } from "../types/api";
+import { LoginPage } from "./LoginPage";
 import { SettingsPage } from "./SettingsPage";
 
 const SETTINGS_WITH_DEPENDENCY: Settings = makeSettings({
@@ -47,6 +51,16 @@ const MATTI_USER: User = {
   ],
 };
 
+const MATTI_SESSION: SessionUser = {
+  username: "matti",
+  name: "Matti Meikäläinen",
+  email: "matti@example.fi",
+  street_address: "Kauppakatu 12",
+  postal_code: "53100",
+  phone_number: "040 123 4567",
+  level: "user",
+};
+
 const ADMIN_SESSION: SessionUser = {
   username: "admin",
   name: "Ylläpitäjä",
@@ -57,12 +71,46 @@ const ADMIN_SESSION: SessionUser = {
   level: "admin",
 };
 
+function StatefulSessionHarness({ initialUser }: { initialUser: SessionUser }) {
+  const [user, setUser] = useState<SessionUser | null>(initialUser);
+  const ctx: AppContextValue = {
+    user,
+    isAdmin: user?.level === "admin",
+    sessionLoading: false,
+    courts: [],
+    courtsLoading: false,
+    customization: DEFAULT_CUSTOMIZATION,
+    setUser,
+    setCustomization: vi.fn(),
+    refreshSession: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+    refreshCourts: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+    refreshCustomization: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+    logout: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+  };
+
+  return (
+    <AppContext value={ctx}>
+      <Routes>
+        <Route
+          path="/settings/:username"
+          element={
+            <RequireAuth>
+              <SettingsPage />
+            </RequireAuth>
+          }
+        />
+        <Route path="/login" element={<LoginPage />} />
+      </Routes>
+    </AppContext>
+  );
+}
+
 describe("SettingsPage", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("shows dependent custom fields dynamically and hides change password when admin edits another user", async () => {
+  it("shows dependent custom fields dynamically and hides change password and close account when admin edits another user", async () => {
     vi.spyOn(api, "getUserDetails").mockResolvedValue(MATTI_USER);
     vi.spyOn(api, "getSettings").mockResolvedValue(SETTINGS_WITH_DEPENDENCY);
     const updateSpy = vi.spyOn(api, "updateUserData").mockResolvedValue(undefined);
@@ -80,6 +128,7 @@ describe("SettingsPage", () => {
 
     expect(await screen.findByLabelText(/Jäsennumero/i)).toHaveValue("LTS-101");
     expect(screen.queryByRole("link", { name: "Vaihda salasana" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sulje tili" })).not.toBeInTheDocument();
 
     // Switch dropdown to Juniorijäsen -> dependent Jäsennumero disappears
     await user.click(screen.getByRole("combobox", { name: "Jäsenyystyyppi" }));
@@ -99,5 +148,56 @@ describe("SettingsPage", () => {
     });
     // Regression check: admin editing matti must NOT overwrite admin's own session user.
     expect(appContext.setUser).not.toHaveBeenCalled();
+  });
+
+  it("allows closing own account with current password confirmation, displays errors, and redirects to login", async () => {
+    vi.spyOn(api, "getUserDetails").mockResolvedValue(MATTI_USER);
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: true }));
+    const closeSpy = vi
+      .spyOn(api, "closeAccount")
+      .mockRejectedValueOnce(new ApiError(401, "invalid_current_password"))
+      .mockRejectedValueOnce(new ApiError(400, "last_admin_cannot_close"))
+      .mockResolvedValueOnce(undefined);
+
+    const user = userEvent.setup();
+    renderWithProviders(<StatefulSessionHarness initialUser={MATTI_SESSION} />, {
+      initialEntries: ["/settings/matti"],
+    });
+
+    const openButton = await screen.findByRole("button", { name: "Sulje tili" });
+    await user.click(openButton);
+
+    const dialog = await screen.findByRole("dialog", { name: "Sulje tili" });
+    const confirmButton = within(dialog).getByRole("button", { name: "Sulje tili" });
+
+    // Submitting without password shows validation error without calling API.
+    await user.click(confirmButton);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Pakollinen kenttä jäi täyttämättä",
+    );
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Wrong current password displays server error inside dialog.
+    const passwordInput = within(dialog).getByLabelText(/Nykyinen salasana/i);
+    await user.type(passwordInput, "wrong-password");
+    await user.click(confirmButton);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Väärä nykyinen salasana");
+
+    // Last-admin error is translated clearly inside dialog.
+    await user.click(confirmButton);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Ainoaa aktiivista pääkäyttäjätiliä ei voi sulkea",
+    );
+
+    // Valid password closes account, clears session, and redirects to login with success notice.
+    await user.clear(passwordInput);
+    await user.type(passwordInput, "password123");
+    await user.click(confirmButton);
+
+    await waitFor(() => {
+      expect(closeSpy).toHaveBeenLastCalledWith("password123");
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Kirjaudu sisään" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Käyttäjätilisi on suljettu.");
   });
 });

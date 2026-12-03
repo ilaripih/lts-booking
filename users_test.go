@@ -623,3 +623,332 @@ func TestUsersCursorPaginationIndexPlan(t *testing.T) {
 		"created_at_-1_username_-1",
 	)
 }
+
+func TestCloseOwnAccount(t *testing.T) {
+	env := newTestEnv(t)
+	now := time.Date(2026, time.May, 20, 12, 0, 0, 0, env.loc) // Wednesday 12:00
+	env.srv.now = func() time.Time { return now }
+
+	env.seedSettings(Settings{OpenRegistration: true})
+	env.seedUser(User{
+		Username: "matti", Name: "Matti", Email: "matti@example.fi",
+		StreetAddress: "Tie 1", PostalCode: "53100", PhoneNumber: "0401111111",
+	}, "password1234")
+	env.seedUser(User{
+		Username: "liisa", Name: "Liisa", Email: "liisa@example.fi",
+		StreetAddress: "Tie 2", PostalCode: "53100", PhoneNumber: "0402222222",
+	}, "password1234")
+
+	court1 := env.seedCourt(Court{
+		Name: "Kentta 1", MaxBookingLength: 4, CancellationPeriod: 24,
+		WeekDaysOpen: 480, WeekDaysClose: 1320,
+	})
+	court2 := env.seedCourt(Court{
+		Name: "Kentta 2", MaxBookingLength: 4, CancellationPeriod: 24,
+		WeekDaysOpen: 480, WeekDaysClose: 1320,
+	})
+	linkedCourt := env.seedCourt(Court{
+		Name: "Hallit 1-2", MaxBookingLength: 4, CancellationPeriod: 24,
+		WeekDaysOpen: 480, WeekDaysClose: 1320,
+		Targets: []bson.ObjectID{court1.ID, court2.ID},
+	})
+
+	// Past booking (must be preserved for history & statistics).
+	pastBooking := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: court1.ID,
+		Begin: now.Add(-48 * time.Hour), End: now.Add(-47 * time.Hour), WeekDay: -1,
+	})
+	// Ongoing booking (started in the past, ends in the future -> must be preserved).
+	ongoingBooking := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: court1.ID,
+		Begin: now.Add(-30 * time.Minute), End: now.Add(30 * time.Minute), WeekDay: -1,
+	})
+	// Future one-off booking inside cancellation window (must still be canceled).
+	futureSoonBooking := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: court1.ID,
+		Begin: now.Add(2 * time.Hour), End: now.Add(3 * time.Hour), WeekDay: -1,
+	})
+	// Future linked-court booking + children (parent and children must all be deleted).
+	futureParent := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: linkedCourt.ID,
+		Begin: now.Add(26 * time.Hour), End: now.Add(27 * time.Hour), WeekDay: -1,
+	})
+	futureChild1 := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: court1.ID, Parent: &futureParent.ID,
+		Begin: now.Add(26 * time.Hour), End: now.Add(27 * time.Hour), WeekDay: -1,
+	})
+	futureChild2 := env.seedBooking(Booking{
+		Username: "matti", Title: "Matti", CourtID: court2.ID, Parent: &futureParent.ID,
+		Begin: now.Add(26 * time.Hour), End: now.Add(27 * time.Hour), WeekDay: -1,
+	})
+	// Another user's future booking (must remain untouched).
+	liisaBooking := env.seedBooking(Booking{
+		Username: "liisa", Title: "Liisa", CourtID: court1.ID,
+		Begin: now.Add(48 * time.Hour), End: now.Add(49 * time.Hour), WeekDay: -1,
+	})
+
+	// 1. Unauthenticated request is rejected and audited.
+	anon := env.newClient()
+	resp, _ := anon.postJSON("/api/close_account", map[string]any{"current_password": "password1234"})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated close_account = %d, want 401", resp.StatusCode)
+	}
+
+	// Log in on two separate clients to verify all sessions are revoked.
+	matti1 := env.newClient()
+	matti1.login("matti", "password1234")
+	matti2 := env.newClient()
+	matti2.login("matti", "password1234")
+
+	// Also create a pending auth token for matti to verify token cleanup.
+	if _, err := env.srv.createAuthToken(context.Background(), "matti", tokenPurposePasswordReset, time.Hour); err != nil {
+		t.Fatalf("createAuthToken: %v", err)
+	}
+
+	// 2. Parameter validation errors.
+	resp, body := matti1.postJSON("/api/close_account", map[string]any{})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "missing_parameter" {
+		t.Fatalf("missing current_password = (%d, %q), want (400, missing_parameter)", resp.StatusCode, body)
+	}
+	resp, body = matti1.postJSON("/api/close_account", map[string]any{"current_password": ""})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "missing_parameter" {
+		t.Fatalf("empty current_password = (%d, %q), want (400, missing_parameter)", resp.StatusCode, body)
+	}
+	resp, body = matti1.postJSON("/api/close_account", map[string]any{"current_password": 12345})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "invalid_parameter" {
+		t.Fatalf("non-string current_password = (%d, %q), want (400, invalid_parameter)", resp.StatusCode, body)
+	}
+
+	// 3. Wrong password is rejected and keeps user & bookings intact.
+	resp, body = matti1.postJSON("/api/close_account", map[string]any{"current_password": "wrongpassword"})
+	if resp.StatusCode != http.StatusUnauthorized || strings.TrimSpace(body) != "invalid_current_password" {
+		t.Fatalf("wrong current_password = (%d, %q), want (401, invalid_current_password)", resp.StatusCode, body)
+	}
+	if _, err := env.srv.getUser(context.Background(), "matti"); err != nil {
+		t.Fatalf("matti should still exist after failed close: %v", err)
+	}
+
+	// 4. Correct password closes the account.
+	resp, body = matti1.postJSON("/api/close_account", map[string]any{"current_password": "password1234"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("close_account = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	// User document deleted.
+	if _, err := env.srv.getUser(context.Background(), "matti"); err == nil {
+		t.Fatalf("expected matti user document to be deleted")
+	}
+
+	// All sessions and auth tokens removed, both clients logged out.
+	sessCount, err := env.db.Collection("sessions").CountDocuments(context.Background(), bson.M{"username": "matti"})
+	if err != nil || sessCount != 0 {
+		t.Fatalf("expected 0 remaining sessions for matti, got %d (err=%v)", sessCount, err)
+	}
+	tokCount, err := env.db.Collection("auth_tokens").CountDocuments(context.Background(), bson.M{"username": "matti"})
+	if err != nil || tokCount != 0 {
+		t.Fatalf("expected 0 remaining auth tokens for matti, got %d (err=%v)", tokCount, err)
+	}
+	for label, client := range map[string]*testClient{"client1": matti1, "client2": matti2} {
+		resp, body = client.postJSON("/api/session", map[string]any{})
+		if resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != "{}" {
+			t.Fatalf("%s session after close = (%d, %q), want (200, {})", label, resp.StatusCode, body)
+		}
+	}
+
+	// Login with old credentials now fails.
+	resp, _ = matti1.postJSON("/api/login", map[string]any{"username": "matti", "password": "password1234"})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("login after account closure = %d, want 401", resp.StatusCode)
+	}
+
+	// Verify booking states.
+	bookingExists := func(id bson.ObjectID) bool {
+		t.Helper()
+		count, err := env.db.Collection("bookings").CountDocuments(context.Background(), bson.M{"_id": id})
+		if err != nil {
+			t.Fatalf("CountDocuments: %v", err)
+		}
+		return count == 1
+	}
+	if !bookingExists(pastBooking.ID) {
+		t.Errorf("past booking should be preserved")
+	}
+	if !bookingExists(ongoingBooking.ID) {
+		t.Errorf("ongoing booking should be preserved")
+	}
+	if bookingExists(futureSoonBooking.ID) {
+		t.Errorf("future booking within cancellation period should be deleted")
+	}
+	if bookingExists(futureParent.ID) || bookingExists(futureChild1.ID) || bookingExists(futureChild2.ID) {
+		t.Errorf("future linked-court parent and child bookings should all be deleted")
+	}
+	if !bookingExists(liisaBooking.ID) {
+		t.Errorf("other user's booking should be untouched")
+	}
+
+	// Verify audit logs recorded: unauthenticated denied, wrong-password denied, 2 canceled bookings, allowed account close.
+	cur, err := env.db.Collection(auditLogCollectionName).Find(context.Background(), bson.M{})
+	if err != nil {
+		t.Fatalf("find audit logs: %v", err)
+	}
+	var logs []AuditLogEntry
+	if err := cur.All(context.Background(), &logs); err != nil {
+		t.Fatalf("decode audit logs: %v", err)
+	}
+	var sawAnonDenied, sawPwdDenied, sawClosedAllowed bool
+	canceledBookingAudits := 0
+	for _, entry := range logs {
+		if entry.Category == AuditCategoryUser && entry.Action == AuditActionDelete && entry.Status == AuditStatusDenied && entry.AssetID == "/api/close_account" {
+			sawAnonDenied = true
+		}
+		if entry.Category == AuditCategoryUser && entry.Action == AuditActionDelete && entry.Status == AuditStatusDenied && entry.UserID == "matti" && strings.Contains(entry.Message, "invalid current password") {
+			sawPwdDenied = true
+		}
+		if entry.Category == AuditCategoryUser && entry.Action == AuditActionDelete && entry.Status == AuditStatusAllowed && entry.UserID == "matti" && strings.Contains(entry.Message, "Closed own account") {
+			sawClosedAllowed = true
+		}
+		if entry.Category == AuditCategoryBooking && entry.Action == AuditActionDelete && entry.Status == AuditStatusAllowed && entry.UserID == "matti" && strings.Contains(entry.Message, "account closure") {
+			canceledBookingAudits++
+		}
+	}
+	if !sawAnonDenied || !sawPwdDenied || !sawClosedAllowed || canceledBookingAudits != 2 {
+		t.Fatalf("unexpected audit entries: anonDenied=%v pwdDenied=%v closedAllowed=%v canceledBookingAudits=%d",
+			sawAnonDenied, sawPwdDenied, sawClosedAllowed, canceledBookingAudits)
+	}
+}
+
+func TestCloseOwnAccountAdminAndRecurringBookings(t *testing.T) {
+	env := newTestEnv(t)
+	now := time.Date(2026, time.May, 20, 12, 0, 0, 0, env.loc) // Wednesday 12:00
+	env.srv.now = func() time.Time { return now }
+
+	env.seedUser(User{
+		Username: "admin1", Name: "Admin One", Email: "a1@lts.fi",
+		StreetAddress: "Katu 1", PostalCode: "53100", PhoneNumber: "0401000001", Level: "admin",
+	}, "adminpass123")
+	// Disabled and pending admins must NOT count as active admins.
+	env.seedUser(User{
+		Username: "admin_disabled", Name: "Disabled Admin", Email: "ad@lts.fi",
+		Level: "admin", Disabled: true,
+	}, "adminpass123")
+	env.seedUser(User{
+		Username: "admin_pending", Name: "Pending Admin", Email: "ap@lts.fi",
+		Level: "admin", PendingActivation: true,
+	}, "adminpass123")
+
+	admin1 := env.newClient()
+	admin1.login("admin1", "adminpass123")
+
+	// 1. Sole active admin cannot close their own account.
+	resp, body := admin1.postJSON("/api/close_account", map[string]any{"current_password": "adminpass123"})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "last_admin_cannot_close" {
+		t.Fatalf("sole active admin close_account = (%d, %q), want (400, last_admin_cannot_close)", resp.StatusCode, body)
+	}
+	if _, err := env.srv.getUser(context.Background(), "admin1"); err != nil {
+		t.Fatalf("sole active admin should still exist: %v", err)
+	}
+
+	// 2. Add a second active admin -> now admin1 CAN close their own account.
+	env.seedUser(User{
+		Username: "admin2", Name: "Admin Two", Email: "a2@lts.fi",
+		StreetAddress: "Katu 2", PostalCode: "53100", PhoneNumber: "0401000002", Level: "admin",
+	}, "adminpass123")
+
+	court1 := env.seedCourt(Court{Name: "Kentta 1", WeekDaysOpen: 480, WeekDaysClose: 1320})
+	court2 := env.seedCourt(Court{Name: "Kentta 2", WeekDaysOpen: 480, WeekDaysClose: 1320})
+	linked := env.seedCourt(Court{Name: "Hallit", WeekDaysOpen: 480, WeekDaysClose: 1320, Targets: []bson.ObjectID{court1.ID, court2.ID}})
+
+	// Active weekly booking on Wednesdays at 18:00 (started 2 weeks ago; today's 18:00 is still in future -> expires yesterday 23:59:59).
+	wedLaterParent := env.seedBooking(Booking{
+		Username: "admin1", Title: "Weekly Wed Eve", CourtID: linked.ID,
+		Begin:   time.Date(2026, time.May, 6, 18, 0, 0, 0, env.loc),
+		End:     time.Date(2026, time.May, 6, 19, 0, 0, 0, env.loc),
+		WeekDay: int(time.Wednesday),
+	})
+	wedLaterChild := env.seedBooking(Booking{
+		Username: "admin1", Title: "Weekly Wed Eve", CourtID: court1.ID, Parent: &wedLaterParent.ID,
+		Begin:   time.Date(2026, time.May, 6, 18, 0, 0, 0, env.loc),
+		End:     time.Date(2026, time.May, 6, 19, 0, 0, 0, env.loc),
+		WeekDay: int(time.Wednesday),
+	})
+
+	// Active weekly booking on Wednesdays at 09:00 (started 2 weeks ago; today's 09:00 already passed -> expires today 23:59:59).
+	wedEarlier := env.seedBooking(Booking{
+		Username: "admin1", Title: "Weekly Wed Morn", CourtID: court2.ID,
+		Begin:   time.Date(2026, time.May, 6, 9, 0, 0, 0, env.loc),
+		End:     time.Date(2026, time.May, 6, 10, 0, 0, 0, env.loc),
+		WeekDay: int(time.Wednesday),
+	})
+
+	// Future-starting weekly booking (starts next week -> should be completely deleted along with child).
+	futureWeeklyParent := env.seedBooking(Booking{
+		Username: "admin1", Title: "Future Weekly", CourtID: linked.ID,
+		Begin:   time.Date(2026, time.May, 27, 15, 0, 0, 0, env.loc),
+		End:     time.Date(2026, time.May, 27, 16, 0, 0, 0, env.loc),
+		WeekDay: int(time.Wednesday),
+	})
+	futureWeeklyChild := env.seedBooking(Booking{
+		Username: "admin1", Title: "Future Weekly", CourtID: court1.ID, Parent: &futureWeeklyParent.ID,
+		Begin:   time.Date(2026, time.May, 27, 15, 0, 0, 0, env.loc),
+		End:     time.Date(2026, time.May, 27, 16, 0, 0, 0, env.loc),
+		WeekDay: int(time.Wednesday),
+	})
+
+	// Already-expired weekly booking (must remain untouched).
+	pastExp := time.Date(2026, time.May, 10, 23, 59, 59, 0, env.loc)
+	expiredWeekly := env.seedBooking(Booking{
+		Username: "admin1", Title: "Old Weekly", CourtID: court1.ID,
+		Begin:     time.Date(2026, time.April, 1, 10, 0, 0, 0, env.loc),
+		End:       time.Date(2026, time.April, 1, 11, 0, 0, 0, env.loc),
+		ExpiresAt: &pastExp,
+		WeekDay:   int(time.Wednesday),
+	})
+
+	resp, body = admin1.postJSON("/api/close_account", map[string]any{"current_password": "adminpass123"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin1 close_account with second active admin = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	// Verify recurring bookings handling.
+	fetchBooking := func(id bson.ObjectID) (*Booking, bool) {
+		t.Helper()
+		var b Booking
+		err := env.db.Collection("bookings").FindOne(context.Background(), bson.M{"_id": id}).Decode(&b)
+		if err != nil {
+			return nil, false
+		}
+		return &b, true
+	}
+
+	if _, ok := fetchBooking(futureWeeklyParent.ID); ok {
+		t.Errorf("future-starting recurring booking parent should be deleted")
+	}
+	if _, ok := fetchBooking(futureWeeklyChild.ID); ok {
+		t.Errorf("future-starting recurring booking child should be deleted")
+	}
+
+	wantYesterdayEnd := time.Date(2026, time.May, 19, 23, 59, 59, 0, env.loc)
+	for label, id := range map[string]bson.ObjectID{"parent": wedLaterParent.ID, "child": wedLaterChild.ID} {
+		b, ok := fetchBooking(id)
+		if !ok || b.ExpiresAt == nil || !b.ExpiresAt.Equal(wantYesterdayEnd) {
+			t.Errorf("wedLater %s expires_at = %v (found=%v), want %v", label, b, ok, wantYesterdayEnd)
+		}
+	}
+
+	wantTodayEnd := time.Date(2026, time.May, 20, 23, 59, 59, 0, env.loc)
+	if b, ok := fetchBooking(wedEarlier.ID); !ok || b.ExpiresAt == nil || !b.ExpiresAt.Equal(wantTodayEnd) {
+		t.Errorf("wedEarlier expires_at = %v (found=%v), want %v", b, ok, wantTodayEnd)
+	}
+
+	if b, ok := fetchBooking(expiredWeekly.ID); !ok || b.ExpiresAt == nil || !b.ExpiresAt.Equal(pastExp) {
+		t.Errorf("expiredWeekly should remain untouched: %v (found=%v)", b, ok)
+	}
+
+	// 3. Remaining admin2 is now the last active admin and cannot close own account.
+	admin2 := env.newClient()
+	admin2.login("admin2", "adminpass123")
+	resp, body = admin2.postJSON("/api/close_account", map[string]any{"current_password": "adminpass123"})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "last_admin_cannot_close" {
+		t.Fatalf("admin2 close_account as remaining last admin = (%d, %q), want (400, last_admin_cannot_close)", resp.StatusCode, body)
+	}
+}

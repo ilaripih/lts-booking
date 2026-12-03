@@ -530,6 +530,10 @@ export const api = {
     await apiPostVoid("/api/delete_user", { username });
   },
 
+  async closeAccount(currentPassword: string): Promise<void> {
+    await apiPostVoid("/api/close_account", { current_password: currentPassword });
+  },
+
   async getAuditLogsPage(query: AuditLogsPageQuery = {}): Promise<AuditLogsPageResponse> {
     const qs = buildAuditLogsParams(query).toString();
     const raw = await apiGet<RawAuditLogsPageResponse>(

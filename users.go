@@ -12,6 +12,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (s *Server) getUser(ctx context.Context, username string) (*User, error) {
@@ -615,6 +616,256 @@ func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map
 	})
 
 	return http.StatusOK, nil
+}
+
+func (s *Server) closeAccountHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
+	ctx := r.Context()
+	username := sessionUsername(sess)
+
+	currentPassword, ok := paramString(m, "current_password")
+	if !ok {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+	if currentPassword == "" {
+		return http.StatusBadRequest, errors.New("missing_parameter")
+	}
+
+	user, err := s.getUser(ctx, username)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+		return http.StatusInternalServerError, err
+	}
+
+	if !checkPasswordHash(currentPassword, user.Password) {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionDelete,
+			AssetID:  username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Account closure denied for %q: invalid current password", username),
+		})
+		return http.StatusUnauthorized, errors.New("invalid_current_password")
+	}
+
+	s.accountMu.Lock()
+	defer s.accountMu.Unlock()
+
+	usersCol := s.db.Collection("users")
+	if user.Level == "admin" {
+		otherAdmins, err := usersCol.CountDocuments(ctx, bson.M{
+			"username":           bson.M{"$ne": username},
+			"level":              "admin",
+			"disabled":           bson.M{"$ne": true},
+			"pending_activation": bson.M{"$ne": true},
+		})
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		if otherAdmins == 0 {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   username,
+				Category: AuditCategoryUser,
+				Action:   AuditActionDelete,
+				AssetID:  username,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Account closure denied for %q: cannot close the last active admin account", username),
+			})
+			return http.StatusBadRequest, errors.New("last_admin_cannot_close")
+		}
+	}
+
+	res, err := usersCol.DeleteOne(ctx, bson.M{"username": username})
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if res.DeletedCount == 0 {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	canceledBookings, err := s.cancelUserFutureBookings(ctx, r, username)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+
+	if err := s.deleteUserTokens(ctx, username, ""); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if err := s.deleteUserSessions(ctx, username); err != nil {
+		return http.StatusInternalServerError, err
+	}
+
+	s.clearSessionCookie(w, r)
+
+	msg := fmt.Sprintf("Closed own account %q", username)
+	if canceledBookings > 0 {
+		msg = fmt.Sprintf("Closed own account %q (canceled %d upcoming booking(s))", username, canceledBookings)
+	}
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   username,
+		Category: AuditCategoryUser,
+		Action:   AuditActionDelete,
+		AssetID:  username,
+		Status:   AuditStatusAllowed,
+		Message:  msg,
+	})
+
+	return http.StatusOK, nil
+}
+
+func (s *Server) cancelUserFutureBookings(ctx context.Context, r *http.Request, username string) (int, error) {
+	now := s.currentTime()
+	nowLoc := now.In(s.loc)
+	bookingsCol := s.db.Collection("bookings")
+	courtsCol := s.db.Collection("courts")
+
+	courtNameOf := func(courtID bson.ObjectID) string {
+		var court Court
+		if err := courtsCol.FindOne(ctx, bson.M{"_id": courtID}).Decode(&court); err == nil && court.Name != "" {
+			return court.Name
+		}
+		return courtID.Hex()
+	}
+
+	canceledCount := 0
+
+	// 1. Delete upcoming one-off bookings (and any linked-court child bookings).
+	// Omit weekday from projection so legacy `weekday: false` values decode cleanly.
+	oneOffProjection := bson.M{
+		"_id":      1,
+		"court_id": 1,
+		"begin":    1,
+		"end":      1,
+	}
+	oneOffCur, err := bookingsCol.Find(ctx, bson.M{
+		"username": username,
+		"parent":   nil,
+		"weekday":  bson.M{"$in": []any{nil, false, -1}},
+		"begin":    bson.M{"$gt": now},
+	}, options.Find().SetProjection(oneOffProjection))
+	if err != nil {
+		return canceledCount, err
+	}
+	var futureOneOffs []Booking
+	if err := oneOffCur.All(ctx, &futureOneOffs); err != nil {
+		_ = oneOffCur.Close(ctx)
+		return canceledCount, err
+	}
+	_ = oneOffCur.Close(ctx)
+
+	for _, booking := range futureOneOffs {
+		if _, err := bookingsCol.DeleteOne(ctx, bson.M{"_id": booking.ID}); err != nil {
+			return canceledCount, err
+		}
+		if _, err := bookingsCol.DeleteMany(ctx, bson.M{"parent": booking.ID}); err != nil {
+			return canceledCount, err
+		}
+		canceledCount++
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   username,
+			Category: AuditCategoryBooking,
+			Action:   AuditActionDelete,
+			AssetID:  booking.ID.Hex(),
+			Status:   AuditStatusAllowed,
+			Message:  fmt.Sprintf("Canceled booking on court %q (%s) due to account closure", courtNameOf(booking.CourtID), booking.Begin.In(s.loc).Format("2006-01-02 15:04")),
+		})
+	}
+
+	// Clean up any orphaned future one-off child bookings belonging to this user.
+	if _, err := bookingsCol.DeleteMany(ctx, bson.M{
+		"username": username,
+		"weekday":  bson.M{"$in": []any{nil, false, -1}},
+		"begin":    bson.M{"$gt": now},
+	}); err != nil {
+		return canceledCount, err
+	}
+
+	// 2. Cancel or expire active weekly recurring bookings (and linked-court children).
+	weeklyCur, err := bookingsCol.Find(ctx, bson.M{
+		"username": username,
+		"parent":   nil,
+		"weekday":  bson.M{"$gte": 0, "$lte": 6},
+		"$or": []bson.M{
+			{"expires_at": nil},
+			{"expires_at": bson.M{"$exists": false}},
+			{"expires_at": bson.M{"$gt": now}},
+		},
+	})
+	if err != nil {
+		return canceledCount, err
+	}
+	var activeWeekly []Booking
+	if err := weeklyCur.All(ctx, &activeWeekly); err != nil {
+		_ = weeklyCur.Close(ctx)
+		return canceledCount, err
+	}
+	_ = weeklyCur.Close(ctx)
+
+	for _, booking := range activeWeekly {
+		courtName := courtNameOf(booking.CourtID)
+		if booking.Begin.After(now) {
+			if _, err := bookingsCol.DeleteOne(ctx, bson.M{"_id": booking.ID}); err != nil {
+				return canceledCount, err
+			}
+			if _, err := bookingsCol.DeleteMany(ctx, bson.M{"parent": booking.ID}); err != nil {
+				return canceledCount, err
+			}
+			canceledCount++
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   username,
+				Category: AuditCategoryBooking,
+				Action:   AuditActionDelete,
+				AssetID:  booking.ID.Hex(),
+				Status:   AuditStatusAllowed,
+				Message:  fmt.Sprintf("Canceled recurring booking on court %q (%s) due to account closure", courtName, booking.Begin.In(s.loc).Format("2006-01-02 15:04")),
+			})
+			continue
+		}
+
+		// Booking already started in the past: preserve past occurrences and expire before the next upcoming occurrence.
+		expireDay := nowLoc
+		if int(nowLoc.Weekday()) == booking.WeekDay {
+			bLoc := booking.Begin.In(s.loc)
+			todayOccBegin := time.Date(
+				nowLoc.Year(), nowLoc.Month(), nowLoc.Day(),
+				bLoc.Hour(), bLoc.Minute(), bLoc.Second(), 0, s.loc,
+			)
+			if todayOccBegin.After(nowLoc) {
+				expireDay = nowLoc.AddDate(0, 0, -1)
+			}
+		}
+		expireDateStr := expireDay.Format("2006-01-02")
+		newExpiresAt, err := time.ParseInLocation(dateTimeLayout, expireDateStr+" 23:59:59", s.loc)
+		if err != nil {
+			return canceledCount, err
+		}
+		if booking.ExpiresAt != nil && !booking.ExpiresAt.After(newExpiresAt) {
+			continue
+		}
+		if _, err := bookingsCol.UpdateMany(ctx, bson.M{
+			"$or": []bson.M{
+				{"_id": booking.ID},
+				{"parent": booking.ID},
+			},
+		}, bson.M{
+			"$set": bson.M{"expires_at": newExpiresAt},
+		}); err != nil {
+			return canceledCount, err
+		}
+		canceledCount++
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   username,
+			Category: AuditCategoryBooking,
+			Action:   AuditActionUpdate,
+			AssetID:  booking.ID.Hex(),
+			Status:   AuditStatusAllowed,
+			Message:  fmt.Sprintf("Set recurring booking on court %q to expire on %s due to account closure", courtName, expireDateStr),
+		})
+	}
+
+	return canceledCount, nil
 }
 
 func (s *Server) usersCsvHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, _ *SessionInfo) (int, error) {

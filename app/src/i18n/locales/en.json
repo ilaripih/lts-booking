@@ -205,6 +205,10 @@
     "deleteUser": "Delete user",
     "confirmDeleteUser": "Are you sure you want to delete this user?",
     "deleteUserSuccess": "User deleted successfully",
+    "closeAccount": "Close account",
+    "closeAccountHelp": "Permanently delete your account and cancel any upcoming bookings. Past bookings remain in history and statistics. This action cannot be undone.",
+    "confirmCloseAccount": "Are you sure you want to permanently close your account? All your upcoming bookings will be canceled and you will be logged out immediately. Enter your current password to confirm.",
+    "closeAccountSuccess": "Your account has been closed.",
     "requiredUserDetails": "Required user details",
     "requiredUserDetailsUpdated": "Required user details updated successfully",
     "fields": "Fields",
@@ -358,6 +362,7 @@
     "invalid_date_range": "Start date must be on or before end date",
     "invalid_closure_start_date": "Start date cannot be in the past",
     "closure_already_started": "Start date cannot be changed after a closure has already started",
-    "invalid_cursor": "Invalid pagination cursor"
+    "invalid_cursor": "Invalid pagination cursor",
+    "last_admin_cannot_close": "You cannot close the only active administrator account"
   }
 }

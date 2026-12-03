@@ -88,7 +88,7 @@ func auditMetaForPath(path string) (AuditCategory, AuditAction, bool) {
 	switch path {
 	case "/api/resend_activation", "/api/update_user_data", "/api/update_user_password", "/api/update_user_disabled":
 		return AuditCategoryUser, AuditActionUpdate, true
-	case "/api/delete_user":
+	case "/api/delete_user", "/api/close_account":
 		return AuditCategoryUser, AuditActionDelete, true
 	case "/api/save_court", "/api/save_court_closure":
 		return AuditCategoryCourt, AuditActionUpdate, true

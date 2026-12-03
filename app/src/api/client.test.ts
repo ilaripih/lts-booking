@@ -83,8 +83,22 @@ describe("api client", () => {
   });
 
   it("handles empty 200 responses on void endpoints", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 200 }));
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("", { status: 200 }))
+      .mockResolvedValueOnce(new Response("", { status: 200 }));
     await expect(api.logout()).resolves.toBeUndefined();
+    await expect(api.closeAccount("my-password")).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/close_account",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ current_password: "my-password" }),
+      }),
+    );
   });
 
   it("throws ApiError with trimmed code on non-OK responses", async () => {
