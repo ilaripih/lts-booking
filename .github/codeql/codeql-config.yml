@@ -1,0 +1,8 @@
+name: "lts-booking CodeQL config"
+
+queries:
+  - uses: security-extended
+
+paths-ignore:
+  - mock-data
+  - app/e2e
