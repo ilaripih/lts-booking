@@ -186,7 +186,7 @@ func writeLogoResponse(w http.ResponseWriter, r *http.Request, asset *Asset) {
 	w.Header().Set("Content-Type", asset.ContentType)
 	w.Header().Set("ETag", etag)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox")
 
 	if r.URL.Query().Get("v") == asset.Hash {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

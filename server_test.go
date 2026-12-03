@@ -419,3 +419,98 @@ func TestSessionCookieSecurityAttributes(t *testing.T) {
 	env.srv.clearSessionCookie(rrClear, req)
 	checkCookie(t, rrClear.Header().Get("Set-Cookie"), true)
 }
+
+func TestSecurityHeaders(t *testing.T) {
+	env := newTestEnv(t)
+	client := env.newClient()
+
+	assertCommonHeaders := func(t *testing.T, h http.Header, wantCSP, wantHSTS string) {
+		t.Helper()
+		checks := map[string]string{
+			"Content-Security-Policy":      wantCSP,
+			"X-Content-Type-Options":       "nosniff",
+			"X-Frame-Options":              "DENY",
+			"Referrer-Policy":              "no-referrer",
+			"Permissions-Policy":           defaultPermissionsPolicy,
+			"Cross-Origin-Opener-Policy":   "same-origin",
+			"Cross-Origin-Resource-Policy": "same-origin",
+		}
+		for name, want := range checks {
+			vals := h.Values(name)
+			if len(vals) != 1 || vals[0] != want {
+				t.Errorf("header %s = %v, want [%q]", name, vals, want)
+			}
+		}
+		gotHSTS := h.Values("Strict-Transport-Security")
+		if wantHSTS == "" {
+			if len(gotHSTS) != 0 {
+				t.Errorf("Strict-Transport-Security = %v, want empty", gotHSTS)
+			}
+		} else if len(gotHSTS) != 1 || gotHSTS[0] != wantHSTS {
+			t.Errorf("Strict-Transport-Security = %v, want [%q]", gotHSTS, wantHSTS)
+		}
+	}
+
+	// Plain HTTP SPA, static asset, API, 404, and 405 responses get strict headers without upgrade-insecure-requests or HSTS.
+	routes := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/", ""},
+		{http.MethodGet, "/app/asset.txt", ""},
+		{http.MethodPost, "/api/courts", `{}`},
+		{http.MethodGet, "/api/does_not_exist", ""},
+		{http.MethodGet, "/api/login", ""},
+	}
+	for _, rt := range routes {
+		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
+			var bodyReader *strings.Reader
+			var ct string
+			if rt.body != "" {
+				bodyReader = strings.NewReader(rt.body)
+				ct = "application/json"
+			} else {
+				bodyReader = strings.NewReader("")
+			}
+			resp, _ := client.do(rt.method, rt.path, bodyReader, ct)
+			assertCommonHeaders(t, resp.Header, defaultContentSecurityPolicy, "")
+		})
+	}
+
+	handler := env.srv.Routes()
+
+	// Reverse-proxied HTTPS adds upgrade-insecure-requests to CSP, but leaves HSTS to the proxy.
+	t.Run("proxied HTTPS", func(t *testing.T) {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+		req.Header.Set("X-Forwarded-Proto", "https")
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		assertCommonHeaders(t, rr.Header(), defaultContentSecurityPolicy+"; upgrade-insecure-requests", "")
+	})
+
+	// Direct TLS (autocert mode) adds both upgrade-insecure-requests and HSTS.
+	t.Run("direct TLS", func(t *testing.T) {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://ltsvaraus.com/", nil)
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		assertCommonHeaders(t, rr.Header(), defaultContentSecurityPolicy+"; upgrade-insecure-requests", defaultStrictTransportHeader)
+	})
+
+	// Uploaded logo overrides CSP cleanly with sandbox policy without duplicate headers.
+	t.Run("logo sandbox CSP override", func(t *testing.T) {
+		env.seedUser(User{Username: "secadmin", Name: "Sec Admin", Level: "admin"}, "admin123")
+		admin := env.newClient()
+		admin.login("secadmin", "admin123")
+		uploadResp, _ := admin.uploadLogo("logo", "club.png", makeTestPNG(t, 16, 16))
+		if uploadResp.StatusCode != http.StatusOK {
+			t.Fatalf("uploadLogo status = %d, want 200", uploadResp.StatusCode)
+		}
+
+		resp, _ := client.get("/api/logo")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /api/logo status = %d, want 200", resp.StatusCode)
+		}
+		assertCommonHeaders(t, resp.Header, "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox", "")
+	})
+}
