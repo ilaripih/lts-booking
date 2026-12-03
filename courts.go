@@ -222,6 +222,17 @@ func (s *Server) deleteCourtHandler(_ http.ResponseWriter, r *http.Request, m ma
 		return http.StatusInternalServerError, err
 	}
 
+	closuresCol := s.db.Collection("court_closures")
+	if _, err := closuresCol.DeleteMany(ctx, bson.M{"court_ids": bson.A{id}}); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if _, err := closuresCol.UpdateMany(ctx, bson.M{"court_ids": id}, bson.M{
+		"$pull": bson.M{"court_ids": id},
+		"$set":  bson.M{"updated_at": s.currentTime()},
+	}); err != nil {
+		return http.StatusInternalServerError, err
+	}
+
 	s.recordAudit(ctx, r, auditEvent{
 		UserID:   sessionUsername(sess),
 		Category: AuditCategoryCourt,

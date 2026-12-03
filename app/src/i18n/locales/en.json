@@ -88,6 +88,9 @@
     "previousDay": "Previous day",
     "nextDay": "Next day",
     "scheduleForDate": "Booking calendar for {{date}}",
+    "showClosedCourts": "Show closed courts",
+    "closed": "Closed",
+    "allCourtsClosed": "All courts are closed on this date.",
     "weekdaysShort": {
       "sun": "Sun",
       "mon": "Mon",
@@ -151,7 +154,29 @@
     "availableSaturday": "Opening hours Sat",
     "availableSunday": "Opening hours Sun",
     "opensAt": "Opens",
-    "closesAt": "Closes"
+    "closesAt": "Closes",
+    "closeCourts": "Close courts",
+    "editClosure": "Edit court closure",
+    "closures": "Court closures",
+    "noClosures": "No court closures",
+    "showPastClosures": "Show past closures",
+    "closureSaved": "Court closure saved successfully",
+    "closureDeleted": "Court closure removed successfully",
+    "removeClosure": "Remove closure",
+    "closureDeleteConfirm": "Are you sure you want to remove this court closure?",
+    "closureStatusActive": "Closed",
+    "closureStatusScheduled": "Scheduled",
+    "closureStatusEnded": "Ended",
+    "selectCourtsToClose": "Courts to close",
+    "startDateLockedHelp": "Start date cannot be changed after a closure has already started.",
+    "endDateOptionalHelp": "Leave empty to keep closed until further notice.",
+    "conflictingBookingsTitle": "Conflicting bookings ({{count}})",
+    "conflictingBookingsHelp": "Select any bookings you want to cancel when saving this closure. Unselected bookings remain untouched. For weekly bookings, only conflicting dates are canceled (or the booking is set to expire before the closure if no end date is set).",
+    "conflictingBookingsSelected_one": "{{count}} booking selected for cancellation",
+    "conflictingBookingsSelected_other": "{{count}} bookings selected for cancellation",
+    "noConflictingBookings": "No conflicting bookings during this period.",
+    "selectAtLeastOneCourt": "Select at least one court",
+    "editClosureAction": "Edit closure"
   },
   "user": {
     "users": "Users",
@@ -312,6 +337,7 @@
     "already_exists": "Already exists",
     "could_not_fetch_bookings": "Could not fetch bookings",
     "court_unavailable": "Court is not available at the selected time",
+    "court_closed": "Court is closed on the selected date",
     "court_already_booked": "Court already has another booking at the selected time",
     "missing_user_details": "Incomplete user details. Please complete your details on the My details page.",
     "cancel_error": "Booking could not be canceled",
@@ -330,6 +356,8 @@
     "invalid_logo_format": "Invalid image file. Please use a safe PNG or SVG file.",
     "logo_too_large": "Logo file is too large (max 512 KB)",
     "invalid_date_range": "Start date must be on or before end date",
+    "invalid_closure_start_date": "Start date cannot be in the past",
+    "closure_already_started": "Start date cannot be changed after a closure has already started",
     "invalid_cursor": "Invalid pagination cursor"
   }
 }

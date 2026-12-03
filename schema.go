@@ -281,6 +281,52 @@ func collectionSchemas() []collectionSchema {
 			},
 		},
 		{
+			name: "court_closures",
+			validator: bson.M{
+				"$jsonSchema": bson.M{
+					"title":                "CourtClosure",
+					"bsonType":             "object",
+					"additionalProperties": false,
+					"required": bson.A{
+						"_id",
+						"court_ids",
+						"start_date",
+						"created_at",
+						"updated_at",
+					},
+					"properties": bson.M{
+						"_id": bson.M{
+							"bsonType": "objectId",
+						},
+						"court_ids": bson.M{
+							"bsonType": "array",
+							"minItems": 1,
+							"items": bson.M{
+								"bsonType": "objectId",
+							},
+							"description": "One or more court IDs affected by this closure",
+						},
+						"start_date": bson.M{
+							"bsonType":    "string",
+							"pattern":     "^\\d{4}-\\d{2}-\\d{2}$",
+							"description": "Inclusive closure start date (YYYY-MM-DD in Europe/Helsinki)",
+						},
+						"end_date": bson.M{
+							"bsonType":    bson.A{"string", "null"},
+							"pattern":     "^\\d{4}-\\d{2}-\\d{2}$",
+							"description": "Inclusive closure end date (YYYY-MM-DD in Europe/Helsinki), or null if open-ended",
+						},
+						"created_at": bson.M{
+							"bsonType": "date",
+						},
+						"updated_at": bson.M{
+							"bsonType": "date",
+						},
+					},
+				},
+			},
+		},
+		{
 			name: "bookings",
 			validator: bson.M{
 				"$jsonSchema": bson.M{

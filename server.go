@@ -94,6 +94,12 @@ func (s *Server) Routes() http.Handler {
 		"_id", "name", "booking_text", "max_booking_length", "week_days_open", "week_days_close",
 		"saturday_open", "saturday_close", "sunday_open", "sunday_close"))
 	apiMux.HandleFunc("POST /api/delete_court", s.apiHandler(s.deleteCourtHandler, authAdmin, "_id"))
+	apiMux.HandleFunc("POST /api/court_closures", s.apiHandler(s.courtClosuresHandler, authNone))
+	apiMux.HandleFunc("POST /api/court_closure_conflicts", s.apiHandler(s.courtClosureConflictsHandler, authAdmin,
+		"court_ids", "start_date"))
+	apiMux.HandleFunc("POST /api/save_court_closure", s.apiHandler(s.saveCourtClosureHandler, authAdmin,
+		"court_ids", "start_date"))
+	apiMux.HandleFunc("POST /api/delete_court_closure", s.apiHandler(s.deleteCourtClosureHandler, authAdmin, "_id"))
 
 	// Booking endpoints
 	apiMux.HandleFunc("POST /api/booking", s.apiHandler(s.bookingHandler, authUser, "_id"))

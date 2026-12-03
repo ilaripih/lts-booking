@@ -41,6 +41,34 @@ export interface Court {
   hour_precision: boolean;
 }
 
+export interface CourtClosure {
+  _id: string;
+  court_ids: string[];
+  start_date: string;
+  end_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CourtClosuresQuery {
+  date_begin?: string;
+  date_end?: string;
+}
+
+export interface CourtClosureConflictsPayload {
+  court_ids: string[];
+  start_date: string;
+  end_date?: string | null;
+}
+
+export interface SaveCourtClosurePayload {
+  _id?: string;
+  court_ids: string[];
+  start_date: string;
+  end_date?: string | null;
+  cancel_booking_ids?: string[];
+}
+
 export type PaymentType = "not_paid" | "cash" | "bank_transfer" | "mobilepay" | "game_pass";
 
 export interface Booking {

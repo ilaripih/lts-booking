@@ -47,6 +47,7 @@ describe("BookPage", () => {
         weekday: -1,
       },
     ]);
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
     const bookSpy = vi.spyOn(api, "bookCourt").mockResolvedValue(undefined);
 
     const user = userEvent.setup();
@@ -82,6 +83,7 @@ describe("BookPage", () => {
 
   it("closes back to the calendar view stored in returnTo state", async () => {
     vi.spyOn(api, "getBookings").mockResolvedValue([]);
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
 
     const user = userEvent.setup();
     renderWithProviders(
@@ -110,6 +112,7 @@ describe("BookPage", () => {
 
   it("falls back to the booking date in calendar when opened without returnTo state", async () => {
     vi.spyOn(api, "getBookings").mockResolvedValue([]);
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
 
     const user = userEvent.setup();
     renderWithProviders(
@@ -125,5 +128,32 @@ describe("BookPage", () => {
 
     await user.click(await screen.findByRole("button", { name: "Sulje" }));
     expect(await screen.findByTestId("location")).toHaveTextContent("/calendar?date=2026-12-05");
+  });
+
+  it("shows court_closed warning and disables saving when court is closed on the selected date", async () => {
+    vi.spyOn(api, "getBookings").mockResolvedValue([]);
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([
+      {
+        _id: "cl1",
+        court_ids: ["c1"],
+        start_date: "2026-12-01",
+        end_date: "2026-12-10",
+        created_at: "2026-12-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+    ]);
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/book/:courtId/:date/:timeBegin" element={<BookPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/book/c1/2026-12-05/600"],
+        appContext: { isAdmin: false, courts: [COURT_1] },
+      },
+    );
+
+    expect(await screen.findByText("Kohde on suljettu valittuna päivänä")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tallenna" })).toBeDisabled();
   });
 });

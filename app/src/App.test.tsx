@@ -44,6 +44,7 @@ describe("App OS color scheme & document metadata", () => {
     vi.spyOn(api, "getSession").mockResolvedValue(null);
     vi.spyOn(api, "getCourts").mockResolvedValue([]);
     vi.spyOn(api, "getBookings").mockResolvedValue([]);
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
     vi.spyOn(api, "getSettings").mockResolvedValue(
       makeSettings({
         system_name: "LTS ajanvaraus",

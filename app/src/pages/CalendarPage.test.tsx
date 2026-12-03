@@ -53,6 +53,7 @@ describe("CalendarPage", () => {
   });
 
   it("filters courts by group and renders own links, public custom titles, and anonymized booked slots", async () => {
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
     vi.spyOn(api, "getBookings").mockResolvedValue([
       {
         _id: "b1",
@@ -127,6 +128,7 @@ describe("CalendarPage", () => {
       }
       return [];
     });
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
     vi.spyOn(api, "getBooking").mockResolvedValue(futureBooking);
 
     const user = userEvent.setup();
@@ -190,5 +192,82 @@ describe("CalendarPage", () => {
     });
     expect(await screen.findByText("Padel 1")).toBeInTheDocument();
     expect(screen.queryByText("Kenttä 1")).not.toBeInTheDocument();
+  });
+
+  it("hides closed courts by default and reveals them with conflicting bookings when toggled on", async () => {
+    const futureDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(3, "day"));
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([
+      {
+        _id: "cl1",
+        court_ids: ["c1"],
+        start_date: futureDate,
+        end_date: null,
+        created_at: `${futureDate}T00:00:00Z`,
+        updated_at: `${futureDate}T00:00:00Z`,
+      },
+    ]);
+    vi.spyOn(api, "getBookings").mockResolvedValue([
+      {
+        _id: "b-conflict",
+        username: "matti",
+        title: "Matti Konflikti",
+        court_id: "c1",
+        begin: `${futureDate}T08:00:00Z`, // 10:00 EET
+        end: `${futureDate}T09:00:00Z`, // 11:00 EET
+        weekday: -1,
+      },
+    ]);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/calendar" element={<CalendarPage />} />
+      </Routes>,
+      {
+        initialEntries: [`/calendar?date=${futureDate}`],
+        appContext: { courts: COURTS, courtsLoading: false },
+      },
+    );
+
+    // By default c1 is hidden and only Padel 1 is shown.
+    expect(await screen.findByText("Padel 1")).toBeInTheDocument();
+    expect(screen.queryByText("Kenttä 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Matti Konflikti")).not.toBeInTheDocument();
+
+    // Toggle "Näytä suljetut kohteet" ON -> Kenttä 1 appears with "Suljettu" badge and conflicting booking.
+    await user.click(screen.getByRole("switch", { name: "Näytä suljetut kohteet" }));
+
+    expect(screen.getByText("Kenttä 1")).toBeInTheDocument();
+    expect(screen.getByText("Suljettu")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Matti Konflikti" }).length).toBeGreaterThan(0);
+  });
+
+  it("shows an all-courts-closed info message when all courts in the view are closed", async () => {
+    const futureDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(3, "day"));
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([
+      {
+        _id: "cl-all",
+        court_ids: ["c1", "c2"],
+        start_date: futureDate,
+        end_date: futureDate,
+        created_at: `${futureDate}T00:00:00Z`,
+        updated_at: `${futureDate}T00:00:00Z`,
+      },
+    ]);
+    vi.spyOn(api, "getBookings").mockResolvedValue([]);
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/calendar" element={<CalendarPage />} />
+      </Routes>,
+      {
+        initialEntries: [`/calendar?date=${futureDate}`],
+        appContext: { courts: COURTS, courtsLoading: false },
+      },
+    );
+
+    expect(
+      await screen.findByText("Kaikki kohteet ovat suljettuina tänä päivänä."),
+    ).toBeInTheDocument();
   });
 });

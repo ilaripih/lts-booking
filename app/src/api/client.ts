@@ -8,8 +8,12 @@ import type {
   BookingsPageResponse,
   BookingsQuery,
   Court,
+  CourtClosure,
+  CourtClosureConflictsPayload,
+  CourtClosuresQuery,
   CustomUserDetail,
   PaginationLinks,
+  SaveCourtClosurePayload,
   SaveCourtPayload,
   SessionUser,
   Settings,
@@ -92,6 +96,11 @@ interface RawCourt extends Omit<Court, "targets"> {
   targets: string[] | null;
 }
 
+interface RawCourtClosure extends Omit<CourtClosure, "court_ids" | "end_date"> {
+  court_ids: string[] | null;
+  end_date?: string | null;
+}
+
 interface RawBookingsPageResponse extends Omit<BookingsPageResponse, "bookings" | "links"> {
   bookings: Booking[] | null;
   links?: PaginationLinks | null;
@@ -130,6 +139,14 @@ function normalizeCourt(raw: RawCourt): Court {
   return {
     ...raw,
     targets: raw.targets ?? [],
+  };
+}
+
+function normalizeCourtClosure(raw: RawCourtClosure): CourtClosure {
+  return {
+    ...raw,
+    court_ids: raw.court_ids ?? [],
+    end_date: raw.end_date ?? null,
   };
 }
 
@@ -340,6 +357,25 @@ export const api = {
 
   async deleteCourt(id: string): Promise<void> {
     await apiPostVoid("/api/delete_court", { _id: id });
+  },
+
+  async getCourtClosures(query?: CourtClosuresQuery): Promise<CourtClosure[]> {
+    const raw = await apiPost<RawCourtClosure[] | null>("/api/court_closures", query ?? {});
+    return (raw ?? []).map(normalizeCourtClosure);
+  },
+
+  async getCourtClosureConflicts(payload: CourtClosureConflictsPayload): Promise<Booking[]> {
+    const raw = await apiPost<Booking[] | null>("/api/court_closure_conflicts", payload);
+    return raw ?? [];
+  },
+
+  async saveCourtClosure(payload: SaveCourtClosurePayload): Promise<CourtClosure> {
+    const raw = await apiPost<RawCourtClosure>("/api/save_court_closure", payload);
+    return normalizeCourtClosure(raw);
+  },
+
+  async deleteCourtClosure(id: string): Promise<void> {
+    await apiPostVoid("/api/delete_court_closure", { _id: id });
   },
 
   async getBookings(query: BookingsQuery): Promise<Booking[]> {

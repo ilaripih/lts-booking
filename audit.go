@@ -90,9 +90,9 @@ func auditMetaForPath(path string) (AuditCategory, AuditAction, bool) {
 		return AuditCategoryUser, AuditActionUpdate, true
 	case "/api/delete_user":
 		return AuditCategoryUser, AuditActionDelete, true
-	case "/api/save_court":
+	case "/api/save_court", "/api/save_court_closure":
 		return AuditCategoryCourt, AuditActionUpdate, true
-	case "/api/delete_court":
+	case "/api/delete_court", "/api/delete_court_closure":
 		return AuditCategoryCourt, AuditActionDelete, true
 	case "/api/book_court":
 		return AuditCategoryBooking, AuditActionCreate, true
