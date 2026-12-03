@@ -541,7 +541,7 @@ func (s *Server) resolveCustomTitles(ctx context.Context, bookings []Booking) ([
 		if bookings[i].CustomTitle != nil {
 			result[i] = *bookings[i].CustomTitle
 		} else if u, ok := legacyUsers[bookings[i].Username]; ok {
-			result[i] = u.Level == "admin" && bookings[i].Title != "" && bookings[i].Title != u.Name
+			result[i] = isAdminLevel(u.Level) && bookings[i].Title != "" && bookings[i].Title != u.Name
 		}
 	}
 

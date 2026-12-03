@@ -1100,3 +1100,390 @@ func TestAdminDeleteUserCancelsFutureBookings(t *testing.T) {
 			sawUserDelete, sawOneOffCancel, sawWeeklyExpire)
 	}
 }
+
+func TestOwnerPermissionsAndLevelManagement(t *testing.T) {
+	env := newTestEnv(t)
+	env.seedSettings(Settings{OpenRegistration: false})
+	env.seedUser(User{
+		Username: "owner1", Name: "Owner One", Email: "owner1@lts.fi",
+		StreetAddress: "Katu 1", PostalCode: "53100", PhoneNumber: "0401000001", Level: "owner",
+	}, "ownerpass123")
+	env.seedUser(User{
+		Username: "owner2", Name: "Owner Two", Email: "owner2@lts.fi",
+		StreetAddress: "Katu 2", PostalCode: "53100", PhoneNumber: "0401000002", Level: "owner",
+	}, "ownerpass123")
+	env.seedUser(User{
+		Username: "admin1", Name: "Admin One", Email: "admin1@lts.fi",
+		StreetAddress: "Katu 3", PostalCode: "53100", PhoneNumber: "0401000003", Level: "admin",
+	}, "adminpass123")
+	env.seedUser(User{
+		Username: "matti", Name: "Matti Meikäläinen", Email: "matti@example.fi",
+		StreetAddress: "Tie 1", PostalCode: "53100", PhoneNumber: "0401111111", Level: "user",
+	}, "password1234")
+
+	court := env.seedCourt(Court{
+		Name: "Kenttä 1", WeekDaysOpen: 420, WeekDaysClose: 1320,
+		SaturdayOpen: 480, SaturdayClose: 1260, SundayOpen: 540, SundayClose: 1200,
+	})
+	// Legacy booking by owner without custom_title must be recognized as an org custom title.
+	day := time.Date(2026, time.June, 10, 10, 0, 0, 0, env.loc)
+	env.seedBooking(Booking{
+		Username: "owner1", Title: "Seuran harjoitus", CourtID: court.ID,
+		Begin: day, End: day.Add(time.Hour), WeekDay: -1,
+	})
+
+	anon := env.newClient()
+	matti := env.newClient()
+	matti.login("matti", "password1234")
+	admin := env.newClient()
+	admin.login("admin1", "adminpass123")
+	owner := env.newClient()
+	owner.login("owner1", "ownerpass123")
+
+	// Session reports owner level.
+	resp, body := owner.postJSON("/api/session", map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner /api/session = (%d, %q)", resp.StatusCode, body)
+	}
+	var sessData map[string]any
+	if err := json.Unmarshal([]byte(body), &sessData); err != nil {
+		t.Fatalf("decode session: %v", err)
+	}
+	if sessData["level"] != "owner" {
+		t.Fatalf("owner session level = %v, want owner", sessData["level"])
+	}
+
+	// Owner has all admin permissions (settings, users, signup with closed registration, audit logs).
+	if resp, body := owner.get("/api/users"); resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner GET /api/users = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	if resp, body := owner.postJSON("/api/update_settings", map[string]any{"help_text": "Owner updated"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner /api/update_settings = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	if resp, body := owner.get("/api/audit_logs"); resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner GET /api/audit_logs = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	if resp, body := owner.postJSON("/api/signup", map[string]any{"username": "newuser1", "email": "new1@example.fi"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner /api/signup with closed registration = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	// Regular user sees owner's legacy custom-titled booking title.
+	resp, body = matti.postJSON("/api/bookings", map[string]any{
+		"date_begin": "2026-06-10",
+		"date_end":   "2026-06-10",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("matti /api/bookings = (%d, %q)", resp.StatusCode, body)
+	}
+	var bookings []Booking
+	if err := json.Unmarshal([]byte(body), &bookings); err != nil {
+		t.Fatalf("decode bookings: %v", err)
+	}
+	if len(bookings) != 1 || bookings[0].Title != "Seuran harjoitus" {
+		t.Fatalf("expected owner legacy custom title visible, got %+v", bookings)
+	}
+
+	// Unauthenticated, regular user, and admin cannot call /api/update_user_level.
+	for name, client := range map[string]*testClient{"anon": anon, "user": matti, "admin": admin} {
+		resp, body := client.postJSON("/api/update_user_level", map[string]any{
+			"username": "matti",
+			"level":    "admin",
+		})
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("%s /api/update_user_level = (%d, %q), want 401", name, resp.StatusCode, body)
+		}
+	}
+
+	// Validation errors for /api/update_user_level.
+	for name, payload := range map[string]map[string]any{
+		"promote to owner": {"username": "matti", "level": "owner"},
+		"invalid level":    {"username": "matti", "level": "superadmin"},
+		"empty username":   {"username": "   ", "level": "admin"},
+		"non-string user":  {"username": 123, "level": "admin"},
+	} {
+		resp, body := owner.postJSON("/api/update_user_level", payload)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s = (%d, %q), want 400", name, resp.StatusCode, body)
+		}
+	}
+
+	// Missing user returns 404.
+	if resp, body := owner.postJSON("/api/update_user_level", map[string]any{"username": "ghost", "level": "admin"}); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing user update_user_level = (%d, %q), want 404", resp.StatusCode, body)
+	}
+
+	// Owner cannot change level of self or another owner.
+	for _, target := range []string{"owner1", "owner2"} {
+		resp, body := owner.postJSON("/api/update_user_level", map[string]any{
+			"username": target,
+			"level":    "admin",
+		})
+		if resp.StatusCode != http.StatusForbidden || strings.TrimSpace(body) != "cannot_change_owner_level" {
+			t.Fatalf("change owner %q level = (%d, %q), want (403, cannot_change_owner_level)", target, resp.StatusCode, body)
+		}
+	}
+
+	// Owner promotes matti to admin -> takes effect immediately on existing session.
+	if resp, body := matti.get("/api/users"); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("matti before promotion GET /api/users = (%d, %q), want 401", resp.StatusCode, body)
+	}
+	resp, body = owner.postJSON("/api/update_user_level", map[string]any{
+		"username": "matti",
+		"level":    "admin",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner promote matti = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	u, err := env.srv.getUser(context.Background(), "matti")
+	if err != nil || u.Level != "admin" {
+		t.Fatalf("matti level after promotion = %+v, err=%v, want admin", u, err)
+	}
+	if resp, body := matti.get("/api/users"); resp.StatusCode != http.StatusOK {
+		t.Fatalf("matti after promotion GET /api/users = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	// Idempotent update to same level succeeds.
+	if resp, body := owner.postJSON("/api/update_user_level", map[string]any{"username": "matti", "level": "admin"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("idempotent level update = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	// Owner demotes matti back to user -> immediately loses admin access.
+	resp, body = owner.postJSON("/api/update_user_level", map[string]any{
+		"username": "matti",
+		"level":    "user",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner demote matti = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	u, err = env.srv.getUser(context.Background(), "matti")
+	if err != nil || u.Level != "user" {
+		t.Fatalf("matti level after demotion = %+v, err=%v, want user", u, err)
+	}
+	if resp, body := matti.get("/api/users"); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("matti after demotion GET /api/users = (%d, %q), want 401", resp.StatusCode, body)
+	}
+
+	// Verify promotion/demotion audit log entries.
+	cur, err := env.db.Collection(auditLogCollectionName).Find(context.Background(), bson.M{"asset_id": "matti"})
+	if err != nil {
+		t.Fatalf("find audit logs: %v", err)
+	}
+	var logs []AuditLogEntry
+	if err := cur.All(context.Background(), &logs); err != nil {
+		t.Fatalf("decode audit logs: %v", err)
+	}
+	var sawPromote, sawDemote bool
+	for _, entry := range logs {
+		if entry.UserID == "owner1" && entry.Status == AuditStatusAllowed && strings.Contains(entry.Message, `Promoted user "matti" to admin`) {
+			sawPromote = true
+		}
+		if entry.UserID == "owner1" && entry.Status == AuditStatusAllowed && strings.Contains(entry.Message, `Demoted admin "matti" to user`) {
+			sawDemote = true
+		}
+	}
+	if !sawPromote || !sawDemote {
+		t.Fatalf("missing promote/demote audit logs: promote=%v demote=%v", sawPromote, sawDemote)
+	}
+}
+
+func TestAdminCannotModifyOwner(t *testing.T) {
+	env := newTestEnv(t)
+	env.seedUser(User{
+		Username: "owner1", Name: "Owner One", Email: "owner1@lts.fi",
+		StreetAddress: "Katu 1", PostalCode: "53100", PhoneNumber: "0401000001", Level: "owner",
+	}, "ownerpass123")
+	env.seedUser(User{
+		Username: "owner2", Name: "Owner Two", Email: "owner2@lts.fi",
+		StreetAddress: "Katu 2", PostalCode: "53100", PhoneNumber: "0401000002", Level: "owner",
+	}, "ownerpass123")
+	env.seedUser(User{
+		Username: "pending_owner", Name: "Pending Owner", Email: "pending_owner@lts.fi",
+		Level: "owner", PendingActivation: true,
+	}, "ownerpass123")
+	env.seedUser(User{
+		Username: "admin1", Name: "Admin One", Email: "admin1@lts.fi",
+		StreetAddress: "Katu 3", PostalCode: "53100", PhoneNumber: "0401000003", Level: "admin",
+	}, "adminpass123")
+
+	admin := env.newClient()
+	admin.login("admin1", "adminpass123")
+	owner1 := env.newClient()
+	owner1.login("owner1", "ownerpass123")
+
+	// Admin CAN read owner details.
+	if resp, body := admin.postJSON("/api/user", map[string]any{"username": "owner1"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin read /api/user for owner1 = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	if resp, body := admin.postJSON("/api/user_details", map[string]any{"username": "owner1"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin read /api/user_details for owner1 = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	// Admin CANNOT update owner profile.
+	resp, body := admin.postJSON("/api/update_user_data", map[string]any{
+		"username":       "owner1",
+		"name":           "Hacked Owner",
+		"email":          "hacked@example.fi",
+		"street_address": "X",
+		"postal_code":    "00100",
+		"phone_number":   "040",
+	})
+	if resp.StatusCode != http.StatusForbidden || strings.TrimSpace(body) != "unauthorized" {
+		t.Fatalf("admin update owner data = (%d, %q), want (403, unauthorized)", resp.StatusCode, body)
+	}
+	if u, err := env.srv.getUser(context.Background(), "owner1"); err != nil || u.Name != "Owner One" {
+		t.Fatalf("owner1 was modified by admin: %+v, err=%v", u, err)
+	}
+
+	// Admin CANNOT reset owner password.
+	resp, body = admin.postJSON("/api/update_user_password", map[string]any{
+		"username":     "owner1",
+		"new_password": "newpassword1234",
+	})
+	if resp.StatusCode != http.StatusForbidden || strings.TrimSpace(body) != "unauthorized" {
+		t.Fatalf("admin reset owner password = (%d, %q), want (403, unauthorized)", resp.StatusCode, body)
+	}
+	// Owner session must still be active and original password unchanged.
+	if resp, body := owner1.postJSON("/api/session", map[string]any{}); resp.StatusCode != http.StatusOK || !strings.Contains(body, `"owner1"`) {
+		t.Fatalf("owner1 session disrupted after denied password reset: (%d, %q)", resp.StatusCode, body)
+	}
+
+	// Admin CANNOT disable or enable owner.
+	resp, body = admin.postJSON("/api/update_user_disabled", map[string]any{
+		"username": "owner1",
+		"disabled": true,
+	})
+	if resp.StatusCode != http.StatusForbidden || strings.TrimSpace(body) != "unauthorized" {
+		t.Fatalf("admin disable owner = (%d, %q), want (403, unauthorized)", resp.StatusCode, body)
+	}
+	if u, err := env.srv.getUser(context.Background(), "owner1"); err != nil || u.Disabled {
+		t.Fatalf("owner1 disabled state changed by admin: %+v, err=%v", u, err)
+	}
+
+	// Admin CANNOT delete owner.
+	resp, body = admin.postJSON("/api/delete_user", map[string]any{
+		"username": "owner1",
+	})
+	if resp.StatusCode != http.StatusForbidden || strings.TrimSpace(body) != "unauthorized" {
+		t.Fatalf("admin delete owner = (%d, %q), want (403, unauthorized)", resp.StatusCode, body)
+	}
+	if _, err := env.srv.getUser(context.Background(), "owner1"); err != nil {
+		t.Fatalf("owner1 was deleted by admin: %v", err)
+	}
+
+	// Admin CANNOT resend activation for pending owner.
+	env.mailer.clear()
+	resp, body = admin.postJSON("/api/resend_activation", map[string]any{
+		"username": "pending_owner",
+	})
+	if resp.StatusCode != http.StatusForbidden || strings.TrimSpace(body) != "unauthorized" {
+		t.Fatalf("admin resend_activation for owner = (%d, %q), want (403, unauthorized)", resp.StatusCode, body)
+	}
+	if len(env.mailer.all()) != 0 {
+		t.Fatalf("expected 0 emails sent after denied resend_activation, got %d", len(env.mailer.all()))
+	}
+
+	// Owner CAN edit another owner, reset their password, resend activation for pending owner, and disable/delete another owner when >= 2 active owners exist.
+	resp, body = owner1.postJSON("/api/update_user_data", map[string]any{
+		"username":       "owner2",
+		"name":           "Owner Two Updated",
+		"email":          "owner2@lts.fi",
+		"street_address": "Katu 2",
+		"postal_code":    "53100",
+		"phone_number":   "0401000002",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner1 update owner2 data = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	resp, body = owner1.postJSON("/api/update_user_password", map[string]any{
+		"username":     "owner2",
+		"new_password": "newownerpass123",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner1 reset owner2 password = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	resp, body = owner1.postJSON("/api/resend_activation", map[string]any{
+		"username": "pending_owner",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner1 resend_activation for pending_owner = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	if len(env.mailer.all()) != 1 {
+		t.Fatalf("expected 1 activation email sent by owner1, got %d", len(env.mailer.all()))
+	}
+}
+
+func TestLastOwnerProtection(t *testing.T) {
+	env := newTestEnv(t)
+	env.seedUser(User{
+		Username: "owner1", Name: "Owner One", Email: "o1@lts.fi", Level: "owner",
+	}, "ownerpass123")
+	env.seedUser(User{
+		Username: "owner_disabled", Name: "Disabled Owner", Email: "od@lts.fi",
+		Level: "owner", Disabled: true,
+	}, "ownerpass123")
+	env.seedUser(User{
+		Username: "owner_pending", Name: "Pending Owner", Email: "op@lts.fi",
+		Level: "owner", PendingActivation: true,
+	}, "ownerpass123")
+	env.seedUser(User{
+		Username: "admin1", Name: "Admin One", Email: "a1@lts.fi", Level: "admin",
+	}, "adminpass123")
+
+	owner1 := env.newClient()
+	owner1.login("owner1", "ownerpass123")
+	admin1 := env.newClient()
+	admin1.login("admin1", "adminpass123")
+
+	// Sole admin CAN close own account when an active owner exists.
+	resp, body := admin1.postJSON("/api/close_account", map[string]any{"current_password": "adminpass123"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin1 close_account with active owner present = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	// Sole active owner CANNOT close, disable, or delete their account.
+	resp, body = owner1.postJSON("/api/close_account", map[string]any{"current_password": "ownerpass123"})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "last_owner_cannot_close" {
+		t.Fatalf("sole active owner close_account = (%d, %q), want (400, last_owner_cannot_close)", resp.StatusCode, body)
+	}
+	resp, body = owner1.postJSON("/api/update_user_disabled", map[string]any{"username": "owner1", "disabled": true})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "last_owner_cannot_disable" {
+		t.Fatalf("sole active owner disable = (%d, %q), want (400, last_owner_cannot_disable)", resp.StatusCode, body)
+	}
+	resp, body = owner1.postJSON("/api/delete_user", map[string]any{"username": "owner1"})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "last_owner_cannot_delete" {
+		t.Fatalf("sole active owner delete = (%d, %q), want (400, last_owner_cannot_delete)", resp.StatusCode, body)
+	}
+
+	// Add a second active owner -> now disabling/deleting another owner and self-closing are allowed.
+	env.seedUser(User{
+		Username: "owner2", Name: "Owner Two", Email: "o2@lts.fi", Level: "owner",
+	}, "ownerpass123")
+
+	resp, body = owner1.postJSON("/api/update_user_disabled", map[string]any{"username": "owner2", "disabled": true})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner1 disable owner2 = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	// With owner2 disabled, owner1 is again sole active owner and cannot disable self.
+	resp, body = owner1.postJSON("/api/update_user_disabled", map[string]any{"username": "owner1", "disabled": true})
+	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "last_owner_cannot_disable" {
+		t.Fatalf("sole active owner disable after disabling owner2 = (%d, %q), want (400, last_owner_cannot_disable)", resp.StatusCode, body)
+	}
+	// Re-enable owner2 and delete owner2.
+	resp, body = owner1.postJSON("/api/update_user_disabled", map[string]any{"username": "owner2", "disabled": false})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner1 re-enable owner2 = (%d, %q), want 200", resp.StatusCode, body)
+	}
+	resp, body = owner1.postJSON("/api/delete_user", map[string]any{"username": "owner2"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner1 delete owner2 = (%d, %q), want 200", resp.StatusCode, body)
+	}
+
+	// Add owner3 so owner1 can close own account.
+	env.seedUser(User{
+		Username: "owner3", Name: "Owner Three", Email: "o3@lts.fi", Level: "owner",
+	}, "ownerpass123")
+	resp, body = owner1.postJSON("/api/close_account", map[string]any{"current_password": "ownerpass123"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner1 close_account with owner3 active = (%d, %q), want 200", resp.StatusCode, body)
+	}
+}

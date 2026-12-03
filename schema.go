@@ -95,7 +95,7 @@ func collectionSchemas() []collectionSchema {
 						},
 						"level": bson.M{
 							"bsonType":    "string",
-							"enum":        bson.A{"user", "admin"},
+							"enum":        bson.A{"user", "admin", "owner"},
 							"description": "Authorization role",
 						},
 						"password": bson.M{

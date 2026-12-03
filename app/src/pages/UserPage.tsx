@@ -1,7 +1,9 @@
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import LockResetIcon from "@mui/icons-material/LockReset";
 import MarkEmailReadIcon from "@mui/icons-material/MarkEmailRead";
+import RemoveModeratorIcon from "@mui/icons-material/RemoveModerator";
 import {
   Alert,
   Box,
@@ -20,6 +22,7 @@ import { api, getErrorCode } from "../api/client";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { BookingsDataGrid } from "../components/BookingsDataGrid";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { isAdminLevel, isOwnerLevel, useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
 import type { User } from "../types/api";
 import { generateRandomPassword } from "../utils/password";
@@ -27,11 +30,13 @@ import { generateRandomPassword } from "../utils/password";
 type UserPageSuccess =
   | { kind: "passwordReset"; password: string }
   | { kind: "activationResent"; email: string }
+  | { kind: "levelChanged"; level: "user" | "admin" }
   | { kind: "deleted" }
   | null;
 
 export function UserPage() {
   const { t, i18n } = useTranslation();
+  const { isOwner } = useApp();
   const params = useParams<{ username: string }>();
   const username = params.username ?? "";
 
@@ -44,6 +49,7 @@ export function UserPage() {
   const [bookingsReloadToken, setBookingsReloadToken] = useState(0);
 
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [levelConfirmOpen, setLevelConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -121,6 +127,26 @@ export function UserPage() {
     }
   }
 
+  async function handleUpdateLevel() {
+    if (!user || isOwnerLevel(user.level)) {
+      return;
+    }
+    const nextLevel: "user" | "admin" = user.level === "admin" ? "user" : "admin";
+    setBusy(true);
+    setError("");
+    setSuccess(null);
+    try {
+      await api.updateUserLevel(user.username, nextLevel);
+      setUser({ ...user, level: nextLevel });
+      setSuccess({ kind: "levelChanged", level: nextLevel });
+    } catch (err) {
+      setError(getErrorCode(err));
+    } finally {
+      setBusy(false);
+      setLevelConfirmOpen(false);
+    }
+  }
+
   async function handleDeleteUser() {
     if (!user) {
       return;
@@ -141,16 +167,23 @@ export function UserPage() {
     }
   }
 
-  const isAdminUser = user?.level === "admin";
+  const isAdminUser = isAdminLevel(user?.level);
+  const canManageUser = Boolean(user && (!isOwnerLevel(user.level) || isOwner));
+  const canChangeLevel = Boolean(user && isOwner && !isOwnerLevel(user.level));
+  const isTargetAdmin = user?.level === "admin";
   const displayedError = error || bookingsError;
   const successMessage =
     success?.kind === "passwordReset"
       ? `${t("auth.newPassword")}: ${success.password}`
       : success?.kind === "activationResent"
         ? t("user.resendActivationSuccess", { email: success.email })
-        : success?.kind === "deleted"
-          ? t("user.deleteUserSuccess")
-          : "";
+        : success?.kind === "levelChanged"
+          ? success.level === "admin"
+            ? t("user.promoteToAdminSuccess")
+            : t("user.demoteToUserSuccess")
+          : success?.kind === "deleted"
+            ? t("user.deleteUserSuccess")
+            : "";
 
   const accountStatusLabel = user
     ? user.disabled
@@ -160,10 +193,19 @@ export function UserPage() {
         : t("user.statusActive")
     : "";
 
+  const levelLabel = user
+    ? user.level === "owner"
+      ? t("user.levelOwner")
+      : user.level === "admin"
+        ? t("user.levelAdmin")
+        : t("user.levelUser")
+    : "";
+
   const detailItems = user
     ? [
         { label: t("common.username"), value: user.username },
         { label: t("user.accountStatus"), value: accountStatusLabel },
+        { label: t("user.level"), value: levelLabel },
         { label: t("common.name"), value: user.name || "—" },
         { label: t("common.email"), value: user.email || "—" },
         { label: t("user.streetAddress"), value: user.street_address || "—" },
@@ -246,7 +288,7 @@ export function UserPage() {
                 ))}
               </Box>
 
-              {!deleted && (
+              {!deleted && canManageUser && (
                 <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap" }}>
                   <Button
                     component={RouterLink}
@@ -257,6 +299,23 @@ export function UserPage() {
                   >
                     {t("user.editUserDetails")}
                   </Button>
+                  {canChangeLevel && (
+                    <Button
+                      variant="outlined"
+                      color={isTargetAdmin ? "warning" : "primary"}
+                      startIcon={
+                        isTargetAdmin ? (
+                          <RemoveModeratorIcon aria-hidden="true" />
+                        ) : (
+                          <AdminPanelSettingsIcon aria-hidden="true" />
+                        )
+                      }
+                      disabled={busy}
+                      onClick={() => setLevelConfirmOpen(true)}
+                    >
+                      {isTargetAdmin ? t("user.demoteToUser") : t("user.promoteToAdmin")}
+                    </Button>
+                  )}
                   {user.pending_activation && !user.disabled ? (
                     <Button
                       variant="outlined"
@@ -330,6 +389,17 @@ export function UserPage() {
             </Box>
           </Stack>
         )}
+
+        <ConfirmDialog
+          open={levelConfirmOpen}
+          title={isTargetAdmin ? t("user.demoteToUser") : t("user.promoteToAdmin")}
+          message={isTargetAdmin ? t("user.confirmDemoteToUser") : t("user.confirmPromoteToAdmin")}
+          confirmLabel={isTargetAdmin ? t("user.demoteToUser") : t("user.promoteToAdmin")}
+          confirmColor={isTargetAdmin ? "warning" : "primary"}
+          loading={busy}
+          onConfirm={() => void handleUpdateLevel()}
+          onCancel={() => setLevelConfirmOpen(false)}
+        />
 
         <ConfirmDialog
           open={resetConfirmOpen}

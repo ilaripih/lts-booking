@@ -153,6 +153,11 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		if _, err := col.InsertOne(ctx, pending); err != nil {
 			t.Fatalf("insert valid pending user: %v", err)
 		}
+		owner := validUser("valid_owner_1")
+		owner["level"] = "owner"
+		if _, err := col.InsertOne(ctx, owner); err != nil {
+			t.Fatalf("insert valid owner user: %v", err)
+		}
 
 		// Updating a valid user into an invalid state must be rejected.
 		_, err := col.UpdateOne(ctx, bson.M{"username": "valid_user_1"}, bson.M{"$set": bson.M{"level": "superadmin"}})
@@ -166,7 +171,7 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		}{
 			{"missing username", func(d bson.M) { delete(d, "username") }},
 			{"empty username", func(d bson.M) { d["username"] = "" }},
-			{"invalid level", func(d bson.M) { d["level"] = "owner" }},
+			{"invalid level", func(d bson.M) { d["level"] = "superadmin" }},
 			{"wrong disabled type", func(d bson.M) { d["disabled"] = "no" }},
 			{"wrong created_at type", func(d bson.M) { d["created_at"] = "2026-01-01" }},
 			{"null custom array", func(d bson.M) { d["custom"] = nil }},

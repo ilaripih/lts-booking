@@ -19,9 +19,18 @@ export const DEFAULT_CUSTOMIZATION: SystemCustomization = {
   logo_version: "",
 };
 
+export function isAdminLevel(level: string | undefined): boolean {
+  return level === "admin" || level === "owner";
+}
+
+export function isOwnerLevel(level: string | undefined): boolean {
+  return level === "owner";
+}
+
 export interface AppContextValue {
   user: SessionUser | null;
   isAdmin: boolean;
+  isOwner: boolean;
   sessionLoading: boolean;
   courts: Court[];
   courtsLoading: boolean;
@@ -171,13 +180,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     syncDocumentMetadata(customization, defaultTitle);
   }, [customization, defaultTitle]);
 
-  const isAdmin = user?.level === "admin";
+  const isAdmin = isAdminLevel(user?.level);
+  const isOwner = isOwnerLevel(user?.level);
 
   return (
     <AppContext
       value={{
         user,
         isAdmin,
+        isOwner,
         sessionLoading,
         courts,
         courtsLoading,

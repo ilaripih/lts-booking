@@ -14,13 +14,14 @@ Then open http://localhost:8080 (or http://localhost:8080/login) in your browser
 
 ### Seeded Mock Accounts
 
-| Role  | Username | Password      | Notes                       |
-| ----- | -------- | ------------- | --------------------------- |
-| Admin | `admin`  | `admin123`    | Full admin access           |
-| User  | `matti`  | `password123` | Complete profile + bookings |
-| User  | `liisa`  | `password123` | Complete profile + bookings |
-| User  | `pekka`  | `password123` | Incomplete profile          |
-| User  | `vanha`  | `password123` | Disabled account            |
+| Role  | Username | Password      | Notes                                   |
+| ----- | -------- | ------------- | --------------------------------------- |
+| Owner | `owner`  | `owner123`    | Full admin access + admin role control  |
+| Admin | `admin`  | `admin123`    | Full admin access                       |
+| User  | `matti`  | `password123` | Complete profile + bookings             |
+| User  | `liisa`  | `password123` | Complete profile + bookings             |
+| User  | `pekka`  | `password123` | Incomplete profile                      |
+| User  | `vanha`  | `password123` | Disabled account                        |
 
 To reset the database back to fresh mock data (also required when upgrading from an older MongoDB volume):
 
@@ -34,6 +35,16 @@ docker compose up --build
 - **Go 1.27** (`go 1.27.4`) with standard library `net/http` (`http.ServeMux` method-aware routing)
 - **MongoDB 9** via the official `go.mongodb.org/mongo-driver/v2` driver with `$jsonSchema` collection validators and optimized compound & sparse indexes
 - **Sessions & Crypto**: MongoDB-backed server-side sessions (opaque SHA-256-hashed cookies with TTL indexes and immediate revocation) and `golang.org/x/crypto`
+
+### Permission Levels & Production Owner Migration
+
+Users have one of three roles: `user`, `admin`, or `owner`. Owners have all admin permissions, can promote users to `admin` or demote admins to `user`, and cannot be modified by admins.
+
+On startup, the backend automatically updates the MongoDB `users` `$jsonSchema` validator via `collMod` to allow the `owner` level. To promote an existing administrator to `owner` in production after deploying, run in `mongosh`:
+
+```js
+db.users.updateOne({ username: "<admin-username>" }, { $set: { level: "owner" } });
+```
 
 ### Email (SMTP & Dev Mode)
 

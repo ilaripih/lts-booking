@@ -26,7 +26,7 @@ import { startTransition, useEffect, useId, useState, type FormEvent } from "rea
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
-import { useApp } from "../context/AppContext";
+import { isOwnerLevel, useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
 import type { CustomField, CustomUserDetail } from "../types/api";
 
@@ -85,7 +85,7 @@ function isFieldVisible(
 }
 
 export function SettingsPage() {
-  const { user, isAdmin, setUser } = useApp();
+  const { user, isAdmin, isOwner, setUser } = useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const params = useParams<{ username?: string }>();
@@ -95,6 +95,7 @@ export function SettingsPage() {
   const closeDialogDescId = useId();
 
   const [formData, setFormData] = useState<StandardFormState>(EMPTY_FORM);
+  const [targetLevel, setTargetLevel] = useState("");
   const [fields, setFields] = useState<CustomUserDetail[]>([]);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -117,6 +118,7 @@ export function SettingsPage() {
       setLoading(true);
       setError("");
       setSuccess("");
+      setTargetLevel("");
       try {
         const [details, settings] = await Promise.all([
           api.getUserDetails(targetUsername),
@@ -125,6 +127,7 @@ export function SettingsPage() {
         if (!active) {
           return;
         }
+        setTargetLevel(details.level ?? "");
         setFormData({
           name: details.name ?? "",
           email: details.email ?? "",
@@ -154,6 +157,8 @@ export function SettingsPage() {
   if (user && !isAdmin && params.username && params.username !== user.username) {
     return <Navigate to={`/settings/${user.username}`} replace />;
   }
+
+  const cannotEditOwner = !isOwnProfile && isOwnerLevel(targetLevel) && !isOwner;
 
   const visibleFields = fields.filter((field) => isFieldVisible(field, fields, customValues));
 
@@ -293,9 +298,9 @@ export function SettingsPage() {
           )}
         </Stack>
 
-        {error && (
+        {(error || cannotEditOwner) && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, error)}
+            {translateError(t, error || "unauthorized")}
           </Alert>
         )}
         {success && (
@@ -308,7 +313,7 @@ export function SettingsPage() {
           <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
             <CircularProgress aria-label={t("common.loading")} />
           </Box>
-        ) : (
+        ) : cannotEditOwner ? null : (
           <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
             <Stack spacing={2.5}>
               <TextField

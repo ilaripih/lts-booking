@@ -9,6 +9,8 @@ if (db.users.countDocuments() > 0 || db.courts.countDocuments() > 0) {
 print("Seeding lts-booking development database...");
 
 // Pre-computed bcrypt hashes (cost 10, compatible with Go's bcrypt.CompareHashAndPassword)
+// owner123
+const OWNER_HASH = "$2a$10$Gp.z8qNtZOA2hn2wmxukCuD/IE8c.p4bGMU6gkVhep5WkT4szGK96";
 // admin123
 const ADMIN_HASH = "$2a$10$L8Zbiezaq/X7YWwIllqLWeUd/R.xePKGXQru.6GuHbsXGSnlvrDvS";
 // password123
@@ -42,6 +44,7 @@ db.settings.insertOne({
     "4. Voit tarkastella ja peruuttaa omia varauksiasi Omat varaukset -sivulla.",
     "",
     "Kehitysympäristön testitunnukset:",
+    "- Omistaja: owner / owner123",
     "- Pääkäyttäjä: admin / admin123",
     "- Käyttäjä: matti / password123",
     "- Käyttäjä: liisa / password123",
@@ -81,6 +84,24 @@ db.settings.insertOne({
 
 // 2. Users
 db.users.insertMany([
+  {
+    username: "owner",
+    name: "Seuran Omistaja",
+    email: "owner@lts.fi",
+    street_address: "Tenniskatu 1",
+    postal_code: "53100",
+    phone_number: "040 100 0001",
+    lts_member: true,
+    level: "owner",
+    password: OWNER_HASH,
+    created_at: dateAt(-95, 9, 0),
+    disabled: false,
+    custom: [
+      { name: "Jäsenyystyyppi", value: "Aikuisjäsen" },
+      { name: "Jäsennumero", value: "LTS-000" },
+      { name: "Avainkortin numero", value: "KEY-000" },
+    ],
+  },
   {
     username: "admin",
     name: "Ylläpitäjä",
@@ -165,9 +186,9 @@ db.users.insertMany([
 ]);
 
 // Additional mock users so the Users DataGrid spans multiple pages (30 total -> 2 pages at 25/page)
-// while keeping admin, liisa, matti, and pekka on page 1 under the default username-ascending sort.
+// while keeping admin, liisa, matti, owner, and pekka on page 1 under the default username-ascending sort.
 const extraUsers = [];
-for (let i = 1; i <= 25; i += 1) {
+for (let i = 1; i <= 24; i += 1) {
   const num = String(i).padStart(2, "0");
   extraUsers.push({
     username: `pelaaja${num}`,

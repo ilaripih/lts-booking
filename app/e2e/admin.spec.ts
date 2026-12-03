@@ -182,4 +182,49 @@ test.describe("Admin Management Views", () => {
 
     errors.expectClean();
   });
+
+  test("protects owner accounts from admins and lets owners promote/demote admins", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+
+    // Admin cannot disable or modify owner accounts.
+    await loginAs(page, "admin", "admin123");
+    await expect(page).toHaveURL(/\/calendar$/);
+
+    await page.goto("/users");
+    await expect(page.getByRole("link", { name: "owner" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Käytössä owner" })).toBeDisabled();
+
+    await page.getByRole("link", { name: "owner" }).click();
+    await expect(page).toHaveURL(/\/user\/owner$/);
+    await expect(page.getByText("Omistaja", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Muokkaa tietoja" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Resetoi salasana" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Poista käyttäjä" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Ylennä pääkäyttäjäksi" })).toHaveCount(0);
+
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+
+    // Owner can promote a user to admin and demote them back to regular user.
+    await loginAs(page, "owner", "owner123");
+    await expect(page).toHaveURL(/\/calendar$/);
+
+    await page.goto("/user/pekka");
+    await expect(page.getByText("Käyttäjä", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Ylennä pääkäyttäjäksi" }).click();
+    const promoteDialog = page.getByRole("dialog", { name: "Ylennä pääkäyttäjäksi" });
+    await promoteDialog.getByRole("button", { name: "Ylennä pääkäyttäjäksi" }).click();
+    await expect(page.getByText("Käyttäjä ylennettiin pääkäyttäjäksi")).toBeVisible();
+    await expect(page.getByText("Pääkäyttäjä", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Alenna käyttäjäksi" }).click();
+    const demoteDialog = page.getByRole("dialog", { name: "Alenna käyttäjäksi" });
+    await demoteDialog.getByRole("button", { name: "Alenna käyttäjäksi" }).click();
+    await expect(page.getByText("Pääkäyttäjä alennettiin käyttäjäksi")).toBeVisible();
+    await expect(page.getByText("Käyttäjä", { exact: true })).toBeVisible();
+
+    errors.expectClean();
+  });
 });

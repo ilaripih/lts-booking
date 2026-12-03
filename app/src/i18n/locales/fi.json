@@ -195,6 +195,16 @@
     "statusActive": "Aktiivinen",
     "statusPendingActivation": "Odottaa aktivointia",
     "statusDisabled": "Lukittu",
+    "level": "Rooli",
+    "levelOwner": "Omistaja",
+    "levelAdmin": "Pääkäyttäjä",
+    "levelUser": "Käyttäjä",
+    "promoteToAdmin": "Ylennä pääkäyttäjäksi",
+    "demoteToUser": "Alenna käyttäjäksi",
+    "confirmPromoteToAdmin": "Haluatko varmasti ylentää tämän käyttäjän pääkäyttäjäksi?",
+    "confirmDemoteToUser": "Haluatko varmasti alentaa tämän pääkäyttäjän tavalliseksi käyttäjäksi?",
+    "promoteToAdminSuccess": "Käyttäjä ylennettiin pääkäyttäjäksi",
+    "demoteToUserSuccess": "Pääkäyttäjä alennettiin käyttäjäksi",
     "resendActivation": "Lähetä aktivointilinkki uudelleen",
     "resendActivationSuccess": "Uusi aktivointilinkki on lähetetty osoitteeseen {{email}}.",
     "enabled": "Käytössä",
@@ -364,6 +374,10 @@
     "invalid_closure_start_date": "Alkupäivä ei voi olla menneisyydessä",
     "closure_already_started": "Alkupäivää ei voi muuttaa sulkemisen alettua",
     "invalid_cursor": "Virheellinen sivutuskursori",
-    "last_admin_cannot_close": "Ainoaa aktiivista pääkäyttäjätiliä ei voi sulkea"
+    "last_admin_cannot_close": "Ainoaa aktiivista pääkäyttäjätiliä ei voi sulkea",
+    "last_owner_cannot_close": "Ainoaa aktiivista omistajatiliä ei voi sulkea",
+    "last_owner_cannot_delete": "Ainoaa aktiivista omistajatiliä ei voi poistaa",
+    "last_owner_cannot_disable": "Ainoaa aktiivista omistajatiliä ei voi lukita",
+    "cannot_change_owner_level": "Omistajan roolia ei voi muuttaa"
   }
 }
