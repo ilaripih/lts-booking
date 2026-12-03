@@ -42,6 +42,7 @@ type Server struct {
 	appDir           string
 	bcryptCost       int
 	bookMu           sync.Mutex
+	accountMu        sync.Mutex
 	mailer           EmailSender
 	baseURL          string
 	now              func() time.Time
@@ -83,6 +84,7 @@ func (s *Server) Routes() http.Handler {
 	apiMux.HandleFunc("POST /api/update_user_data", s.apiHandler(s.updateUserHandler, authUser,
 		"name", "email", "street_address", "postal_code", "phone_number"))
 	apiMux.HandleFunc("POST /api/update_user_password", s.apiHandler(s.updateUserPasswordHandler, authUser, "new_password"))
+	apiMux.HandleFunc("POST /api/close_account", s.apiHandler(s.closeAccountHandler, authUser, "current_password"))
 	apiMux.HandleFunc("POST /api/user", s.apiHandler(s.userHandler, authAdmin, "username"))
 	apiMux.HandleFunc("POST /api/users", s.apiHandler(s.usersHandler, authAdmin))
 	apiMux.HandleFunc("GET /api/users", s.apiHandler(s.usersPageHandler, authAdmin))

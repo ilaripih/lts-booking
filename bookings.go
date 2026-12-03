@@ -124,10 +124,22 @@ func (s *Server) bookingHandler(w http.ResponseWriter, r *http.Request, m map[st
 		find["username"] = sessionUsername(sess)
 	}
 
+	ctx := r.Context()
 	c := s.db.Collection("bookings")
 	var booking Booking
-	if err := c.FindOne(r.Context(), find).Decode(&booking); err != nil {
-		return http.StatusNotFound, err
+	if err := c.FindOne(ctx, find).Decode(&booking); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+		return http.StatusInternalServerError, err
+	}
+
+	if isAdminSession(sess) && booking.Username != "" {
+		count, err := s.db.Collection("users").CountDocuments(ctx, bson.M{"username": booking.Username})
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		booking.UserDeleted = count == 0
 	}
 
 	return writeJSON(w, &booking)

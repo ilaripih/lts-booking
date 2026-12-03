@@ -36,10 +36,18 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [openRegistration, setOpenRegistration] = useState(false);
   const [error, setError] = useState("");
+  const [dismissedNotice, setDismissedNotice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [postLoginTarget, setPostLoginTarget] = useState<{ path: string; state?: unknown } | null>(
     null,
   );
+
+  const accountClosedNotice =
+    !dismissedNotice &&
+    typeof location.state === "object" &&
+    location.state !== null &&
+    "accountClosed" in location.state &&
+    location.state.accountClosed === true;
 
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
@@ -108,6 +116,7 @@ export function LoginPage() {
 
   async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setDismissedNotice(true);
     const trimmedUser = username.trim();
     if (!trimmedUser || !password) {
       setError("missing_parameter");
@@ -149,6 +158,12 @@ export function LoginPage() {
         <Typography variant="h1" sx={{ mb: 2.5 }}>
           {t("auth.login")}
         </Typography>
+
+        {accountClosedNotice && !error && (
+          <Alert severity="success" sx={{ mb: 2.5 }}>
+            {t("user.closeAccountSuccess")}
+          </Alert>
+        )}
 
         {error && (
           <Alert severity="error" sx={{ mb: 2.5 }}>

@@ -119,4 +119,75 @@ test.describe("Authentication & Profile", () => {
 
     errors.expectClean({ allowBadRequest: true });
   });
+
+  test("allows regular user to close own account and prevents sole admin from self-closing", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+    const username = `e2eclose_${Date.now().toString(36)}`;
+    const email = `${username}@example.fi`;
+    const password = "closeaccount123";
+
+    // Provision and activate a throwaway user as admin, and verify sole admin cannot close own account.
+    await loginAs(page, "admin", "admin123");
+    await expect(page).toHaveURL(/\/calendar$/);
+
+    await page.goto("/settings/admin");
+    await page.getByRole("button", { name: "Sulje tili" }).click();
+    const adminDialog = page.getByRole("dialog", { name: "Sulje tili" });
+    await adminDialog.getByLabel("Nykyinen salasana").fill("admin123");
+    await adminDialog.getByRole("button", { name: "Sulje tili" }).click();
+    await expect(adminDialog.getByRole("alert")).toContainText(
+      "Ainoaa aktiivista pääkäyttäjätiliä ei voi sulkea",
+    );
+    await adminDialog.getByRole("button", { name: "Peruuta" }).click();
+
+    await page.evaluate(
+      async ({ targetUsername, targetEmail, targetPassword }) => {
+        const signupResp = await fetch("/api/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: targetUsername, email: targetEmail }),
+        });
+        if (!signupResp.ok) {
+          throw new Error(`signup failed: ${signupResp.status}`);
+        }
+        const pwdResp = await fetch("/api/update_user_password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: targetUsername, new_password: targetPassword }),
+        });
+        if (!pwdResp.ok) {
+          throw new Error(`password update failed: ${pwdResp.status}`);
+        }
+      },
+      { targetUsername: username, targetEmail: email, targetPassword: password },
+    );
+
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+
+    // Log in as the throwaway user (lands on own settings page) and close the account.
+    await loginAs(page, username, password);
+    await expect(page).toHaveURL(new RegExp(`/settings/${username}$`));
+
+    await page.getByRole("button", { name: "Sulje tili" }).click();
+    const dialog = page.getByRole("dialog", { name: "Sulje tili" });
+
+    await dialog.getByLabel("Nykyinen salasana").fill("wrongpassword12");
+    await dialog.getByRole("button", { name: "Sulje tili" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Väärä nykyinen salasana");
+
+    await dialog.getByLabel("Nykyinen salasana").fill(password);
+    await dialog.getByRole("button", { name: "Sulje tili" }).click();
+
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("alert")).toContainText("Käyttäjätilisi on suljettu.");
+
+    // Closed account can no longer log in.
+    await loginAs(page, username, password);
+    await expect(page.getByRole("alert")).toContainText("Käyttäjätunnus ja salasana eivät täsmää");
+
+    errors.expectClean({ allowUnauthorized: true, allowBadRequest: true });
+  });
 });

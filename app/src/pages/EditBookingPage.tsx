@@ -295,13 +295,22 @@ export function EditBookingPage() {
 
               <DetailRow label={t("common.customer")}>
                 <Typography variant="body2">
-                  {booking.title} ({t("booking.bookedBy")}{" "}
-                  {isAdmin && booking.username ? (
-                    <MuiLink component={RouterLink} to={`/user/${booking.username}`}>
-                      {booking.username}
-                    </MuiLink>
+                  {booking.title} (
+                  {booking.user_deleted ? (
+                    <>
+                      {t("booking.bookedByDeletedUser")} {booking.username ?? ""}
+                    </>
                   ) : (
-                    (booking.username ?? "")
+                    <>
+                      {t("booking.bookedBy")}{" "}
+                      {isAdmin && booking.username ? (
+                        <MuiLink component={RouterLink} to={`/user/${booking.username}`}>
+                          {booking.username}
+                        </MuiLink>
+                      ) : (
+                        (booking.username ?? "")
+                      )}
+                    </>
                   )}
                   )
                 </Typography>

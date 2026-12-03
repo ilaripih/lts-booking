@@ -143,4 +143,40 @@ describe("EditBookingPage", () => {
       "/calendar?date=2026-12-05&group=Padel",
     );
   });
+
+  it("links to user profile for admins when booking user exists and shows deleted user without link when removed", async () => {
+    vi.spyOn(api, "getBooking")
+      .mockResolvedValueOnce(SAMPLE_BOOKING)
+      .mockResolvedValueOnce({ ...SAMPLE_BOOKING, user_deleted: true });
+
+    const { unmount } = renderWithProviders(
+      <Routes>
+        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/edit-booking/b1"],
+        appContext: { courts: [COURT_1], isAdmin: true },
+      },
+    );
+
+    const userLink = await screen.findByRole("link", { name: "matti" });
+    expect(userLink).toHaveAttribute("href", "/user/matti");
+    expect(screen.getByText(/varauksen teki/i)).toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/edit-booking/b1"],
+        appContext: { courts: [COURT_1], isAdmin: true },
+      },
+    );
+
+    expect(
+      await screen.findByText("Matti Meikäläinen (varauksen teki poistettu käyttäjä matti)"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "matti" })).not.toBeInTheDocument();
+  });
 });

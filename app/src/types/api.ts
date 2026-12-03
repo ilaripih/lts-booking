@@ -85,6 +85,7 @@ export interface Booking {
   weekday?: number;
   parent?: string | null;
   extra_info?: string;
+  user_deleted?: boolean;
 }
 
 export interface UserDetailDependency {
