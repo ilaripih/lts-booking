@@ -18,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -365,7 +364,7 @@ func (s *Server) uploadLogoHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) deleteLogoHandler(_ http.ResponseWriter, r *http.Request, _ map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) deleteLogoHandler(_ http.ResponseWriter, r *http.Request, _ map[string]any, sess *SessionInfo) (int, error) {
 	if _, err := s.db.Collection("assets").DeleteOne(r.Context(), bson.M{"_id": logoAssetID}); err != nil {
 		return http.StatusInternalServerError, err
 	}

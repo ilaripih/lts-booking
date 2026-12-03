@@ -6,13 +6,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func (s *Server) courtsHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) courtsHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 	c := s.db.Collection("courts")
 
@@ -31,7 +30,7 @@ func (s *Server) courtsHandler(w http.ResponseWriter, r *http.Request, _ map[str
 	return writeJSON(w, courts)
 }
 
-func (s *Server) courtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) courtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	idStr, ok := paramString(m, "_id")
 	if !ok {
 		return http.StatusNotFound, errors.New("not_found")
@@ -50,7 +49,7 @@ func (s *Server) courtHandler(w http.ResponseWriter, r *http.Request, m map[stri
 	return writeJSON(w, &court)
 }
 
-func (s *Server) saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	c := s.db.Collection("courts")
 	actor := sessionUsername(sess)
@@ -202,7 +201,7 @@ func (s *Server) saveCourtHandler(w http.ResponseWriter, r *http.Request, m map[
 	return writeJSON(w, bson.M{"_id": id})
 }
 
-func (s *Server) deleteCourtHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) deleteCourtHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	idStr, ok := paramString(m, "_id")
 	if !ok {

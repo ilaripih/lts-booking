@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -449,5 +450,270 @@ func TestForgotPasswordAndResetFlow(t *testing.T) {
 	resp, body = client.postJSON("/api/reset_password", map[string]any{"token": expiringToken, "password": "anotherstrong12"})
 	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "invalid_or_expired_token" {
 		t.Fatalf("expired reset token = (%d, %q)", resp.StatusCode, body)
+	}
+}
+
+func TestServerSideSessionSecurityAndRevocation(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	env.srv.now = func() time.Time { return now }
+	env.srv.sessionTTL = 2 * time.Hour
+
+	env.seedUser(User{Username: "admin", Name: "Admin", Email: "admin@lts.fi", Level: "admin"}, "admin123")
+	env.seedUser(User{
+		Username:      "matti",
+		Name:          "Matti Meikäläinen",
+		Email:         "matti@example.fi",
+		StreetAddress: "Kauppakatu 1",
+		PostalCode:    "53100",
+		PhoneNumber:   "0401234567",
+		Level:         "user",
+	}, "password1234")
+	env.seedUser(User{
+		Username: "incomplete",
+		Email:    "incomplete@example.fi",
+		Level:    "user",
+	}, "password1234")
+	court := env.seedCourt(Court{
+		Name:               "Kenttä 1",
+		MaxBookingLength:   2,
+		MaxBookings:        5,
+		CancellationPeriod: 12,
+		WeekDaysOpen:       360,
+		WeekDaysClose:      1320,
+		SaturdayOpen:       360,
+		SaturdayClose:      1320,
+		SundayOpen:         360,
+		SundayClose:        1320,
+	})
+
+	getSessionCookieValue := func(t *testing.T, c *testClient) string {
+		t.Helper()
+		u, err := url.Parse(env.ts.URL)
+		if err != nil {
+			t.Fatalf("parse url: %v", err)
+		}
+		for _, ck := range c.http.Jar.Cookies(u) {
+			if ck.Name == sessionName {
+				return ck.Value
+			}
+		}
+		t.Fatalf("expected %q cookie to be present", sessionName)
+		return ""
+	}
+
+	clientWithCookie := func(t *testing.T, val string) *testClient {
+		t.Helper()
+		c := env.newClient()
+		u, err := url.Parse(env.ts.URL)
+		if err != nil {
+			t.Fatalf("parse url: %v", err)
+		}
+		c.http.Jar.SetCookies(u, []*http.Cookie{{Name: sessionName, Value: val}})
+		return c
+	}
+
+	// 1. Session cookie is opaque (contains no PII) and is stored hashed in MongoDB.
+	matti := env.newClient()
+	matti.login("matti", "password1234")
+	rawCookie := getSessionCookieValue(t, matti)
+	for _, sensitive := range []string{"matti", "Matti", "example.fi", "Kauppakatu", "53100", "0401234567", "user"} {
+		if strings.Contains(rawCookie, sensitive) {
+			t.Fatalf("session cookie leaked sensitive data %q: %q", sensitive, rawCookie)
+		}
+	}
+	var storedSess Session
+	if err := env.db.Collection("sessions").FindOne(ctx, bson.M{"token_hash": hashAuthToken(rawCookie)}).Decode(&storedSess); err != nil {
+		t.Fatalf("expected hashed session in MongoDB: %v", err)
+	}
+	if storedSess.Username != "matti" {
+		t.Fatalf("stored session username = %q, want matti", storedSess.Username)
+	}
+
+	// 2. Logout revokes session server-side; replaying a copied cookie fails.
+	replay := clientWithCookie(t, rawCookie)
+	resp, _ := matti.postJSON("/api/logout", map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("logout status = %d", resp.StatusCode)
+	}
+	resp, _ = replay.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("replayed cookie after logout status = %d, want 401", resp.StatusCode)
+	}
+	resp, body := replay.postJSON("/api/session", map[string]any{})
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != "{}" {
+		t.Fatalf("replayed /api/session after logout = (%d, %q), want (200, {})", resp.StatusCode, body)
+	}
+
+	// 3. Re-login on an already-logged-in client deletes the previous session document.
+	matti.login("matti", "password1234")
+	firstToken := getSessionCookieValue(t, matti)
+	matti.login("matti", "password1234")
+	secondToken := getSessionCookieValue(t, matti)
+	if firstToken == secondToken {
+		t.Fatal("expected re-login to rotate session token")
+	}
+	replayOldLogin := clientWithCookie(t, firstToken)
+	resp, _ = replayOldLogin.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("previous session after re-login status = %d, want 401", resp.StatusCode)
+	}
+
+	// 4. Disabling a user immediately revokes active sessions.
+	admin := env.newClient()
+	admin.login("admin", "admin123")
+	resp, _ = admin.postJSON("/api/update_user_disabled", map[string]any{"username": "matti", "disabled": true})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("disable matti status = %d", resp.StatusCode)
+	}
+	resp, _ = matti.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("disabled user existing session status = %d, want 401", resp.StatusCode)
+	}
+	count, err := env.db.Collection("sessions").CountDocuments(ctx, bson.M{"username": "matti"})
+	if err != nil || count != 0 {
+		t.Fatalf("expected 0 sessions for disabled user, got count=%d err=%v", count, err)
+	}
+
+	// Re-enable matti for subsequent tests.
+	resp, _ = admin.postJSON("/api/update_user_disabled", map[string]any{"username": "matti", "disabled": false})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("re-enable matti status = %d", resp.StatusCode)
+	}
+
+	// 5. Self password change rotates current session (keeps it active) and revokes other devices + old token.
+	deviceA := env.newClient()
+	deviceA.login("matti", "password1234")
+	oldDeviceAToken := getSessionCookieValue(t, deviceA)
+	deviceB := env.newClient()
+	deviceB.login("matti", "password1234")
+
+	resp, body = deviceA.postJSON("/api/update_user_password", map[string]any{
+		"current_password": "password1234",
+		"new_password":     "newstrongpass12",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("self password change = (%d, %s)", resp.StatusCode, body)
+	}
+	newDeviceAToken := getSessionCookieValue(t, deviceA)
+	if newDeviceAToken == oldDeviceAToken {
+		t.Fatal("expected self password change to rotate session token")
+	}
+	resp, _ = deviceA.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("current device after self password change status = %d, want 200", resp.StatusCode)
+	}
+	resp, _ = clientWithCookie(t, oldDeviceAToken).postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("old token from current device after self password change status = %d, want 401", resp.StatusCode)
+	}
+	resp, _ = deviceB.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("other device after self password change status = %d, want 401", resp.StatusCode)
+	}
+
+	// 6. Admin password reset immediately revokes all sessions of the target user.
+	resp, _ = admin.postJSON("/api/update_user_password", map[string]any{
+		"username":     "matti",
+		"new_password": "adminresetpass12",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin password reset status = %d", resp.StatusCode)
+	}
+	resp, _ = deviceA.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("session after admin password reset status = %d, want 401", resp.StatusCode)
+	}
+
+	// 7. Password reset via email token immediately revokes all active sessions.
+	deviceC := env.newClient()
+	deviceC.login("matti", "adminresetpass12")
+	env.mailer.clear()
+	resp, _ = env.newClient().postJSON("/api/forgot_password", map[string]any{"email": "matti@example.fi"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("forgot_password status = %d", resp.StatusCode)
+	}
+	resetTok := extractTokenFromEmail(t, env.mailer.last(t))
+	resp, _ = env.newClient().postJSON("/api/reset_password", map[string]any{
+		"token":    resetTok,
+		"password": "tokenresetpass12",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("reset_password status = %d", resp.StatusCode)
+	}
+	resp, _ = deviceC.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("session after token password reset status = %d, want 401", resp.StatusCode)
+	}
+
+	// 8. Admin editing user details takes effect immediately in the user's active session (no stale cookie state).
+	incClient := env.newClient()
+	incClient.login("incomplete", "password1234")
+	tomorrow := time.Now().In(env.loc).AddDate(0, 0, 1).Format("2006-01-02")
+	resp, body = incClient.postJSON("/api/book_court", map[string]any{
+		"court_id":   court.ID.Hex(),
+		"date":       tomorrow,
+		"time_begin": 600,
+		"time_end":   660,
+		"recurring":  false,
+	})
+	if resp.StatusCode != http.StatusUnauthorized || strings.TrimSpace(body) != "missing_user_details" {
+		t.Fatalf("incomplete user book_court = (%d, %q), want (401, missing_user_details)", resp.StatusCode, body)
+	}
+
+	resp, _ = admin.postJSON("/api/update_user_data", map[string]any{
+		"username":       "incomplete",
+		"name":           "Updated Live Name",
+		"email":          "incomplete@example.fi",
+		"street_address": "Uusikatu 2",
+		"postal_code":    "53100",
+		"phone_number":   "0409999999",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin update incomplete user status = %d", resp.StatusCode)
+	}
+
+	// Without re-logging in, /api/session reflects updated name and /api/book_court succeeds with the updated name.
+	resp, body = incClient.postJSON("/api/session", map[string]any{})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"Updated Live Name"`) {
+		t.Fatalf("/api/session after admin edit = (%d, %q), want Updated Live Name", resp.StatusCode, body)
+	}
+	resp, body = incClient.postJSON("/api/book_court", map[string]any{
+		"court_id":   court.ID.Hex(),
+		"date":       tomorrow,
+		"time_begin": 600,
+		"time_end":   660,
+		"recurring":  false,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("book_court after admin completed user details = (%d, %s)", resp.StatusCode, body)
+	}
+	var booked Booking
+	if err := env.db.Collection("bookings").FindOne(ctx, bson.M{"username": "incomplete"}).Decode(&booked); err != nil {
+		t.Fatalf("find booking: %v", err)
+	}
+	if booked.Title != "Updated Live Name" {
+		t.Fatalf("booking title = %q, want Updated Live Name", booked.Title)
+	}
+
+	// 9. Deleting a user immediately revokes their active session.
+	resp, _ = admin.postJSON("/api/delete_user", map[string]any{"username": "incomplete"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete_user status = %d", resp.StatusCode)
+	}
+	resp, _ = incClient.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("session after user deletion status = %d, want 401", resp.StatusCode)
+	}
+
+	// 10. Expired session is rejected and cleared.
+	expClient := env.newClient()
+	expClient.login("matti", "tokenresetpass12")
+	now = now.Add(3 * time.Hour)
+	resp, _ = expClient.postJSON("/api/user_details", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expired session status = %d, want 401", resp.StatusCode)
 	}
 }

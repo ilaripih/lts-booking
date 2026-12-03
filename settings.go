@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -47,7 +46,7 @@ func (s *Server) getSettings(ctx context.Context, isAdmin bool) (*Settings, erro
 	return &settings, nil
 }
 
-func (s *Server) settingsHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) settingsHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, sess *SessionInfo) (int, error) {
 	settings, err := s.getSettings(r.Context(), isAdminSession(sess))
 	if err != nil {
 		return http.StatusInternalServerError, err
@@ -158,7 +157,7 @@ func (s *Server) auditCourtCategoryChanges(ctx context.Context, r *http.Request,
 	}
 }
 
-func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	c := s.db.Collection("settings")
 

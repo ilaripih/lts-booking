@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -18,7 +17,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"golang.org/x/crypto/bcrypt"
@@ -183,26 +181,157 @@ func (s *Server) sendPasswordResetEmail(ctx context.Context, r *http.Request, us
 	return s.mailer.Send(ctx, msg)
 }
 
-func (s *Server) saveSession(w http.ResponseWriter, r *http.Request, user *User) error {
-	sess := s.loadSession(nil, r)
-
-	sess.Values["username"] = user.Username
-	sess.Values["name"] = user.Name
-	sess.Values["email"] = user.Email
-	sess.Values["street_address"] = user.StreetAddress
-	sess.Values["postal_code"] = user.PostalCode
-	sess.Values["phone_number"] = user.PhoneNumber
-	sess.Values["lts_member"] = user.LtsMember
-	sess.Values["level"] = user.Level
-	if err := sess.Save(r, w); err != nil {
-		log.Println("Could not save user session:", err)
-		return err
+func (s *Server) sessionTTLDuration() time.Duration {
+	if s.sessionTTL > 0 {
+		return s.sessionTTL
 	}
-
-	return nil
+	return defaultSessionTTL
 }
 
-func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) shouldSetSecureCookie(r *http.Request) bool {
+	if s.secureCookies {
+		return true
+	}
+	if r == nil {
+		return false
+	}
+	if r.TLS != nil {
+		return true
+	}
+	proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))
+	if first, _, ok := strings.Cut(proto, ","); ok {
+		proto = strings.TrimSpace(first)
+	}
+	return strings.EqualFold(proto, "https")
+}
+
+func (s *Server) newSessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
+	//nolint:gosec // G124: Secure is enabled for HTTPS/TLS/reverse-proxy deployments and omitted only on plain HTTP dev/test.
+	return &http.Cookie{
+		Name:     sessionName,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   s.shouldSetSecureCookie(r),
+		SameSite: http.SameSiteLaxMode,
+	}
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, rawToken string, ttl time.Duration) {
+	http.SetCookie(w, s.newSessionCookie(r, rawToken, int(ttl.Seconds())))
+}
+
+func (s *Server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, s.newSessionCookie(r, "", -1))
+}
+
+func (s *Server) createSession(ctx context.Context, username string) (string, string, time.Duration, error) {
+	rawToken, tokenHash, err := generateAuthToken()
+	if err != nil {
+		return "", "", 0, err
+	}
+
+	ttl := s.sessionTTLDuration()
+	now := s.currentTime()
+	sess := Session{
+		TokenHash: tokenHash,
+		Username:  username,
+		CreatedAt: now,
+		ExpiresAt: now.Add(ttl),
+	}
+	if _, err := s.db.Collection("sessions").InsertOne(ctx, &sess); err != nil {
+		return "", "", 0, err
+	}
+	return rawToken, tokenHash, ttl, nil
+}
+
+func (s *Server) deleteSessionByHash(ctx context.Context, tokenHash string) error {
+	_, err := s.db.Collection("sessions").DeleteOne(ctx, bson.M{"token_hash": tokenHash})
+	return err
+}
+
+func (s *Server) deleteUserSessions(ctx context.Context, username string) error {
+	_, err := s.db.Collection("sessions").DeleteMany(ctx, bson.M{"username": username})
+	return err
+}
+
+func (s *Server) deleteOtherUserSessions(ctx context.Context, username, keepTokenHash string) error {
+	_, err := s.db.Collection("sessions").DeleteMany(ctx, bson.M{
+		"username":   username,
+		"token_hash": bson.M{"$ne": keepTokenHash},
+	})
+	return err
+}
+
+func (s *Server) saveSession(w http.ResponseWriter, r *http.Request, user *User) (string, error) {
+	rawToken, tokenHash, ttl, err := s.createSession(r.Context(), user.Username)
+	if err != nil {
+		slog.Error("failed to create user session", "username", user.Username, "err", err)
+		return "", err
+	}
+	s.setSessionCookie(w, r, rawToken, ttl)
+	return tokenHash, nil
+}
+
+func (s *Server) loadSession(w http.ResponseWriter, r *http.Request) *SessionInfo {
+	cookie, err := r.Cookie(sessionName)
+	if err != nil || cookie.Value == "" {
+		return nil
+	}
+
+	ctx := r.Context()
+	tokenHash := hashAuthToken(cookie.Value)
+
+	var sess Session
+	err = s.db.Collection("sessions").FindOne(ctx, bson.M{
+		"token_hash": tokenHash,
+		"expires_at": bson.M{"$gt": s.currentTime()},
+	}).Decode(&sess)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			slog.Warn("ignoring invalid or expired session cookie", "path", r.URL.Path, "remote", r.RemoteAddr)
+			if w != nil {
+				s.clearSessionCookie(w, r)
+			}
+			return nil
+		}
+		slog.Error("failed to load session", "path", r.URL.Path, "err", err)
+		return nil
+	}
+
+	user, err := s.getUser(ctx, sess.Username)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			if delErr := s.deleteSessionByHash(ctx, tokenHash); delErr != nil {
+				slog.Error("failed to clean up orphaned session", "username", sess.Username, "err", delErr)
+			}
+			if w != nil {
+				s.clearSessionCookie(w, r)
+			}
+			return nil
+		}
+		slog.Error("failed to load session user", "username", sess.Username, "err", err)
+		return nil
+	}
+
+	if user.Disabled || user.PendingActivation {
+		if delErr := s.deleteSessionByHash(ctx, tokenHash); delErr != nil {
+			slog.Error("failed to clean up inactive user session", "username", user.Username, "err", delErr)
+		}
+		if w != nil {
+			s.clearSessionCookie(w, r)
+		}
+		return nil
+	}
+
+	return &SessionInfo{
+		TokenHash: tokenHash,
+		User:      user,
+	}
+}
+
+func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	isAdmin := isAdminSession(sess)
 	actor := sessionUsername(sess)
@@ -314,7 +443,7 @@ func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[str
 	return writeJSON(w, &user)
 }
 
-func (s *Server) verifyTokenHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) verifyTokenHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 	rawToken, ok := paramString(m, "token")
 	if !ok || rawToken == "" {
@@ -360,7 +489,7 @@ func (s *Server) verifyTokenHandler(w http.ResponseWriter, r *http.Request, m ma
 	})
 }
 
-func (s *Server) activateAccountHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) activateAccountHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 	rawToken, ok := paramString(m, "token")
 	if !ok || rawToken == "" {
@@ -478,7 +607,7 @@ func (s *Server) activateAccountHandler(w http.ResponseWriter, r *http.Request, 
 	return writeJSON(w, user)
 }
 
-func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 	rawEmail, ok := paramString(m, "email")
 	if !ok {
@@ -569,7 +698,7 @@ func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m
 	return writeJSON(w, map[string]any{})
 }
 
-func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 	rawToken, ok := paramString(m, "token")
 	if !ok || rawToken == "" {
@@ -671,6 +800,10 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 		return http.StatusNotFound, errors.New("not_found")
 	}
 
+	if err := s.deleteUserSessions(ctx, user.Username); err != nil {
+		return http.StatusInternalServerError, err
+	}
+
 	s.recordAudit(ctx, r, auditEvent{
 		UserID:   user.Username,
 		Category: AuditCategoryUser,
@@ -683,7 +816,7 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 	return writeJSON(w, map[string]any{})
 }
 
-func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	actor := sessionUsername(sess)
 	username, ok := paramString(m, "username")
@@ -747,7 +880,7 @@ func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request,
 	return writeJSON(w, map[string]any{})
 }
 
-func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[string]any, prevSess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	username, ok := paramString(m, "username")
 	if !ok {
@@ -818,7 +951,13 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 		return http.StatusUnauthorized, errors.New("account_disabled")
 	}
 
-	if err := s.saveSession(w, r, user); err != nil {
+	if prevSess != nil && prevSess.TokenHash != "" {
+		if err := s.deleteSessionByHash(ctx, prevSess.TokenHash); err != nil {
+			slog.Warn("failed to delete previous session on login", "err", err)
+		}
+	}
+
+	if _, err := s.saveSession(w, r, user); err != nil {
 		return http.StatusInternalServerError, err
 	}
 
@@ -835,17 +974,23 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 }
 
 func (s *Server) logoutHandler(w http.ResponseWriter, r *http.Request) {
-	sess := s.loadSession(nil, r)
-
-	username := sessionUsername(sess)
-
-	sess.Values = make(map[any]any)
-	sess.Options.MaxAge = -1
-	if err := sess.Save(r, w); err != nil {
-		log.Println("Could not save user session:", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	var username string
+	if cookie, err := r.Cookie(sessionName); err == nil && cookie.Value != "" {
+		tokenHash := hashAuthToken(cookie.Value)
+		var deleted Session
+		err := s.db.Collection("sessions").FindOneAndDelete(r.Context(), bson.M{
+			"token_hash": tokenHash,
+		}).Decode(&deleted)
+		if err == nil && deleted.ExpiresAt.After(s.currentTime()) {
+			username = deleted.Username
+		} else if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+			slog.Error("failed to delete session on logout", "err", err)
+			http.Error(w, "internal_error", http.StatusInternalServerError)
+			return
+		}
 	}
+
+	s.clearSessionCookie(w, r)
 
 	if username != "" {
 		s.recordAudit(r.Context(), r, auditEvent{
@@ -860,20 +1005,25 @@ func (s *Server) logoutHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sessionHandler(w http.ResponseWriter, r *http.Request) {
-	session := s.loadSession(w, r)
+	sess := s.loadSession(w, r)
 
-	m := make(map[string]any)
-	if sessionUsername(session) != "" {
-		for key, value := range session.Values {
-			if k, ok := key.(string); ok {
-				m[k] = value
-			}
+	var payload any = map[string]any{}
+	if sess != nil && sess.User != nil {
+		payload = SessionResponse{
+			Username:      sess.User.Username,
+			Name:          sess.User.Name,
+			Email:         sess.User.Email,
+			StreetAddress: sess.User.StreetAddress,
+			PostalCode:    sess.User.PostalCode,
+			PhoneNumber:   sess.User.PhoneNumber,
+			LtsMember:     sess.User.LtsMember,
+			Level:         sess.User.Level,
 		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(m); err != nil {
-		log.Println("Could not encode JSON:", err)
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
+		slog.Error("could not encode session JSON", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/gorilla/sessions"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -91,31 +90,23 @@ func addRestrictedFields(ctx context.Context, arr []CustomField, restricted map[
 	return arr, nil
 }
 
-func (s *Server) hasFullUserDetails(ctx context.Context, sess *sessions.Session) bool {
-	required := []string{
-		"username",
-		"name",
-		"email",
-		"street_address",
-		"postal_code",
-		"phone_number",
+func (s *Server) hasFullUserDetails(ctx context.Context, sess *SessionInfo) bool {
+	if sess == nil || sess.User == nil {
+		return false
 	}
-	for _, field := range required {
-		val, ok := sess.Values[field].(string)
-		if !ok || val == "" {
-			return false
-		}
+	user := sess.User
+	if user.Username == "" ||
+		user.Name == "" ||
+		user.Email == "" ||
+		user.StreetAddress == "" ||
+		user.PostalCode == "" ||
+		user.PhoneNumber == "" {
+		return false
 	}
 
 	settings, err := s.getSettings(ctx, false)
 	if err != nil || len(settings.UserDetails) == 0 {
 		return true
-	}
-
-	c := s.db.Collection("users")
-	var user User
-	if err := c.FindOne(ctx, bson.M{"username": sessionUsername(sess)}).Decode(&user); err != nil {
-		return false
 	}
 
 	customMap := make(map[string]string, len(user.Custom))
@@ -143,7 +134,7 @@ func (s *Server) hasFullUserDetails(ctx context.Context, sess *sessions.Session)
 	return true
 }
 
-func (s *Server) updateUserHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) updateUserHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	name, ok := paramString(m, "name")
 	if !ok {
@@ -252,17 +243,6 @@ func (s *Server) updateUserHandler(w http.ResponseWriter, r *http.Request, m map
 		return http.StatusNotFound, errors.New("not_found")
 	}
 
-	if reqUsername == myUsername {
-		sess.Values["name"] = name
-		sess.Values["email"] = email
-		sess.Values["street_address"] = streetAddress
-		sess.Values["postal_code"] = postalCode
-		sess.Values["phone_number"] = phoneNumber
-		if err := sess.Save(r, w); err != nil {
-			return http.StatusInternalServerError, err
-		}
-	}
-
 	s.recordAudit(ctx, r, auditEvent{
 		UserID:   myUsername,
 		Category: AuditCategoryUser,
@@ -275,7 +255,7 @@ func (s *Server) updateUserHandler(w http.ResponseWriter, r *http.Request, m map
 	return http.StatusOK, nil
 }
 
-func (s *Server) updateUserPasswordHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) updateUserPasswordHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	newPassword, ok := paramString(m, "new_password")
 	if !ok {
@@ -342,6 +322,20 @@ func (s *Server) updateUserPasswordHandler(_ http.ResponseWriter, r *http.Reques
 		return http.StatusInternalServerError, err
 	}
 
+	if actor == username && sess != nil && sess.User != nil {
+		newTokenHash, err := s.saveSession(w, r, sess.User)
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		if err := s.deleteOtherUserSessions(ctx, username, newTokenHash); err != nil {
+			return http.StatusInternalServerError, err
+		}
+	} else {
+		if err := s.deleteUserSessions(ctx, username); err != nil {
+			return http.StatusInternalServerError, err
+		}
+	}
+
 	msg := fmt.Sprintf("Changed password for user %q", username)
 	if actor != username {
 		msg = fmt.Sprintf("Reset password for user %q", username)
@@ -358,7 +352,7 @@ func (s *Server) updateUserPasswordHandler(_ http.ResponseWriter, r *http.Reques
 	return http.StatusOK, nil
 }
 
-func (s *Server) userHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) userHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	username, ok := paramString(m, "username")
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
@@ -372,7 +366,7 @@ func (s *Server) userHandler(w http.ResponseWriter, r *http.Request, m map[strin
 	return writeJSON(w, user)
 }
 
-func (s *Server) usersHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) usersHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 	c := s.db.Collection("users")
 
@@ -538,7 +532,7 @@ func buildUsersQuery(m map[string]any) (*usersQuerySpec, error) {
 	}, nil
 }
 
-func (s *Server) usersPageHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) usersPageHandler(w http.ResponseWriter, r *http.Request, m map[string]any, _ *SessionInfo) (int, error) {
 	q, err := buildUsersQuery(m)
 	if err != nil {
 		return http.StatusBadRequest, err
@@ -588,7 +582,7 @@ func (s *Server) usersPageHandler(w http.ResponseWriter, r *http.Request, m map[
 	return writeJSON(w, &resp)
 }
 
-func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	username, ok := paramString(m, "username")
 	if !ok {
@@ -607,6 +601,9 @@ func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map
 	if err := s.deleteUserTokens(ctx, username, ""); err != nil {
 		return http.StatusInternalServerError, err
 	}
+	if err := s.deleteUserSessions(ctx, username); err != nil {
+		return http.StatusInternalServerError, err
+	}
 
 	s.recordAudit(ctx, r, auditEvent{
 		UserID:   sessionUsername(sess),
@@ -620,7 +617,7 @@ func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map
 	return http.StatusOK, nil
 }
 
-func (s *Server) usersCsvHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, _ *sessions.Session) (int, error) {
+func (s *Server) usersCsvHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, _ *SessionInfo) (int, error) {
 	ctx := r.Context()
 	c := s.db.Collection("users")
 
@@ -696,7 +693,7 @@ func (s *Server) usersCsvHandler(w http.ResponseWriter, r *http.Request, _ map[s
 	return http.StatusOK, nil
 }
 
-func (s *Server) userDetailsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) userDetailsHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	myUsername := sessionUsername(sess)
 	reqUsername, ok := paramString(m, "username")
 	if !ok || reqUsername == "" {
@@ -713,7 +710,7 @@ func (s *Server) userDetailsHandler(w http.ResponseWriter, r *http.Request, m ma
 	return writeJSON(w, user)
 }
 
-func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *sessions.Session) (int, error) {
+func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	username, ok := paramString(m, "username")
 	if !ok {
@@ -733,6 +730,12 @@ func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Reques
 	}
 	if res.MatchedCount == 0 {
 		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	if disabled {
+		if err := s.deleteUserSessions(ctx, username); err != nil {
+			return http.StatusInternalServerError, err
+		}
 	}
 
 	msg := fmt.Sprintf("Enabled user %q", username)
