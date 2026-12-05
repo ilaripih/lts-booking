@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,6 +22,7 @@ const (
 	sessionName       = "user"
 	defaultBcryptCost = 14
 	defaultSessionTTL = 30 * 24 * time.Hour
+	maxAPIBodyBytes   = 1 << 20 // 1 MiB cap for JSON/form API payloads
 
 	defaultContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
 	defaultPermissionsPolicy     = "accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
@@ -39,33 +41,56 @@ const (
 type apiHandlerFunc func(http.ResponseWriter, *http.Request, map[string]any, *SessionInfo) (int, error)
 
 type Server struct {
-	db               *mongo.Database
-	loc              *time.Location
-	appDir           string
-	bcryptCost       int
-	bookMu           sync.Mutex
-	accountMu        sync.Mutex
-	mailer           EmailSender
-	baseURL          string
-	now              func() time.Time
-	sessionTTL       time.Duration
-	secureCookies    bool
-	activationTTL    time.Duration
-	passwordResetTTL time.Duration
+	db                     *mongo.Database
+	loc                    *time.Location
+	appDir                 string
+	bcryptCost             int
+	bookMu                 sync.Mutex
+	accountMu              sync.Mutex
+	mailer                 EmailSender
+	baseURL                string
+	now                    func() time.Time
+	sessionTTL             time.Duration
+	secureCookies          bool
+	activationTTL          time.Duration
+	passwordResetTTL       time.Duration
+	trustedProxies         []netip.Prefix
+	emailCooldown          time.Duration
+	maxPendingPerEmail     int
+	loginIPAccountLimiter  *slidingWindowLimiter
+	loginAccountLimiter    *slidingWindowLimiter
+	passwordVerifyLimiter  *slidingWindowLimiter
+	passwordChangeLimiter  *slidingWindowLimiter
+	signupIPAttemptLimiter *slidingWindowLimiter
+	signupIPCreateLimiter  *slidingWindowLimiter
+	forgotEmailLimiter     *slidingWindowLimiter
+	bookingMutationLimiter *slidingWindowLimiter
 }
 
 func NewServer(db *mongo.Database, loc *time.Location, appDir string) *Server {
-	return &Server{
-		db:               db,
-		loc:              loc,
-		appDir:           appDir,
-		bcryptCost:       defaultBcryptCost,
-		mailer:           NewStdoutEmailSender(os.Stdout, defaultEmailFrom),
-		now:              time.Now,
-		sessionTTL:       defaultSessionTTL,
-		activationTTL:    defaultActivationTokenTTL,
-		passwordResetTTL: defaultPasswordResetTokenTTL,
+	s := &Server{
+		db:                 db,
+		loc:                loc,
+		appDir:             appDir,
+		bcryptCost:         defaultBcryptCost,
+		mailer:             NewStdoutEmailSender(os.Stdout, defaultEmailFrom),
+		now:                time.Now,
+		sessionTTL:         defaultSessionTTL,
+		activationTTL:      defaultActivationTokenTTL,
+		passwordResetTTL:   defaultPasswordResetTokenTTL,
+		emailCooldown:      defaultEmailCooldown,
+		maxPendingPerEmail: defaultMaxPendingPerEmail,
 	}
+	clock := s.currentTime
+	s.loginIPAccountLimiter = newSlidingWindowLimiter(loginIPAccountMaxFailures, loginFailureWindow, clock)
+	s.loginAccountLimiter = newSlidingWindowLimiter(loginAccountMaxFailures, loginFailureWindow, clock)
+	s.passwordVerifyLimiter = newSlidingWindowLimiter(passwordVerifyMaxFailures, passwordVerifyWindow, clock)
+	s.passwordChangeLimiter = newSlidingWindowLimiter(passwordChangeMaxAttempts, passwordChangeWindow, clock)
+	s.signupIPAttemptLimiter = newSlidingWindowLimiter(signupIPAttemptLimit, signupIPAttemptWindow, clock)
+	s.signupIPCreateLimiter = newSlidingWindowLimiter(signupIPCreateLimit, signupIPCreateWindow, clock)
+	s.forgotEmailLimiter = newSlidingWindowLimiter(forgotPasswordEmailLimit, forgotPasswordEmailWindow, clock)
+	s.bookingMutationLimiter = newSlidingWindowLimiter(bookingMutationLimit, bookingMutationWindow, clock)
+	return s
 }
 
 func (s *Server) Routes() http.Handler {
@@ -209,6 +234,7 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 			}
 		}
 
+		r.Body = http.MaxBytesReader(w, r.Body, maxAPIBodyBytes)
 		defer func() {
 			if closeErr := r.Body.Close(); closeErr != nil {
 				slog.Error("error closing request body", "path", sanitizeLogValue(r.URL.Path), "err", closeErr)
@@ -217,6 +243,12 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 
 		m, err := parseRequestParams(r)
 		if err != nil {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				slog.Warn("request body too large", "path", sanitizeLogValue(r.URL.Path), "remote", r.RemoteAddr)
+				http.Error(w, "request_too_large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			slog.Warn("request parsing error", "path", sanitizeLogValue(r.URL.Path), "remote", r.RemoteAddr, "err", err)
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

@@ -56,6 +56,16 @@ func main() {
 	if port == "" || strings.HasPrefix(strings.ToLower(srv.baseURL), "https://") {
 		srv.secureCookies = true
 	}
+	if rawProxies, hasEnv := os.LookupEnv("TRUSTED_PROXIES"); hasEnv {
+		proxies, parseErr := parseTrustedProxies(rawProxies)
+		if parseErr != nil {
+			log.Panic("Invalid TRUSTED_PROXIES configuration:", parseErr)
+		}
+		srv.trustedProxies = proxies
+	} else if port != "" {
+		// In HTTP reverse-proxy mode (e.g. behind Nginx in Docker), trust loopback and private bridge ranges by default.
+		srv.trustedProxies = defaultTrustedProxies()
+	}
 	handler := srv.Routes()
 
 	if port != "" {

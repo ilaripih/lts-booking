@@ -29,13 +29,34 @@ import type {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly retryAfter?: number;
 
-  constructor(status: number, code: string) {
+  constructor(status: number, code: string, retryAfter?: number) {
     super(code);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter;
   }
+}
+
+function parseRetryAfterSeconds(header: string | null): number | undefined {
+  if (!header) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(header.trim(), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function extractErrorCode(response: Response, text: string): string {
+  const trimmed = text.trim();
+  if (response.status === 429 && (!trimmed || trimmed.startsWith("<"))) {
+    return "rate_limited";
+  }
+  if (response.status === 413 && (!trimmed || trimmed.startsWith("<"))) {
+    return "request_too_large";
+  }
+  return trimmed || `HTTP ${response.status}`;
 }
 
 export function getErrorCode(err: unknown): string {
@@ -59,7 +80,11 @@ async function apiPostRaw(path: string, body?: object): Promise<string> {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new ApiError(response.status, text.trim() || `HTTP ${response.status}`);
+    throw new ApiError(
+      response.status,
+      extractErrorCode(response, text),
+      parseRetryAfterSeconds(response.headers.get("Retry-After")),
+    );
   }
   return text;
 }
@@ -82,7 +107,11 @@ async function apiGet<T>(path: string): Promise<T> {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new ApiError(response.status, text.trim() || `HTTP ${response.status}`);
+    throw new ApiError(
+      response.status,
+      extractErrorCode(response, text),
+      parseRetryAfterSeconds(response.headers.get("Retry-After")),
+    );
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Single JSON boundary for typed API responses.
   return JSON.parse(text) as T;
@@ -331,7 +360,11 @@ export const api = {
 
     const text = await response.text();
     if (!response.ok) {
-      throw new ApiError(response.status, text.trim() || `HTTP ${response.status}`);
+      throw new ApiError(
+        response.status,
+        extractErrorCode(response, text),
+        parseRetryAfterSeconds(response.headers.get("Retry-After")),
+      );
     }
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Single JSON boundary for typed API responses.
     return JSON.parse(text) as { logo_version: string };

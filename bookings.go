@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,7 +16,10 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-const dateTimeLayout = "2006-01-02 15:04:05"
+const (
+	dateTimeLayout       = "2006-01-02 15:04:05"
+	maxBookingsQueryDays = 366
+)
 
 type bookingCursor struct {
 	BeginMS int64  `json:"b"`
@@ -410,6 +414,14 @@ func (s *Server) bookingsHandler(w http.ResponseWriter, r *http.Request, m map[s
 	if err != nil {
 		return status, err
 	}
+	if q.hasDateRange {
+		if q.rangeEnd.Before(q.rangeBegin) {
+			return http.StatusBadRequest, errors.New("invalid_date_range")
+		}
+		if q.rangeBegin.AddDate(0, 0, maxBookingsQueryDays).Before(q.rangeEnd) {
+			return http.StatusBadRequest, errors.New("date_range_too_large")
+		}
+	}
 
 	sortOrder := 1
 	if q.sortDesc {
@@ -578,10 +590,17 @@ func formatMinutesHHMM(minutes int) string {
 	return fmt.Sprintf("%02d:%02d", minutes/60, minutes%60)
 }
 
-func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
+func (s *Server) bookHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	isAdmin := isAdminSession(sess)
 	myUsername := sessionUsername(sess)
+	if !isAdmin {
+		if allowed, retryAfter := s.bookingMutationLimiter.Allow(myUsername); !allowed {
+			setRetryAfterHeader(w, retryAfter)
+			slog.Warn("booking mutation rate limited", "username", sanitizeLogValue(myUsername))
+			return http.StatusTooManyRequests, errors.New("rate_limited")
+		}
+	}
 	if !isAdmin && !s.hasFullUserDetails(ctx, sess) {
 		courtIDStr, _ := paramString(m, "court_id")
 		s.recordAudit(ctx, r, auditEvent{
@@ -811,9 +830,16 @@ func (s *Server) bookHandler(_ http.ResponseWriter, r *http.Request, m map[strin
 	return http.StatusOK, nil
 }
 
-func (s *Server) cancelBookingHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
+func (s *Server) cancelBookingHandler(w http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
 	actor := sessionUsername(sess)
+	if !isAdminSession(sess) {
+		if allowed, retryAfter := s.bookingMutationLimiter.Allow(actor); !allowed {
+			setRetryAfterHeader(w, retryAfter)
+			slog.Warn("booking cancellation rate limited", "username", sanitizeLogValue(actor))
+			return http.StatusTooManyRequests, errors.New("rate_limited")
+		}
+	}
 	idStr, ok := paramString(m, "_id")
 	if !ok {
 		return http.StatusNotFound, errors.New("not_found")

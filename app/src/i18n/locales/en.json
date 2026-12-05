@@ -378,6 +378,10 @@
     "last_owner_cannot_close": "You cannot close the only active owner account",
     "last_owner_cannot_delete": "You cannot delete the only active owner account",
     "last_owner_cannot_disable": "You cannot disable the only active owner account",
-    "cannot_change_owner_level": "Owner role cannot be changed"
+    "cannot_change_owner_level": "Owner role cannot be changed",
+    "rate_limited": "Too many requests. Please wait a moment and try again.",
+    "email_cooldown": "An email was recently sent. Please wait a moment before requesting another.",
+    "date_range_too_large": "The selected date range is too long",
+    "request_too_large": "Request payload is too large"
   }
 }
