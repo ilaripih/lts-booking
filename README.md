@@ -77,6 +77,98 @@ golangci-lint run ./...
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
 
+## Production Deployment Behind Nginx
+
+In production, run the application with [docker-compose.prod.yml](docker-compose.prod.yml) (which binds the Go server to `127.0.0.1:8081` by default) and terminate TLS in Nginx:
+
+```bash
+LTS_BOOKING_BASE_URL=https://booking.example.com \
+  docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Set `LTS_BOOKING_BASE_URL` to your public `https://` URL so activation/password-reset links and `Secure` session cookies always use HTTPS.
+
+### Rate-Limit Zones (`/etc/nginx/conf.d/lts-booking-ratelimit.conf`)
+
+Place the `limit_req_zone` definitions in Nginx's `http` context (for example, in `/etc/nginx/conf.d/lts-booking-ratelimit.conf` or inside `http { ... }` in `/etc/nginx/nginx.conf`):
+
+```nginx
+limit_req_zone $binary_remote_addr zone=lts_api:10m rate=120r/m;
+limit_req_zone $binary_remote_addr zone=lts_login:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=lts_auth_sensitive:10m rate=5r/m;
+```
+
+### Site Configuration (`/etc/nginx/sites-available/booking.example.com`)
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name booking.example.com www.booking.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name booking.example.com www.booking.example.com;
+
+    ssl_certificate /etc/letsencrypt/live/booking.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/booking.example.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # Optional: enable a WAF such as ModSecurity if installed.
+    # modsecurity on;
+    # modsecurity_rules_file /etc/nginx/modsec/lts-booking.conf;
+
+    client_max_body_size 1m;
+    limit_req_status 429;
+
+    # Inherited by all proxy locations below.
+    proxy_read_timeout    90;
+    proxy_connect_timeout 90;
+    proxy_redirect        off;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    # Use $remote_addr when Nginx is directly internet-facing so clients cannot
+    # spoof X-Forwarded-For. If placed behind an upstream CDN/proxy, configure
+    # Nginx set_real_ip_from / real_ip_header and TRUSTED_PROXIES accordingly.
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+
+    location = /api/login {
+        limit_req zone=lts_login burst=5 nodelay;
+        proxy_pass http://127.0.0.1:8081;
+    }
+
+    location ~ ^/api/(forgot_password|verify_token|activate|reset_password)$ {
+        limit_req zone=lts_auth_sensitive burst=5 nodelay;
+        proxy_pass http://127.0.0.1:8081;
+    }
+
+    # /api/signup intentionally uses the general API zone here so admins
+    # provisioning multiple accounts are not blocked; non-admin signup limits
+    # and per-email pending caps are enforced in the Go backend.
+    location /api/ {
+        limit_req zone=lts_api burst=40 nodelay;
+        proxy_pass http://127.0.0.1:8081;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8081;
+    }
+}
+```
+
+### How Nginx & Backend Protections Complement Each Other
+
+- **Nginx (edge):** Enforces coarse per-IP rate limits (protecting `/api/login` bcrypt cost-14 CPU usage and unauthenticated endpoints before requests reach Go), TLS/HSTS, request body size caps, and optional WAF filtering. The frontend automatically translates Nginx `429` and `413` responses into localized error alerts.
+- **Go backend (application-aware):** Enforces per-user/per-email email resend cooldowns (via `auth_tokens.created_at`), per-account failed-login backoff, non-admin signup limits (exempting admins), per-user password-verification and booking-mutation limits, date-range caps on `POST /api/bookings`, and trusted-proxy IP extraction (`TRUSTED_PROXIES`).
+
 ## Frontend Stack (`app/`)
 
 - **Vite 8** + **React 19** + **TypeScript 7**
