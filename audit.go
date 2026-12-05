@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -30,27 +31,123 @@ type auditEvent struct {
 	Message  string
 }
 
-func clientIP(r *http.Request) string {
+var defaultTrustedProxyCIDRs = []string{
+	"127.0.0.0/8",
+	"::1/128",
+	"10.0.0.0/8",
+	"172.16.0.0/12",
+	"192.168.0.0/16",
+	"fc00::/7",
+}
+
+func defaultTrustedProxies() []netip.Prefix {
+	prefixes := make([]netip.Prefix, 0, len(defaultTrustedProxyCIDRs))
+	for _, raw := range defaultTrustedProxyCIDRs {
+		prefixes = append(prefixes, netip.MustParsePrefix(raw))
+	}
+	return prefixes
+}
+
+// parseTrustedProxies parses a comma-separated list of IP addresses or CIDRs.
+// The special values "none" or "off" return an empty slice (trust no proxy headers).
+func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.EqualFold(trimmed, "none") || strings.EqualFold(trimmed, "off") {
+		return nil, nil
+	}
+
+	parts := strings.Split(trimmed, ",")
+	prefixes := make([]netip.Prefix, 0, len(parts))
+	for _, part := range parts {
+		token := strings.TrimSpace(part)
+		if token == "" {
+			continue
+		}
+		if strings.Contains(token, "/") {
+			prefix, err := netip.ParsePrefix(token)
+			if err != nil {
+				return nil, err
+			}
+			prefixes = append(prefixes, prefix.Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(token)
+		if err != nil {
+			return nil, err
+		}
+		addr = addr.Unmap()
+		prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return prefixes, nil
+}
+
+func isTrustedProxyIP(addr netip.Addr, trusted []netip.Prefix) bool {
+	if !addr.IsValid() || len(trusted) == 0 {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, p := range trusted {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractClientIP(r *http.Request, trustedProxies []netip.Prefix) string {
 	if r == nil {
 		return ""
 	}
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		first, _, _ := strings.Cut(xff, ",")
-		first = strings.TrimSpace(first)
-		if net.ParseIP(first) != nil {
-			return first
-		}
-	}
-	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-		if net.ParseIP(xri) != nil {
-			return xri
-		}
-	}
 	remote := strings.TrimSpace(r.RemoteAddr)
+	remoteHost := remote
 	if host, _, err := net.SplitHostPort(remote); err == nil {
-		return host
+		remoteHost = host
 	}
-	return remote
+
+	remoteAddr, err := netip.ParseAddr(remoteHost)
+	if err != nil {
+		return remoteHost
+	}
+	remoteAddr = remoteAddr.Unmap()
+
+	if !isTrustedProxyIP(remoteAddr, trustedProxies) {
+		return remoteAddr.String()
+	}
+
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		addrs := make([]netip.Addr, 0, len(parts))
+		for _, part := range parts {
+			if addr, parseErr := netip.ParseAddr(strings.TrimSpace(part)); parseErr == nil {
+				addrs = append(addrs, addr.Unmap())
+			}
+		}
+		// Walk from right to left so client-supplied spoofed entries on the left are ignored.
+		for i := len(addrs) - 1; i >= 0; i-- {
+			if !isTrustedProxyIP(addrs[i], trustedProxies) {
+				return addrs[i].String()
+			}
+		}
+		if len(addrs) > 0 {
+			return addrs[0].String()
+		}
+	}
+
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		if addr, parseErr := netip.ParseAddr(xri); parseErr == nil {
+			return addr.Unmap().String()
+		}
+	}
+
+	return remoteAddr.String()
+}
+
+func (s *Server) clientIP(r *http.Request) string {
+	var trusted []netip.Prefix
+	if s != nil {
+		trusted = s.trustedProxies
+	}
+	return extractClientIP(r, trusted)
 }
 
 func (s *Server) recordAudit(ctx context.Context, r *http.Request, ev auditEvent) {
@@ -65,7 +162,7 @@ func (s *Server) recordAudit(ctx context.Context, r *http.Request, ev auditEvent
 		ID:        bson.NewObjectID(),
 		Timestamp: s.currentTime().UTC().Truncate(time.Millisecond),
 		UserAgent: userAgent,
-		IPAddress: clientIP(r),
+		IPAddress: s.clientIP(r),
 		UserID:    ev.UserID,
 		Category:  ev.Category,
 		Action:    ev.Action,

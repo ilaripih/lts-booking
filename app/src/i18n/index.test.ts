@@ -60,6 +60,12 @@ describe("i18n", () => {
     expect(translateError(i18n.t, "short_password")).toBe(
       "Salasanan täytyy olla vähintään 12 merkkiä pitkä",
     );
+    expect(translateError(i18n.t, "rate_limited")).toBe(
+      "Liian monta pyyntöä. Odota hetki ja yritä uudelleen.",
+    );
+    expect(translateError(i18n.t, "email_cooldown")).toBe(
+      "Sähköposti lähetettiin juuri. Odota hetki ennen uuden pyytämistä.",
+    );
     expect(translateError(i18n.t, "not found")).toBe("Kohdetta ei löytynyt");
     expect(translateError(i18n.t, "unknown_error_xyz")).toBe("unknown_error_xyz");
     expect(translateError(i18n.t, "")).toBe("");
@@ -69,6 +75,12 @@ describe("i18n", () => {
     await setAppLanguage("en");
     expect(translateError(i18n.t, "short_password")).toBe(
       "Password must be at least 12 characters long",
+    );
+    expect(translateError(i18n.t, "rate_limited")).toBe(
+      "Too many requests. Please wait a moment and try again.",
+    );
+    expect(translateError(i18n.t, "email_cooldown")).toBe(
+      "An email was recently sent. Please wait a moment before requesting another.",
     );
     expect(translateError(i18n.t, "not found")).toBe("Not found");
   });

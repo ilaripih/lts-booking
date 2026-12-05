@@ -378,6 +378,10 @@
     "last_owner_cannot_close": "Ainoaa aktiivista omistajatiliä ei voi sulkea",
     "last_owner_cannot_delete": "Ainoaa aktiivista omistajatiliä ei voi poistaa",
     "last_owner_cannot_disable": "Ainoaa aktiivista omistajatiliä ei voi lukita",
-    "cannot_change_owner_level": "Omistajan roolia ei voi muuttaa"
+    "cannot_change_owner_level": "Omistajan roolia ei voi muuttaa",
+    "rate_limited": "Liian monta pyyntöä. Odota hetki ja yritä uudelleen.",
+    "email_cooldown": "Sähköposti lähetettiin juuri. Odota hetki ennen uuden pyytämistä.",
+    "date_range_too_large": "Valittu aikaväli on liian pitkä",
+    "request_too_large": "Pyyntö on liian suuri"
   }
 }

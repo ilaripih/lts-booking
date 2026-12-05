@@ -126,6 +126,49 @@ describe("api client", () => {
     }
   });
 
+  it("parses Retry-After and normalizes HTML 429 and 413 responses", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("email_cooldown\n", { status: 429, headers: { "Retry-After": "45" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response("<html><body><h1>429 Too Many Requests</h1></body></html>", {
+          status: 429,
+          headers: { "Retry-After": "12" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response("<html><body>413 Request Entity Too Large</body></html>", { status: 413 }),
+      );
+
+    try {
+      await api.resendActivation("pendinguser");
+      expect.unreachable("expected ApiError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).status).toBe(429);
+      expect(getErrorCode(err)).toBe("email_cooldown");
+      expect((err as ApiError).retryAfter).toBe(45);
+    }
+
+    try {
+      await api.login("matti", "password123");
+      expect.unreachable("expected ApiError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      expect(getErrorCode(err)).toBe("rate_limited");
+      expect((err as ApiError).retryAfter).toBe(12);
+    }
+
+    try {
+      await api.getCourts();
+      expect.unreachable("expected ApiError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      expect(getErrorCode(err)).toBe("request_too_large");
+    }
+  });
+
   it("fetches cursor-paginated bookings via GET and follows server cursor links", async () => {
     const nextLink =
       "/api/bookings?booking_type=one-off&date_begin=2026-05-01&date_end=2026-05-31&limit=25&sort_desc=true&after=abc";

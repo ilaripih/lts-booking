@@ -19,6 +19,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -137,6 +138,38 @@ func (s *Server) deleteUserTokens(ctx context.Context, username string, purpose 
 	}
 	_, err := s.db.Collection("auth_tokens").DeleteMany(ctx, filter)
 	return err
+}
+
+func (s *Server) activeTokenCooldownRemaining(ctx context.Context, username string, purpose tokenPurpose) (time.Duration, error) {
+	if s.emailCooldown <= 0 {
+		return 0, nil
+	}
+	var tok AuthToken
+	err := s.db.Collection("auth_tokens").FindOne(
+		ctx,
+		bson.M{
+			"username": username,
+			"purpose":  purpose,
+			"used_at":  nil,
+		},
+		options.FindOne().SetSort(bson.D{{Key: "created_at", Value: -1}}),
+	).Decode(&tok)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return 0, nil
+		}
+		return 0, err
+	}
+
+	elapsed := s.currentTime().Sub(tok.CreatedAt)
+	if elapsed < s.emailCooldown {
+		remaining := s.emailCooldown - elapsed
+		if remaining > s.emailCooldown {
+			remaining = s.emailCooldown
+		}
+		return remaining, nil
+	}
+	return 0, nil
 }
 
 func (s *Server) resolveBaseURL(r *http.Request) string {
@@ -347,6 +380,15 @@ func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[str
 		return http.StatusBadRequest, errors.New("open_registration_disallowed")
 	}
 
+	ip := s.clientIP(r)
+	if !isAdmin {
+		if allowed, retryAfter := s.signupIPAttemptLimiter.Allow(ip); !allowed {
+			setRetryAfterHeader(w, retryAfter)
+			slog.Warn("signup attempt rate limited", "remote", sanitizeLogValue(ip))
+			return http.StatusTooManyRequests, errors.New("rate_limited")
+		}
+	}
+
 	rawUsername, ok := paramString(m, "username")
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_username")
@@ -386,6 +428,50 @@ func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[str
 		return http.StatusBadRequest, errors.New("user_already_exists")
 	}
 
+	if !isAdmin {
+		if allowed, retryAfter := s.signupIPCreateLimiter.Check(ip); !allowed {
+			setRetryAfterHeader(w, retryAfter)
+			slog.Warn("signup creation rate limited", "remote", sanitizeLogValue(ip))
+			return http.StatusTooManyRequests, errors.New("rate_limited")
+		}
+
+		pendingCur, err := c.Find(ctx, bson.M{
+			"pending_activation": true,
+			"email": bson.Regex{
+				Pattern: "^" + regexp.QuoteMeta(email) + "$",
+				Options: "i",
+			},
+		}, options.Find().SetProjection(bson.M{"username": 1}))
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		var pendingUsers []struct {
+			Username string `bson:"username"`
+		}
+		if err := pendingCur.All(ctx, &pendingUsers); err != nil {
+			_ = pendingCur.Close(ctx)
+			return http.StatusInternalServerError, err
+		}
+		_ = pendingCur.Close(ctx)
+
+		for _, pending := range pendingUsers {
+			remaining, err := s.activeTokenCooldownRemaining(ctx, pending.Username, tokenPurposeActivation)
+			if err != nil {
+				return http.StatusInternalServerError, err
+			}
+			if remaining > 0 {
+				setRetryAfterHeader(w, remaining)
+				slog.Warn("signup throttled by pending activation cooldown", "remote", sanitizeLogValue(ip))
+				return http.StatusTooManyRequests, errors.New("email_cooldown")
+			}
+		}
+		if s.maxPendingPerEmail > 0 && len(pendingUsers) >= s.maxPendingPerEmail {
+			setRetryAfterHeader(w, signupIPCreateWindow)
+			slog.Warn("signup throttled by max pending activations per email", "remote", sanitizeLogValue(ip))
+			return http.StatusTooManyRequests, errors.New("rate_limited")
+		}
+	}
+
 	user := User{
 		Username:          username,
 		Email:             email,
@@ -419,6 +505,10 @@ func (s *Server) signupHandler(w http.ResponseWriter, r *http.Request, m map[str
 			slog.Error("failed to clean up activation token after email error", "username", username, "err", delErr)
 		}
 		return http.StatusInternalServerError, errors.New("email_send_failed")
+	}
+
+	if !isAdmin {
+		s.signupIPCreateLimiter.Record(ip)
 	}
 
 	msg := fmt.Sprintf("User %q registered (%s)", username, email)
@@ -613,6 +703,12 @@ func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m
 	}
 	lang, _ := paramString(m, "language")
 
+	emailKey := strings.ToLower(email)
+	if allowed, _ := s.forgotEmailLimiter.Check(emailKey); !allowed {
+		slog.Warn("forgot password suppressed by email rate limit", "remote", sanitizeLogValue(s.clientIP(r)))
+		return writeJSON(w, map[string]any{})
+	}
+
 	settings, err := s.getSettings(ctx, false)
 	if err != nil {
 		slog.Error("failed to load settings for password reset", "err", err)
@@ -647,6 +743,7 @@ func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m
 		})
 	}
 
+	sentAny := false
 	for i := range users {
 		u := &users[i]
 		if u.Disabled {
@@ -661,9 +758,19 @@ func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m
 			continue
 		}
 		if u.PendingActivation {
+			remaining, coolErr := s.activeTokenCooldownRemaining(ctx, u.Username, tokenPurposeActivation)
+			if coolErr != nil {
+				slog.Error("failed to check activation cooldown during forgot password", "username", u.Username, "err", coolErr)
+				continue
+			}
+			if remaining > 0 {
+				slog.Warn("skipping activation email resend during cooldown", "username", u.Username)
+				continue
+			}
 			if err := s.sendActivationEmail(ctx, r, u, settings.SystemName, lang); err != nil {
 				slog.Error("failed to resend activation email during forgot password", "username", u.Username, "err", err)
 			} else {
+				sentAny = true
 				s.recordAudit(ctx, r, auditEvent{
 					UserID:   u.Username,
 					Category: AuditCategoryUser,
@@ -675,9 +782,19 @@ func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m
 			}
 			continue
 		}
+		remaining, coolErr := s.activeTokenCooldownRemaining(ctx, u.Username, tokenPurposePasswordReset)
+		if coolErr != nil {
+			slog.Error("failed to check password reset cooldown", "username", u.Username, "err", coolErr)
+			continue
+		}
+		if remaining > 0 {
+			slog.Warn("skipping password reset email during cooldown", "username", u.Username)
+			continue
+		}
 		if err := s.sendPasswordResetEmail(ctx, r, u, settings.SystemName, lang); err != nil {
 			slog.Error("failed to send password reset email", "username", u.Username, "err", err)
 		} else {
+			sentAny = true
 			s.recordAudit(ctx, r, auditEvent{
 				UserID:   u.Username,
 				Category: AuditCategoryUser,
@@ -687,6 +804,10 @@ func (s *Server) forgotPasswordHandler(w http.ResponseWriter, r *http.Request, m
 				Message:  fmt.Sprintf("Sent password reset email for user %q", u.Username),
 			})
 		}
+	}
+
+	if sentAny {
+		s.forgotEmailLimiter.Record(emailKey)
 	}
 
 	return writeJSON(w, map[string]any{})
@@ -798,6 +919,9 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 		return http.StatusInternalServerError, err
 	}
 
+	s.loginAccountLimiter.Reset(user.Username)
+	s.loginIPAccountLimiter.Reset(s.clientIP(r) + "\x00" + user.Username)
+
 	s.recordAudit(ctx, r, auditEvent{
 		UserID:   user.Username,
 		Category: AuditCategoryUser,
@@ -863,6 +987,16 @@ func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request,
 		return http.StatusBadRequest, err
 	}
 
+	remaining, err := s.activeTokenCooldownRemaining(ctx, user.Username, tokenPurposeActivation)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if remaining > 0 {
+		setRetryAfterHeader(w, remaining)
+		slog.Warn("resend activation throttled by cooldown", "actor", sanitizeLogValue(actor), "username", sanitizeLogValue(user.Username))
+		return http.StatusTooManyRequests, errors.New("email_cooldown")
+	}
+
 	settings, err := s.getSettings(ctx, true)
 	if err != nil {
 		return http.StatusInternalServerError, err
@@ -897,8 +1031,32 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 		})
 		return http.StatusUnauthorized, errors.New("invalid_credentials")
 	}
+
+	ip := s.clientIP(r)
+	accountKey := strings.TrimSpace(username)
+	ipAccountKey := ""
+	if accountKey != "" {
+		ipAccountKey = ip + "\x00" + accountKey
+		allowedIP, retryIP := s.loginIPAccountLimiter.Check(ipAccountKey)
+		allowedAcc, retryAcc := s.loginAccountLimiter.Check(accountKey)
+		if !allowedIP || !allowedAcc {
+			retryAfter := max(retryIP, retryAcc)
+			setRetryAfterHeader(w, retryAfter)
+			slog.Warn("login rate limited", "username", sanitizeLogValue(accountKey), "remote", sanitizeLogValue(ip))
+			return http.StatusTooManyRequests, errors.New("rate_limited")
+		}
+	}
+
+	recordFailure := func() {
+		if accountKey != "" {
+			s.loginIPAccountLimiter.Record(ipAccountKey)
+			s.loginAccountLimiter.Record(accountKey)
+		}
+	}
+
 	password, ok := paramString(m, "password")
 	if !ok {
+		recordFailure()
 		s.recordAudit(ctx, r, auditEvent{
 			UserID:   username,
 			Category: AuditCategoryUser,
@@ -912,6 +1070,7 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 
 	user, err := s.getUser(ctx, username)
 	if err != nil {
+		recordFailure()
 		s.recordAudit(ctx, r, auditEvent{
 			UserID:   username,
 			Category: AuditCategoryUser,
@@ -923,6 +1082,7 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 		return http.StatusUnauthorized, errors.New("invalid_credentials")
 	}
 	if user.PendingActivation {
+		recordFailure()
 		s.recordAudit(ctx, r, auditEvent{
 			UserID:   user.Username,
 			Category: AuditCategoryUser,
@@ -934,6 +1094,7 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 		return http.StatusUnauthorized, errors.New("account_not_activated")
 	}
 	if !checkPasswordHash(password, user.Password) {
+		recordFailure()
 		s.recordAudit(ctx, r, auditEvent{
 			UserID:   user.Username,
 			Category: AuditCategoryUser,
@@ -945,6 +1106,7 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 		return http.StatusUnauthorized, errors.New("invalid_credentials")
 	}
 	if user.Disabled {
+		recordFailure()
 		s.recordAudit(ctx, r, auditEvent{
 			UserID:   user.Username,
 			Category: AuditCategoryUser,
@@ -964,6 +1126,11 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 
 	if _, err := s.saveSession(w, r, user); err != nil {
 		return http.StatusInternalServerError, err
+	}
+
+	if accountKey != "" {
+		s.loginIPAccountLimiter.Reset(ipAccountKey)
+		s.loginAccountLimiter.Reset(accountKey)
 	}
 
 	s.recordAudit(ctx, r, auditEvent{

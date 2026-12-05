@@ -87,36 +87,90 @@ func TestAuditLogTTLIndexAndIndexes(t *testing.T) {
 }
 
 func TestClientIPExtraction(t *testing.T) {
+	// Without trusted proxies, forwarded headers are ignored to prevent IP spoofing.
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/login", nil)
 	req.RemoteAddr = "198.51.100.10:54321"
-	if got := clientIP(req); got != "198.51.100.10" {
-		t.Fatalf("clientIP(RemoteAddr) = %q, want 198.51.100.10", got)
-	}
-
 	req.Header.Set("X-Real-IP", "203.0.113.5")
-	if got := clientIP(req); got != "203.0.113.5" {
-		t.Fatalf("clientIP(X-Real-IP) = %q, want 203.0.113.5", got)
+	req.Header.Set("X-Forwarded-For", "192.0.2.42")
+	if got := extractClientIP(req, nil); got != "198.51.100.10" {
+		t.Fatalf("extractClientIP(no trusted proxies) = %q, want 198.51.100.10", got)
 	}
 
-	req.Header.Set("X-Forwarded-For", "192.0.2.42, 10.0.0.1")
-	if got := clientIP(req); got != "192.0.2.42" {
-		t.Fatalf("clientIP(X-Forwarded-For) = %q, want 192.0.2.42", got)
+	trusted := defaultTrustedProxies()
+
+	// Untrusted direct remote IP still ignores forged headers even when trusted proxies are configured.
+	if got := extractClientIP(req, trusted); got != "198.51.100.10" {
+		t.Fatalf("extractClientIP(untrusted remote) = %q, want 198.51.100.10", got)
 	}
 
-	req.Header.Set("X-Forwarded-For", "not-an-ip")
-	req.Header.Set("X-Real-IP", "also-invalid")
-	req.RemoteAddr = "2001:db8::1"
-	if got := clientIP(req); got != "2001:db8::1" {
-		t.Fatalf("clientIP(fallback) = %q, want 2001:db8::1", got)
+	// Trusted proxy (e.g. Nginx via Docker bridge): X-Real-IP is honored when XFF is absent.
+	proxyReq := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/login", nil)
+	proxyReq.RemoteAddr = "172.18.0.1:43210"
+	proxyReq.Header.Set("X-Real-IP", "203.0.113.5")
+	if got := extractClientIP(proxyReq, trusted); got != "203.0.113.5" {
+		t.Fatalf("extractClientIP(trusted proxy X-Real-IP) = %q, want 203.0.113.5", got)
 	}
 
-	if got := clientIP(nil); got != "" {
-		t.Fatalf("clientIP(nil) = %q, want empty", got)
+	// Spoofed leftmost X-Forwarded-For entry is ignored; rightmost untrusted hop is chosen.
+	proxyReq.Header.Set("X-Forwarded-For", "1.2.3.4, 198.51.100.7")
+	if got := extractClientIP(proxyReq, trusted); got != "198.51.100.7" {
+		t.Fatalf("extractClientIP(spoofed XFF) = %q, want 198.51.100.7", got)
+	}
+
+	// Multi-hop trusted proxy chain skips internal proxy hops from right to left.
+	proxyReq.Header.Set("X-Forwarded-For", "192.0.2.42, 10.0.0.1")
+	if got := extractClientIP(proxyReq, trusted); got != "192.0.2.42" {
+		t.Fatalf("extractClientIP(multi-hop XFF) = %q, want 192.0.2.42", got)
+	}
+
+	// All-private XFF chain (e.g. local LAN dev) falls back to leftmost valid IP.
+	proxyReq.Header.Set("X-Forwarded-For", "192.168.1.50, 10.0.0.1")
+	if got := extractClientIP(proxyReq, trusted); got != "192.168.1.50" {
+		t.Fatalf("extractClientIP(all-private XFF) = %q, want 192.168.1.50", got)
+	}
+
+	// IPv4-mapped IPv6 proxy remote address still matches IPv4 trusted CIDR.
+	mappedReq := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/login", nil)
+	mappedReq.RemoteAddr = "[::ffff:127.0.0.1]:54321"
+	mappedReq.Header.Set("X-Forwarded-For", "203.0.113.9")
+	if got := extractClientIP(mappedReq, trusted); got != "203.0.113.9" {
+		t.Fatalf("extractClientIP(ipv4-mapped proxy) = %q, want 203.0.113.9", got)
+	}
+
+	// Invalid forwarded headers fall back to RemoteAddr.
+	proxyReq.Header.Set("X-Forwarded-For", "not-an-ip")
+	proxyReq.Header.Set("X-Real-IP", "also-invalid")
+	proxyReq.RemoteAddr = "2001:db8::1"
+	if got := extractClientIP(proxyReq, trusted); got != "2001:db8::1" {
+		t.Fatalf("extractClientIP(fallback) = %q, want 2001:db8::1", got)
+	}
+
+	if got := extractClientIP(nil, trusted); got != "" {
+		t.Fatalf("extractClientIP(nil) = %q, want empty", got)
+	}
+
+	// Verify parseTrustedProxies handles empty, none, IPs, CIDRs, and invalid entries.
+	if p, err := parseTrustedProxies(""); err != nil || len(p) != 0 {
+		t.Fatalf("parseTrustedProxies(empty) = (%v, %v)", p, err)
+	}
+	if p, err := parseTrustedProxies("none"); err != nil || len(p) != 0 {
+		t.Fatalf("parseTrustedProxies(none) = (%v, %v)", p, err)
+	}
+	if p, err := parseTrustedProxies("127.0.0.1, 172.16.0.0/12, ::1"); err != nil || len(p) != 3 {
+		t.Fatalf("parseTrustedProxies(valid) = (%v, %v)", p, err)
+	}
+	if _, err := parseTrustedProxies("not-a-cidr"); err == nil {
+		t.Fatal("expected error for invalid trusted proxy entry")
+	}
+	if _, err := parseTrustedProxies("10.0.0.0/99"); err == nil {
+		t.Fatal("expected error for invalid trusted proxy CIDR")
 	}
 }
 
 func TestAuditLogAuthAndUserLifecycle(t *testing.T) {
 	env := newTestEnv(t)
+	now := time.Now().UTC()
+	env.srv.now = func() time.Time { return now }
 	env.seedSettings(Settings{OpenRegistration: true, SystemName: "LTS"})
 	env.seedUser(User{Username: "admin", Name: "Admin", Email: "admin@example.fi", Level: "admin"}, "adminpass1234")
 	env.seedUser(User{Username: "disableduser", Name: "Locked", Email: "locked@example.fi", Disabled: true}, "userpass12345")
@@ -285,6 +339,7 @@ func TestAuditLogAuthAndUserLifecycle(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("admin signup status = %d: %s", resp.StatusCode, body)
 	}
+	now = now.Add(defaultEmailCooldown + time.Second)
 	resp, body = admin.postJSON("/api/resend_activation", map[string]any{"username": "bobuser"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("resend_activation status = %d: %s", resp.StatusCode, body)
