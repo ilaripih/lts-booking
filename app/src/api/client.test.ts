@@ -86,9 +86,11 @@ describe("api client", () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response("", { status: 200 }))
+      .mockResolvedValueOnce(new Response("", { status: 200 }))
       .mockResolvedValueOnce(new Response("", { status: 200 }));
     await expect(api.logout()).resolves.toBeUndefined();
     await expect(api.closeAccount("my-password")).resolves.toBeUndefined();
+    await expect(api.updateUserLevel("matti", "admin")).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       "/api/close_account",
@@ -97,6 +99,16 @@ describe("api client", () => {
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({ current_password: "my-password" }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/update_user_level",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ username: "matti", level: "admin" }),
       }),
     );
   });

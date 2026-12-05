@@ -195,6 +195,16 @@
     "statusActive": "Active",
     "statusPendingActivation": "Pending activation",
     "statusDisabled": "Disabled",
+    "level": "Role",
+    "levelOwner": "Owner",
+    "levelAdmin": "Admin",
+    "levelUser": "User",
+    "promoteToAdmin": "Promote to admin",
+    "demoteToUser": "Demote to user",
+    "confirmPromoteToAdmin": "Are you sure you want to promote this user to admin?",
+    "confirmDemoteToUser": "Are you sure you want to demote this admin to a regular user?",
+    "promoteToAdminSuccess": "User promoted to admin",
+    "demoteToUserSuccess": "Admin demoted to regular user",
     "resendActivation": "Resend activation link",
     "resendActivationSuccess": "A new activation link has been sent to {{email}}.",
     "enabled": "Enabled",
@@ -364,6 +374,10 @@
     "invalid_closure_start_date": "Start date cannot be in the past",
     "closure_already_started": "Start date cannot be changed after a closure has already started",
     "invalid_cursor": "Invalid pagination cursor",
-    "last_admin_cannot_close": "You cannot close the only active administrator account"
+    "last_admin_cannot_close": "You cannot close the only active administrator account",
+    "last_owner_cannot_close": "You cannot close the only active owner account",
+    "last_owner_cannot_delete": "You cannot delete the only active owner account",
+    "last_owner_cannot_disable": "You cannot disable the only active owner account",
+    "cannot_change_owner_level": "Owner role cannot be changed"
   }
 }

@@ -234,4 +234,88 @@ describe("UserPage", () => {
       expect(getPageSpy).toHaveBeenCalledTimes(2);
     });
   });
+
+  it("allows owners to promote users to admin and demote admins back to regular users", async () => {
+    vi.spyOn(api, "getUser").mockResolvedValue(USER_MATTI);
+    vi.spyOn(api, "getBookingsPage").mockResolvedValue({
+      bookings: [],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    });
+    const updateLevelSpy = vi.spyOn(api, "updateUserLevel").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/user/:username" element={<UserPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/user/matti"],
+        appContext: { isAdmin: true, isOwner: true, courts: [COURT_1] },
+      },
+    );
+
+    expect(await screen.findByText("Käyttäjä")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ylennä pääkäyttäjäksi" }));
+    const promoteDialog = await screen.findByRole("dialog", { name: "Ylennä pääkäyttäjäksi" });
+    await user.click(within(promoteDialog).getByRole("button", { name: "Ylennä pääkäyttäjäksi" }));
+
+    await waitFor(() => {
+      expect(updateLevelSpy).toHaveBeenNthCalledWith(1, "matti", "admin");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Käyttäjä ylennettiin pääkäyttäjäksi",
+    );
+    expect(screen.getByText("Pääkäyttäjä")).toBeInTheDocument();
+
+    // Now demote back to regular user.
+    await user.click(screen.getByRole("button", { name: "Alenna käyttäjäksi" }));
+    const demoteDialog = await screen.findByRole("dialog", { name: "Alenna käyttäjäksi" });
+    await user.click(within(demoteDialog).getByRole("button", { name: "Alenna käyttäjäksi" }));
+
+    await waitFor(() => {
+      expect(updateLevelSpy).toHaveBeenNthCalledWith(2, "matti", "user");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Pääkäyttäjä alennettiin käyttäjäksi",
+    );
+    expect(screen.getByText("Käyttäjä")).toBeInTheDocument();
+  });
+
+  it("hides management actions when an admin views an owner profile and hides promote/demote for admins", async () => {
+    const OWNER_USER: User = {
+      ...USER_MATTI,
+      username: "owner",
+      name: "Omistaja",
+      level: "owner",
+    };
+    vi.spyOn(api, "getUser").mockResolvedValue(OWNER_USER);
+    vi.spyOn(api, "getBookingsPage").mockResolvedValue({
+      bookings: [],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/user/:username" element={<UserPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/user/owner"],
+        appContext: { isAdmin: true, isOwner: false, courts: [COURT_1] },
+      },
+    );
+
+    expect(await screen.findByText("owner")).toBeInTheDocument();
+    expect(screen.getAllByText("Omistaja").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole("link", { name: "Muokkaa tietoja" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resetoi salasana" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Poista käyttäjä" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ylennä pääkäyttäjäksi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Alenna käyttäjäksi" })).not.toBeInTheDocument();
+  });
 });

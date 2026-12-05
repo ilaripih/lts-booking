@@ -120,7 +120,7 @@ test.describe("Authentication & Profile", () => {
     errors.expectClean({ allowBadRequest: true });
   });
 
-  test("allows regular user to close own account and prevents sole admin from self-closing", async ({
+  test("allows regular user to close own account and prevents sole owner from self-closing", async ({
     page,
   }) => {
     const errors = attachErrorCollectors(page);
@@ -128,19 +128,19 @@ test.describe("Authentication & Profile", () => {
     const email = `${username}@example.fi`;
     const password = "closeaccount123";
 
-    // Provision and activate a throwaway user as admin, and verify sole admin cannot close own account.
-    await loginAs(page, "admin", "admin123");
+    // Provision and activate a throwaway user as owner, and verify sole owner cannot close own account.
+    await loginAs(page, "owner", "owner123");
     await expect(page).toHaveURL(/\/calendar$/);
 
-    await page.goto("/settings/admin");
+    await page.goto("/settings/owner");
     await page.getByRole("button", { name: "Sulje tili" }).click();
-    const adminDialog = page.getByRole("dialog", { name: "Sulje tili" });
-    await adminDialog.getByLabel("Nykyinen salasana").fill("admin123");
-    await adminDialog.getByRole("button", { name: "Sulje tili" }).click();
-    await expect(adminDialog.getByRole("alert")).toContainText(
-      "Ainoaa aktiivista pääkäyttäjätiliä ei voi sulkea",
+    const ownerDialog = page.getByRole("dialog", { name: "Sulje tili" });
+    await ownerDialog.getByLabel("Nykyinen salasana").fill("owner123");
+    await ownerDialog.getByRole("button", { name: "Sulje tili" }).click();
+    await expect(ownerDialog.getByRole("alert")).toContainText(
+      "Ainoaa aktiivista omistajatiliä ei voi sulkea",
     );
-    await adminDialog.getByRole("button", { name: "Peruuta" }).click();
+    await ownerDialog.getByRole("button", { name: "Peruuta" }).click();
 
     await page.evaluate(
       async ({ targetUsername, targetEmail, targetPassword }) => {

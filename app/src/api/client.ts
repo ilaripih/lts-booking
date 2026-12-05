@@ -526,6 +526,10 @@ export const api = {
     await apiPostVoid("/api/update_user_disabled", { username, disabled });
   },
 
+  async updateUserLevel(username: string, level: "user" | "admin"): Promise<void> {
+    await apiPostVoid("/api/update_user_level", { username, level });
+  },
+
   async deleteUser(username: string): Promise<void> {
     await apiPostVoid("/api/delete_user", { username });
   },

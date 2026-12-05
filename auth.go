@@ -832,6 +832,17 @@ func (s *Server) resendActivationHandler(w http.ResponseWriter, r *http.Request,
 		}
 		return http.StatusInternalServerError, err
 	}
+	if isOwnerLevel(user.Level) && !isOwnerSession(sess) {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  user.Username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied resending activation email for owner %q: insufficient permissions", user.Username),
+		})
+		return http.StatusForbidden, errors.New("unauthorized")
+	}
 	if !user.PendingActivation {
 		s.recordAudit(ctx, r, auditEvent{
 			UserID:   actor,

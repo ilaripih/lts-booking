@@ -32,6 +32,7 @@ const (
 	authNone  authLevel = ""
 	authUser  authLevel = "user"
 	authAdmin authLevel = "admin"
+	authOwner authLevel = "owner"
 )
 
 type apiHandlerFunc func(http.ResponseWriter, *http.Request, map[string]any, *SessionInfo) (int, error)
@@ -90,6 +91,7 @@ func (s *Server) Routes() http.Handler {
 	apiMux.HandleFunc("GET /api/users", s.apiHandler(s.usersPageHandler, authAdmin))
 	apiMux.HandleFunc("POST /api/user_details", s.apiHandler(s.userDetailsHandler, authUser))
 	apiMux.HandleFunc("POST /api/update_user_disabled", s.apiHandler(s.updateUserDisabledHandler, authAdmin, "username", "disabled"))
+	apiMux.HandleFunc("POST /api/update_user_level", s.apiHandler(s.updateUserLevelHandler, authOwner, "username", "level"))
 	apiMux.HandleFunc("POST /api/delete_user", s.apiHandler(s.deleteUserHandler, authAdmin, "username"))
 	apiMux.HandleFunc("GET /api/users_csv", s.apiHandler(s.usersCsvHandler, authAdmin))
 
@@ -190,7 +192,7 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
-			if auth == authAdmin && !isAdminSession(sess) {
+			if (auth == authAdmin && !isAdminSession(sess)) || (auth == authOwner && !isOwnerSession(sess)) {
 				if cat, act, ok := auditMetaForPath(r.URL.Path); ok {
 					s.recordAudit(r.Context(), r, auditEvent{
 						UserID:   username,
@@ -284,8 +286,20 @@ func sessionUsername(sess *SessionInfo) string {
 	return sess.User.Username
 }
 
+func isAdminLevel(level string) bool {
+	return level == string(authAdmin) || level == string(authOwner)
+}
+
+func isOwnerLevel(level string) bool {
+	return level == string(authOwner)
+}
+
 func isAdminSession(sess *SessionInfo) bool {
-	return sess != nil && sess.User != nil && sess.User.Level == "admin"
+	return sess != nil && sess.User != nil && isAdminLevel(sess.User.Level)
+}
+
+func isOwnerSession(sess *SessionInfo) bool {
+	return sess != nil && sess.User != nil && isOwnerLevel(sess.User.Level)
 }
 
 func paramString(m map[string]any, key string) (string, bool) {

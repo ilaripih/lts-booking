@@ -132,4 +132,32 @@ describe("UsersPage", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Virheellinen sivutuskursori");
   });
+
+  it("displays user roles and disables the enabled toggle for owner rows when viewer is an admin", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
+    vi.spyOn(api, "getUsersPage").mockResolvedValue({
+      users: [
+        { ...makeUser("owner", "Seuran Omistaja"), level: "owner" },
+        { ...makeUser("admin", "Ylläpitäjä"), level: "admin" },
+        makeUser("matti", "Matti Meikäläinen"),
+      ],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    });
+
+    renderWithProviders(<UsersPage />, {
+      appContext: { isAdmin: true, isOwner: false },
+    });
+
+    expect(await screen.findByRole("link", { name: "owner" })).toBeInTheDocument();
+    expect(screen.getByText("Omistaja")).toBeInTheDocument();
+    expect(screen.getByText("Pääkäyttäjä")).toBeInTheDocument();
+    expect(screen.getByText("Käyttäjä")).toBeInTheDocument();
+
+    expect(screen.getByRole("switch", { name: "Käytössä owner" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Käytössä admin" })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: "Käytössä matti" })).toBeEnabled();
+  });
 });

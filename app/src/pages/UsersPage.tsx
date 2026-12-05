@@ -27,6 +27,7 @@ import {
 } from "../components/AppShell";
 import { CursorPaginatedDataGrid } from "../components/CursorPaginatedDataGrid";
 import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
+import { isOwnerLevel, useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { CursorPage, User, UserSortField, UsersPageResponse } from "../types/api";
 import { formatDateTimeFi } from "../utils/dateTime";
@@ -60,6 +61,7 @@ function resolveUserSortField(field: string | undefined): UserSortField {
 
 export function UsersPage() {
   const { t } = useTranslation();
+  const { isOwner } = useApp();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [openRegistration, setOpenRegistration] = useState(false);
@@ -165,6 +167,23 @@ export function UsersPage() {
       sortable: true,
     },
     {
+      field: "level",
+      headerName: t("user.level"),
+      width: 130,
+      sortable: false,
+      renderCell: (params) => {
+        if (params.row.level === "owner") {
+          return <Chip label={t("user.levelOwner")} size="small" color="primary" />;
+        }
+        if (params.row.level === "admin") {
+          return (
+            <Chip label={t("user.levelAdmin")} size="small" color="secondary" variant="outlined" />
+          );
+        }
+        return t("user.levelUser");
+      },
+    },
+    {
       field: "created_at",
       headerName: t("common.createdAt"),
       width: 170,
@@ -182,6 +201,7 @@ export function UsersPage() {
         <Switch
           size="small"
           checked={!params.row.disabled}
+          disabled={isOwnerLevel(params.row.level) && !isOwner}
           slotProps={{ input: { "aria-label": `${t("user.enabled")} ${params.row.username}` } }}
           onChange={(e) => void handleToggleUserEnabled(params.row.username, e.target.checked)}
         />

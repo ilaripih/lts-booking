@@ -3,6 +3,8 @@ export interface CustomField {
   value: string;
 }
 
+export type UserLevel = "user" | "admin" | "owner";
+
 export interface SessionUser {
   username: string;
   name: string;
@@ -11,7 +13,7 @@ export interface SessionUser {
   postal_code: string;
   phone_number: string;
   lts_member?: boolean;
-  level: string;
+  level: UserLevel | (string & {});
 }
 
 export interface User extends SessionUser {

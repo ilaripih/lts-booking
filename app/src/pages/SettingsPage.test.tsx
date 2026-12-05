@@ -5,7 +5,13 @@ import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import { RequireAuth } from "../components/RouteGuards";
-import { AppContext, DEFAULT_CUSTOMIZATION, type AppContextValue } from "../context/AppContext";
+import {
+  AppContext,
+  DEFAULT_CUSTOMIZATION,
+  isAdminLevel,
+  isOwnerLevel,
+  type AppContextValue,
+} from "../context/AppContext";
 import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
 import type { SessionUser, Settings, User } from "../types/api";
 import { LoginPage } from "./LoginPage";
@@ -75,7 +81,8 @@ function StatefulSessionHarness({ initialUser }: { initialUser: SessionUser }) {
   const [user, setUser] = useState<SessionUser | null>(initialUser);
   const ctx: AppContextValue = {
     user,
-    isAdmin: user?.level === "admin",
+    isAdmin: isAdminLevel(user?.level),
+    isOwner: isOwnerLevel(user?.level),
     sessionLoading: false,
     courts: [],
     courtsLoading: false,
@@ -199,5 +206,28 @@ describe("SettingsPage", () => {
     });
     expect(await screen.findByRole("heading", { level: 1, name: "Kirjaudu sisään" })).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("Käyttäjätilisi on suljettu.");
+  });
+
+  it("blocks admins from editing an owner's settings", async () => {
+    vi.spyOn(api, "getUserDetails").mockResolvedValue({
+      ...MATTI_USER,
+      username: "owner",
+      name: "Seuran Omistaja",
+      level: "owner",
+    });
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/settings/:username" element={<SettingsPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/settings/owner"],
+        appContext: { user: ADMIN_SESSION, isAdmin: true, isOwner: false },
+      },
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ei riittäviä oikeuksia");
+    expect(screen.queryByRole("button", { name: "Tallenna" })).not.toBeInTheDocument();
   });
 });

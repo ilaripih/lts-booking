@@ -5,7 +5,13 @@ import { render, type RenderOptions } from "@testing-library/react";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { MemoryRouter, type InitialEntry } from "react-router";
 import { vi } from "vitest";
-import { AppContext, DEFAULT_CUSTOMIZATION, type AppContextValue } from "../context/AppContext";
+import {
+  AppContext,
+  DEFAULT_CUSTOMIZATION,
+  isAdminLevel,
+  isOwnerLevel,
+  type AppContextValue,
+} from "../context/AppContext";
 import { createAppTheme, theme as defaultTheme } from "../theme";
 import type { SessionUser, Settings, SystemCustomization } from "../types/api";
 import { FI_LOCALE_NAME } from "../utils/dateTime";
@@ -33,6 +39,7 @@ export function createMockAppContext(overrides?: Partial<AppContextValue>): AppC
   return {
     user: null,
     isAdmin: false,
+    isOwner: false,
     sessionLoading: false,
     courts: [],
     courtsLoading: false,
@@ -62,7 +69,8 @@ function StatefulTestAppProvider({
   const value: AppContextValue = {
     ...initial,
     user,
-    isAdmin: initial.isAdmin || user?.level === "admin",
+    isAdmin: initial.isAdmin || initial.isOwner || isAdminLevel(user?.level),
+    isOwner: initial.isOwner || isOwnerLevel(user?.level),
     customization,
     setUser: (next) => {
       initial.setUser(next);

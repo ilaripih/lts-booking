@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -23,6 +24,15 @@ func (s *Server) getUser(ctx context.Context, username string) (*User, error) {
 		return nil, err
 	}
 	return &user, nil
+}
+
+func (s *Server) countOtherActiveUsersWithLevels(ctx context.Context, excludeUsername string, levels ...string) (int64, error) {
+	return s.db.Collection("users").CountDocuments(ctx, bson.M{
+		"username":           bson.M{"$ne": excludeUsername},
+		"level":              bson.M{"$in": levels},
+		"disabled":           bson.M{"$ne": true},
+		"pending_activation": bson.M{"$ne": true},
+	})
 }
 
 func (s *Server) checkUniqueField(ctx context.Context, username, key, value string) error {
@@ -169,16 +179,36 @@ func (s *Server) updateUserHandler(_ http.ResponseWriter, r *http.Request, m map
 	if !ok || reqUsername == "" {
 		reqUsername = myUsername
 	}
-	if reqUsername != myUsername && !isAdmin {
-		s.recordAudit(ctx, r, auditEvent{
-			UserID:   myUsername,
-			Category: AuditCategoryUser,
-			Action:   AuditActionUpdate,
-			AssetID:  reqUsername,
-			Status:   AuditStatusDenied,
-			Message:  fmt.Sprintf("Denied updating user %q: insufficient permissions", reqUsername),
-		})
-		return http.StatusForbidden, errors.New("unauthorized")
+	if reqUsername != myUsername {
+		if !isAdmin {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   myUsername,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  reqUsername,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Denied updating user %q: insufficient permissions", reqUsername),
+			})
+			return http.StatusForbidden, errors.New("unauthorized")
+		}
+		targetUser, err := s.getUser(ctx, reqUsername)
+		if err != nil {
+			if errors.Is(err, mongo.ErrNoDocuments) {
+				return http.StatusNotFound, errors.New("not_found")
+			}
+			return http.StatusInternalServerError, err
+		}
+		if isOwnerLevel(targetUser.Level) && !isOwnerSession(sess) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   myUsername,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  reqUsername,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Denied updating owner %q: insufficient permissions", reqUsername),
+			})
+			return http.StatusForbidden, errors.New("unauthorized")
+		}
 	}
 
 	c := s.db.Collection("users")
@@ -274,6 +304,26 @@ func (s *Server) updateUserPasswordHandler(w http.ResponseWriter, r *http.Reques
 	username := actor
 	if isAdmin {
 		if targetUser, ok := paramString(m, "username"); ok && targetUser != "" {
+			if targetUser != actor {
+				target, err := s.getUser(ctx, targetUser)
+				if err != nil {
+					if errors.Is(err, mongo.ErrNoDocuments) {
+						return http.StatusNotFound, errors.New("not_found")
+					}
+					return http.StatusInternalServerError, err
+				}
+				if isOwnerLevel(target.Level) && !isOwnerSession(sess) {
+					s.recordAudit(ctx, r, auditEvent{
+						UserID:   actor,
+						Category: AuditCategoryUser,
+						Action:   AuditActionUpdate,
+						AssetID:  targetUser,
+						Status:   AuditStatusDenied,
+						Message:  fmt.Sprintf("Denied resetting password for owner %q: insufficient permissions", targetUser),
+					})
+					return http.StatusForbidden, errors.New("unauthorized")
+				}
+			}
 			username = targetUser
 			checkCurrentPassword = false
 		}
@@ -594,6 +644,45 @@ func (s *Server) deleteUserHandler(_ http.ResponseWriter, r *http.Request, m map
 		return http.StatusBadRequest, errors.New("invalid_parameter")
 	}
 
+	s.accountMu.Lock()
+	defer s.accountMu.Unlock()
+
+	target, err := s.getUser(ctx, username)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return http.StatusBadRequest, errors.New("not_found")
+		}
+		return http.StatusInternalServerError, err
+	}
+	if isOwnerLevel(target.Level) && !isOwnerSession(sess) {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryUser,
+			Action:   AuditActionDelete,
+			AssetID:  username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied deleting owner %q: insufficient permissions", username),
+		})
+		return http.StatusForbidden, errors.New("unauthorized")
+	}
+	if isOwnerLevel(target.Level) {
+		otherOwners, err := s.countOtherActiveUsersWithLevels(ctx, username, string(authOwner))
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		if otherOwners == 0 {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   actor,
+				Category: AuditCategoryUser,
+				Action:   AuditActionDelete,
+				AssetID:  username,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Denied deleting owner %q: cannot delete the last active owner account", username),
+			})
+			return http.StatusBadRequest, errors.New("last_owner_cannot_delete")
+		}
+	}
+
 	c := s.db.Collection("users")
 	res, err := c.DeleteOne(ctx, bson.M{"username": username})
 	if err != nil {
@@ -667,13 +756,24 @@ func (s *Server) closeAccountHandler(w http.ResponseWriter, r *http.Request, m m
 	defer s.accountMu.Unlock()
 
 	usersCol := s.db.Collection("users")
-	if user.Level == "admin" {
-		otherAdmins, err := usersCol.CountDocuments(ctx, bson.M{
-			"username":           bson.M{"$ne": username},
-			"level":              "admin",
-			"disabled":           bson.M{"$ne": true},
-			"pending_activation": bson.M{"$ne": true},
-		})
+	if isOwnerLevel(user.Level) {
+		otherOwners, err := s.countOtherActiveUsersWithLevels(ctx, username, string(authOwner))
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		if otherOwners == 0 {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   username,
+				Category: AuditCategoryUser,
+				Action:   AuditActionDelete,
+				AssetID:  username,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Account closure denied for %q: cannot close the last active owner account", username),
+			})
+			return http.StatusBadRequest, errors.New("last_owner_cannot_close")
+		}
+	} else if user.Level == string(authAdmin) {
+		otherAdmins, err := s.countOtherActiveUsersWithLevels(ctx, username, string(authAdmin), string(authOwner))
 		if err != nil {
 			return http.StatusInternalServerError, err
 		}
@@ -984,6 +1084,7 @@ func (s *Server) userDetailsHandler(w http.ResponseWriter, r *http.Request, m ma
 
 func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
 	ctx := r.Context()
+	actor := sessionUsername(sess)
 	username, ok := paramString(m, "username")
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
@@ -991,6 +1092,45 @@ func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Reques
 	disabled, ok := paramBool(m, "disabled")
 	if !ok {
 		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+
+	s.accountMu.Lock()
+	defer s.accountMu.Unlock()
+
+	target, err := s.getUser(ctx, username)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+		return http.StatusInternalServerError, err
+	}
+	if isOwnerLevel(target.Level) && !isOwnerSession(sess) {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied changing disabled status for owner %q: insufficient permissions", username),
+		})
+		return http.StatusForbidden, errors.New("unauthorized")
+	}
+	if disabled && isOwnerLevel(target.Level) {
+		otherOwners, err := s.countOtherActiveUsersWithLevels(ctx, username, string(authOwner))
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		if otherOwners == 0 {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   actor,
+				Category: AuditCategoryUser,
+				Action:   AuditActionUpdate,
+				AssetID:  username,
+				Status:   AuditStatusDenied,
+				Message:  fmt.Sprintf("Denied disabling owner %q: cannot disable the last active owner account", username),
+			})
+			return http.StatusBadRequest, errors.New("last_owner_cannot_disable")
+		}
 	}
 
 	c := s.db.Collection("users")
@@ -1015,7 +1155,77 @@ func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Reques
 		msg = fmt.Sprintf("Disabled user %q", username)
 	}
 	s.recordAudit(ctx, r, auditEvent{
-		UserID:   sessionUsername(sess),
+		UserID:   actor,
+		Category: AuditCategoryUser,
+		Action:   AuditActionUpdate,
+		AssetID:  username,
+		Status:   AuditStatusAllowed,
+		Message:  msg,
+	})
+
+	return http.StatusOK, nil
+}
+
+func (s *Server) updateUserLevelHandler(_ http.ResponseWriter, r *http.Request, m map[string]any, sess *SessionInfo) (int, error) {
+	ctx := r.Context()
+	actor := sessionUsername(sess)
+	rawUsername, ok := paramString(m, "username")
+	if !ok {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+	username := strings.TrimSpace(rawUsername)
+	if username == "" {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+	level, ok := paramString(m, "level")
+	if !ok || (level != string(authUser) && level != string(authAdmin)) {
+		return http.StatusBadRequest, errors.New("invalid_parameter")
+	}
+
+	s.accountMu.Lock()
+	defer s.accountMu.Unlock()
+
+	target, err := s.getUser(ctx, username)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return http.StatusNotFound, errors.New("not_found")
+		}
+		return http.StatusInternalServerError, err
+	}
+	if isOwnerLevel(target.Level) {
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   actor,
+			Category: AuditCategoryUser,
+			Action:   AuditActionUpdate,
+			AssetID:  username,
+			Status:   AuditStatusDenied,
+			Message:  fmt.Sprintf("Denied changing role of owner %q", username),
+		})
+		return http.StatusForbidden, errors.New("cannot_change_owner_level")
+	}
+
+	c := s.db.Collection("users")
+	res, err := c.UpdateOne(ctx, bson.M{"username": username}, bson.M{
+		"$set": bson.M{"level": level},
+	})
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if res.MatchedCount == 0 {
+		return http.StatusNotFound, errors.New("not_found")
+	}
+
+	var msg string
+	switch {
+	case target.Level != level && level == string(authAdmin):
+		msg = fmt.Sprintf("Promoted user %q to admin", username)
+	case target.Level != level && level == string(authUser):
+		msg = fmt.Sprintf("Demoted admin %q to user", username)
+	default:
+		msg = fmt.Sprintf("Updated user %q level to %q", username, level)
+	}
+	s.recordAudit(ctx, r, auditEvent{
+		UserID:   actor,
 		Category: AuditCategoryUser,
 		Action:   AuditActionUpdate,
 		AssetID:  username,
