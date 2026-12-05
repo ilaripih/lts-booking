@@ -216,12 +216,14 @@ test.describe("Admin Management Views", () => {
     await page.getByRole("button", { name: "Ylennä pääkäyttäjäksi" }).click();
     const promoteDialog = page.getByRole("dialog", { name: "Ylennä pääkäyttäjäksi" });
     await promoteDialog.getByRole("button", { name: "Ylennä pääkäyttäjäksi" }).click();
+    await expect(promoteDialog).toBeHidden();
     await expect(page.getByText("Käyttäjä ylennettiin pääkäyttäjäksi")).toBeVisible();
     await expect(page.getByText("Pääkäyttäjä", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Alenna käyttäjäksi" }).click();
     const demoteDialog = page.getByRole("dialog", { name: "Alenna käyttäjäksi" });
     await demoteDialog.getByRole("button", { name: "Alenna käyttäjäksi" }).click();
+    await expect(demoteDialog).toBeHidden();
     await expect(page.getByText("Pääkäyttäjä alennettiin käyttäjäksi")).toBeVisible();
     await expect(page.getByText("Käyttäjä", { exact: true })).toBeVisible();
 

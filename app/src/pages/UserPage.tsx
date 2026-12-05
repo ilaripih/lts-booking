@@ -50,6 +50,7 @@ export function UserPage() {
 
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [levelConfirmOpen, setLevelConfirmOpen] = useState(false);
+  const [levelConfirmTarget, setLevelConfirmTarget] = useState<"user" | "admin">("admin");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -127,11 +128,19 @@ export function UserPage() {
     }
   }
 
-  async function handleUpdateLevel() {
+  function handleOpenLevelConfirm() {
     if (!user || isOwnerLevel(user.level)) {
       return;
     }
-    const nextLevel: "user" | "admin" = user.level === "admin" ? "user" : "admin";
+    setLevelConfirmTarget(user.level === "admin" ? "user" : "admin");
+    setLevelConfirmOpen(true);
+  }
+
+  async function handleUpdateLevel() {
+    if (!user || !levelConfirmOpen || busy || isOwnerLevel(user.level)) {
+      return;
+    }
+    const nextLevel = levelConfirmTarget;
     setBusy(true);
     setError("");
     setSuccess(null);
@@ -171,6 +180,7 @@ export function UserPage() {
   const canManageUser = Boolean(user && (!isOwnerLevel(user.level) || isOwner));
   const canChangeLevel = Boolean(user && isOwner && !isOwnerLevel(user.level));
   const isTargetAdmin = user?.level === "admin";
+  const isDemoteConfirm = levelConfirmTarget === "user";
   const displayedError = error || bookingsError;
   const successMessage =
     success?.kind === "passwordReset"
@@ -311,7 +321,7 @@ export function UserPage() {
                         )
                       }
                       disabled={busy}
-                      onClick={() => setLevelConfirmOpen(true)}
+                      onClick={handleOpenLevelConfirm}
                     >
                       {isTargetAdmin ? t("user.demoteToUser") : t("user.promoteToAdmin")}
                     </Button>
@@ -392,10 +402,12 @@ export function UserPage() {
 
         <ConfirmDialog
           open={levelConfirmOpen}
-          title={isTargetAdmin ? t("user.demoteToUser") : t("user.promoteToAdmin")}
-          message={isTargetAdmin ? t("user.confirmDemoteToUser") : t("user.confirmPromoteToAdmin")}
-          confirmLabel={isTargetAdmin ? t("user.demoteToUser") : t("user.promoteToAdmin")}
-          confirmColor={isTargetAdmin ? "warning" : "primary"}
+          title={isDemoteConfirm ? t("user.demoteToUser") : t("user.promoteToAdmin")}
+          message={
+            isDemoteConfirm ? t("user.confirmDemoteToUser") : t("user.confirmPromoteToAdmin")
+          }
+          confirmLabel={isDemoteConfirm ? t("user.demoteToUser") : t("user.promoteToAdmin")}
+          confirmColor={isDemoteConfirm ? "warning" : "primary"}
           loading={busy}
           onConfirm={() => void handleUpdateLevel()}
           onCancel={() => setLevelConfirmOpen(false)}
