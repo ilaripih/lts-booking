@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import { renderWithProviders } from "../test/renderWithProviders";
 import type { Booking, Court } from "../types/api";
+import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 import { EditBookingPage } from "./EditBookingPage";
 
 const COURT_1: Court = {
@@ -98,7 +99,12 @@ describe("EditBookingPage", () => {
   });
 
   it("falls back to the booking date on the calendar when opened directly without history", async () => {
-    vi.spyOn(api, "getBooking").mockResolvedValue(SAMPLE_BOOKING);
+    const nonTodayDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(7, "day"));
+    vi.spyOn(api, "getBooking").mockResolvedValue({
+      ...SAMPLE_BOOKING,
+      begin: `${nonTodayDate}T08:00:00Z`,
+      end: `${nonTodayDate}T09:00:00Z`,
+    });
 
     const user = userEvent.setup();
     renderWithProviders(
@@ -115,7 +121,9 @@ describe("EditBookingPage", () => {
     expect(await screen.findByText("Padel 1")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sulje" }));
 
-    expect(await screen.findByTestId("location")).toHaveTextContent("/calendar?date=2026-12-05");
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      `/calendar?date=${nonTodayDate}`,
+    );
   });
 
   it("shows Sulje button and returns to returnTo when booking is not found", async () => {

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { renderWithProviders } from "../test/renderWithProviders";
 import type { Court } from "../types/api";
+import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 import { BookPage } from "./BookPage";
 
 const COURT_1: Court = {
@@ -113,6 +114,7 @@ describe("BookPage", () => {
   it("falls back to the booking date in calendar when opened without returnTo state", async () => {
     vi.spyOn(api, "getBookings").mockResolvedValue([]);
     vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
+    const nonTodayDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(7, "day"));
 
     const user = userEvent.setup();
     renderWithProviders(
@@ -121,13 +123,15 @@ describe("BookPage", () => {
         <Route path="/book/:courtId/:date/:timeBegin" element={<BookPage />} />
       </Routes>,
       {
-        initialEntries: ["/book/missing/2026-12-05/600"],
+        initialEntries: [`/book/missing/${nonTodayDate}/600`],
         appContext: { isAdmin: false, courts: [COURT_1] },
       },
     );
 
     await user.click(await screen.findByRole("button", { name: "Sulje" }));
-    expect(await screen.findByTestId("location")).toHaveTextContent("/calendar?date=2026-12-05");
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      `/calendar?date=${nonTodayDate}`,
+    );
   });
 
   it("shows court_closed warning and disables saving when court is closed on the selected date", async () => {
