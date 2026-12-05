@@ -230,6 +230,8 @@ func TestSignupActivateLoginSessionLogout(t *testing.T) {
 
 func TestSignupOpenRegistrationRestrictionAndResendActivation(t *testing.T) {
 	env := newTestEnv(t)
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	env.srv.now = func() time.Time { return now }
 	env.seedSettings(Settings{OpenRegistration: false})
 	env.seedUser(User{Username: "admin", Name: "Admin", Email: "admin@lts.fi", Level: "admin"}, "admin123")
 
@@ -265,6 +267,9 @@ func TestSignupOpenRegistrationRestrictionAndResendActivation(t *testing.T) {
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anon resend_activation = %d, want 401", resp.StatusCode)
 	}
+
+	// Advance past email resend cooldown before resending activation link.
+	now = now.Add(defaultEmailCooldown + time.Second)
 
 	// Admin resends activation link -> invalidates previous token and issues a new one.
 	resp, body = admin.postJSON("/api/resend_activation", map[string]any{"username": "newuser", "language": "fi"})
@@ -375,12 +380,13 @@ func TestForgotPasswordAndResetFlow(t *testing.T) {
 		t.Fatalf("expected 0 emails for disabled user, got %d", len(env.mailer.all()))
 	}
 
-	// Pending-activation user receives a fresh activation link via forgot_password.
+	// Pending-activation user receives a fresh activation link via forgot_password once cooldown elapses.
 	resp, body = client.postJSON("/api/signup", map[string]any{"username": "pendingu", "email": "pending@example.fi"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("signup pendingu = (%d, %q)", resp.StatusCode, body)
 	}
 	env.mailer.clear()
+	now = now.Add(defaultEmailCooldown + time.Second)
 	resp, body = client.postJSON("/api/forgot_password", map[string]any{"email": "PENDING@EXAMPLE.FI"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("forgot_password pending user = (%d, %q)", resp.StatusCode, body)

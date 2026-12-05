@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -330,6 +331,14 @@ func (s *Server) updateUserPasswordHandler(w http.ResponseWriter, r *http.Reques
 	}
 
 	if checkCurrentPassword {
+		allowedVerify, retryVerify := s.passwordVerifyLimiter.Check(username)
+		allowedChange, retryChange := s.passwordChangeLimiter.Check(username)
+		if !allowedVerify || !allowedChange {
+			setRetryAfterHeader(w, max(retryVerify, retryChange))
+			slog.Warn("password update rate limited", "username", sanitizeLogValue(username))
+			return http.StatusTooManyRequests, errors.New("rate_limited")
+		}
+
 		currentPassword, ok := paramString(m, "current_password")
 		if !ok {
 			return http.StatusBadRequest, errors.New("missing_parameter")
@@ -339,6 +348,7 @@ func (s *Server) updateUserPasswordHandler(w http.ResponseWriter, r *http.Reques
 			return http.StatusInternalServerError, err
 		}
 		if !checkPasswordHash(currentPassword, user.Password) {
+			s.passwordVerifyLimiter.Record(username)
 			s.recordAudit(ctx, r, auditEvent{
 				UserID:   actor,
 				Category: AuditCategoryUser,
@@ -349,6 +359,8 @@ func (s *Server) updateUserPasswordHandler(w http.ResponseWriter, r *http.Reques
 			})
 			return http.StatusUnauthorized, errors.New("invalid_current_password")
 		}
+		s.passwordVerifyLimiter.Reset(username)
+		s.passwordChangeLimiter.Record(username)
 	}
 
 	hashedPassword, err := s.hashPassword(newPassword)
@@ -372,6 +384,8 @@ func (s *Server) updateUserPasswordHandler(w http.ResponseWriter, r *http.Reques
 	if err := s.deleteUserTokens(ctx, username, ""); err != nil {
 		return http.StatusInternalServerError, err
 	}
+
+	s.loginAccountLimiter.Reset(username)
 
 	if actor == username && sess != nil && sess.User != nil {
 		newTokenHash, err := s.saveSession(w, r, sess.User)
@@ -732,6 +746,12 @@ func (s *Server) closeAccountHandler(w http.ResponseWriter, r *http.Request, m m
 		return http.StatusBadRequest, errors.New("missing_parameter")
 	}
 
+	if allowed, retryAfter := s.passwordVerifyLimiter.Check(username); !allowed {
+		setRetryAfterHeader(w, retryAfter)
+		slog.Warn("account closure password check rate limited", "username", sanitizeLogValue(username))
+		return http.StatusTooManyRequests, errors.New("rate_limited")
+	}
+
 	user, err := s.getUser(ctx, username)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
@@ -741,6 +761,7 @@ func (s *Server) closeAccountHandler(w http.ResponseWriter, r *http.Request, m m
 	}
 
 	if !checkPasswordHash(currentPassword, user.Password) {
+		s.passwordVerifyLimiter.Record(username)
 		s.recordAudit(ctx, r, auditEvent{
 			UserID:   username,
 			Category: AuditCategoryUser,
@@ -751,6 +772,7 @@ func (s *Server) closeAccountHandler(w http.ResponseWriter, r *http.Request, m m
 		})
 		return http.StatusUnauthorized, errors.New("invalid_current_password")
 	}
+	s.passwordVerifyLimiter.Reset(username)
 
 	s.accountMu.Lock()
 	defer s.accountMu.Unlock()

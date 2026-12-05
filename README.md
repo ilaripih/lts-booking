@@ -59,6 +59,7 @@ Account activation and password reset emails are sent via SMTP when `SMTP_HOST` 
 | `SMTP_PASSWORD`        | *(unset)*                                   | Optional SMTP authentication password                              |
 | `SMTP_FROM`            | `noreply@<LTS_BOOKING_DOMAIN>` or localhost | Sender address (e.g. `LTS Ajanvaraus <noreply@example.fi>`)        |
 | `SMTP_TLS`             | `tls` on port `465`, otherwise `starttls`   | TLS mode: `starttls`, `tls` (implicit TLS/SMTPS), or `none`        |
+| `TRUSTED_PROXIES`      | Loopback + private CIDRs (HTTP proxy mode), none (direct TLS) | Comma-separated proxy IPs/CIDRs allowed to supply `X-Forwarded-For` / `X-Real-IP` (`none` to disable) |
 
 ### Backend Tests, Linting & Security Checks
 
