@@ -189,13 +189,7 @@ func (s *Server) sessionTTLDuration() time.Duration {
 }
 
 func (s *Server) shouldSetSecureCookie(r *http.Request) bool {
-	if s.secureCookies {
-		return true
-	}
-	if r == nil {
-		return false
-	}
-	if r.TLS != nil {
+	if s.secureCookies || r == nil || r.TLS != nil {
 		return true
 	}
 	proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))
@@ -290,13 +284,13 @@ func (s *Server) loadSession(w http.ResponseWriter, r *http.Request) *SessionInf
 	}).Decode(&sess)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
-			slog.Warn("ignoring invalid or expired session cookie", "path", r.URL.Path, "remote", r.RemoteAddr)
+			slog.Warn("ignoring invalid or expired session cookie", "path", sanitizeLogValue(r.URL.Path), "remote", r.RemoteAddr)
 			if w != nil {
 				s.clearSessionCookie(w, r)
 			}
 			return nil
 		}
-		slog.Error("failed to load session", "path", r.URL.Path, "err", err)
+		slog.Error("failed to load session", "path", sanitizeLogValue(r.URL.Path), "err", err)
 		return nil
 	}
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -210,20 +211,20 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 
 		defer func() {
 			if closeErr := r.Body.Close(); closeErr != nil {
-				slog.Error("error closing request body", "path", r.URL.Path, "err", closeErr)
+				slog.Error("error closing request body", "path", sanitizeLogValue(r.URL.Path), "err", closeErr)
 			}
 		}()
 
 		m, err := parseRequestParams(r)
 		if err != nil {
-			slog.Warn("request parsing error", "path", r.URL.Path, "remote", r.RemoteAddr, "err", err)
+			slog.Warn("request parsing error", "path", sanitizeLogValue(r.URL.Path), "remote", r.RemoteAddr, "err", err)
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		for _, param := range required {
 			if _, ok := m[param]; !ok {
-				slog.Warn("missing required parameter", "path", r.URL.Path, "remote", r.RemoteAddr, "param", param)
+				slog.Warn("missing required parameter", "path", sanitizeLogValue(r.URL.Path), "remote", r.RemoteAddr, "param", param)
 				http.Error(w, "missing_parameter", http.StatusBadRequest)
 				return
 			}
@@ -231,18 +232,23 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 
 		defer func() {
 			if rec := recover(); rec != nil {
-				slog.Error("recovered panic in API handler", "path", r.URL.Path, "remote", r.RemoteAddr, "panic", rec)
+				slog.Error("recovered panic in API handler", "path", sanitizeLogValue(r.URL.Path), "remote", r.RemoteAddr, "panic", rec)
 				http.Error(w, "internal_error", http.StatusInternalServerError)
 			}
 		}()
 
 		status, err := fn(w, r, m, sess)
 		if err != nil {
-			slog.Warn("API handler error", "path", r.URL.Path, "remote", r.RemoteAddr, "status", status, "err", err)
+			slog.Warn("API handler error", "path", sanitizeLogValue(r.URL.Path), "remote", r.RemoteAddr, "status", status, "err", err)
 			http.Error(w, err.Error(), status)
 			return
 		}
 	}
+}
+
+func sanitizeLogValue(s string) string {
+	s = strings.ReplaceAll(s, "\r", "")
+	return strings.ReplaceAll(s, "\n", "")
 }
 
 func parseRequestParams(r *http.Request) (map[string]any, error) {

@@ -390,6 +390,11 @@ func TestSessionCookieSecurityAttributes(t *testing.T) {
 		}
 	}
 
+	// Nil request fails closed and sets Secure.
+	rrNil := httptest.NewRecorder()
+	env.srv.setSessionCookie(rrNil, nil, "tok0", defaultSessionTTL)
+	checkCookie(t, rrNil.Header().Get("Set-Cookie"), true)
+
 	// Plain HTTP request without TLS or proxy header omits Secure.
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/login", nil)
 	rr := httptest.NewRecorder()
@@ -418,6 +423,27 @@ func TestSessionCookieSecurityAttributes(t *testing.T) {
 	rrClear := httptest.NewRecorder()
 	env.srv.clearSessionCookie(rrClear, req)
 	checkCookie(t, rrClear.Header().Get("Set-Cookie"), true)
+}
+
+func TestSanitizeLogValue(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{name: "clean path", input: "/api/bookings", want: "/api/bookings"},
+		{name: "lf removed", input: "/api/login\nlevel=INFO msg=forged", want: "/api/loginlevel=INFO msg=forged"},
+		{name: "cr removed", input: "/api/login\rforged", want: "/api/loginforged"},
+		{name: "crlf removed", input: "/api/a\r\n/api/b\r\n", want: "/api/a/api/b"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sanitizeLogValue(tc.input); got != tc.want {
+				t.Fatalf("sanitizeLogValue(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
 }
 
 func TestSecurityHeaders(t *testing.T) {
