@@ -16,9 +16,13 @@ test.describe("Calendar & Booking Flow", () => {
     await expect(page.getByText("Matti Meikäläinen")).toHaveCount(0);
     await expect(page.getByText("Liisa Virtanen")).toHaveCount(0);
 
-    await page.getByRole("combobox", { name: "Kategoria" }).click();
-    await page.getByRole("option", { name: "Padel" }).click();
+    await page.getByRole("button", { name: /^Padel\b/ }).click();
 
+    await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
+
+    // Navigating back to /calendar remembers the user's last selected category ("Padel").
+    await page.goto("/calendar");
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
 
@@ -46,16 +50,26 @@ test.describe("Calendar & Booking Flow", () => {
     await nextDayBtn.click();
     await nextDayBtn.click();
 
-    await page.getByRole("combobox", { name: "Kategoria" }).click();
-    await page.getByRole("option", { name: "Padel" }).click();
+    await page.getByRole("button", { name: /^Padel\b/ }).click();
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/calendar\?date=\d{4}-\d{2}-\d{2}&group=Padel$/);
     const filteredCalendarUrl = page.url();
 
-    const firstBookLink = page.getByRole("link", { name: "varaa" }).first();
-    await expect(firstBookLink).toBeVisible();
-    await firstBookLink.click();
+    // Verify Slot Finder toggle works and switch back to Grid.
+    await page.getByRole("button", { name: "Vapaat ajat" }).click();
+    await expect(page.getByRole("button", { name: /^Varaa Padel 1 klo / }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Ruudukko" }).click();
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
+
+    // Open Quick-Book dialog and follow the fallback link to the full BookPage.
+    const firstSlotBtn = page.getByRole("button", { name: /^Varaa Padel 1 klo / }).first();
+    await expect(firstSlotBtn).toBeVisible();
+    await firstSlotBtn.click();
+
+    const quickDialog = page.getByRole("dialog");
+    await expect(quickDialog).toBeVisible();
+    await quickDialog.getByRole("link", { name: "Lisäasetukset" }).click();
 
     await expect(page).toHaveURL(/\/book\/.+\/\d{4}-\d{2}-\d{2}\/\d+$/);
     await page.getByLabel("Lisätiedot").fill("Playwright E2E testivaraus");
