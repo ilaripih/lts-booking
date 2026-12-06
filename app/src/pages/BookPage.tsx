@@ -23,72 +23,11 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
-import type { Booking, Court, CourtClosure } from "../types/api";
+import type { Booking, CourtClosure } from "../types/api";
 import { buildCalendarUrl, getReturnTo } from "../utils/calendarNavigation";
+import { computeDurationOptions } from "../utils/calendarSchedule";
 import { getClosedCourtIdsForDate } from "../utils/courtClosures";
-import {
-  formatDateFi,
-  getDayScheduleKey,
-  getHelsinkiMinutes,
-  intToDuration,
-  intToTime,
-} from "../utils/dateTime";
-
-interface DurationOption {
-  value: number;
-  label: string;
-}
-
-function getSchedule(
-  court: Court,
-  dayKey: "week_days" | "saturday" | "sunday",
-): { open: number; close: number } {
-  if (dayKey === "saturday") {
-    return { open: court.saturday_open, close: court.saturday_close };
-  }
-  if (dayKey === "sunday") {
-    return { open: court.sunday_open, close: court.sunday_close };
-  }
-  return { open: court.week_days_open, close: court.week_days_close };
-}
-
-function computeDurationOptions(
-  court: Court,
-  dateStr: string,
-  timeBegin: number,
-  bookings: Booking[],
-  isAdmin: boolean,
-): DurationOption[] {
-  const relevantBookings = bookings.filter(
-    (b) => b.court_id === court._id || court.targets.includes(b.court_id),
-  );
-  const ranges = relevantBookings.map((b) => ({
-    start: getHelsinkiMinutes(b.begin),
-    end: getHelsinkiMinutes(b.end),
-  }));
-
-  const dayKey = getDayScheduleKey(dateStr);
-  const { open, close } = getSchedule(court, dayKey);
-  const begin = Math.max(open, timeBegin);
-  const step = court.hour_precision ? 60 : 30;
-
-  const options: DurationOption[] = [];
-  for (let end = begin + step; end <= close; end += step) {
-    const overlaps = ranges.some((r) => r.start < end && r.end > begin);
-    if (overlaps) {
-      break;
-    }
-    if (!isAdmin && end - begin > court.max_booking_length * 60) {
-      break;
-    }
-    options.push({
-      value: end - begin,
-      label: intToDuration(end - begin),
-    });
-  }
-
-  return options;
-}
+import { formatDateFi, intToTime } from "../utils/dateTime";
 
 export function BookPage() {
   const { courts, courtsLoading, isAdmin } = useApp();

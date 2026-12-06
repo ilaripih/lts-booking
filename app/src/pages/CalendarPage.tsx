@@ -1,70 +1,68 @@
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import CloseIcon from "@mui/icons-material/Close";
+import GridViewIcon from "@mui/icons-material/GridView";
 import TodayIcon from "@mui/icons-material/Today";
+import TuneIcon from "@mui/icons-material/Tune";
+import ViewAgendaOutlinedIcon from "@mui/icons-material/ViewAgendaOutlined";
 import {
   Alert,
+  Badge,
   Box,
   Button,
   Card,
-  CardContent,
   Chip,
   CircularProgress,
+  Divider,
   FormControl,
   FormControlLabel,
   IconButton,
-  InputLabel,
-  Link as MuiLink,
   MenuItem,
+  Popover,
   Select,
+  Snackbar,
   Stack,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
+import { CalendarAvailabilityStrip } from "../components/calendar/CalendarAvailabilityStrip";
+import {
+  CalendarDesktopRail,
+  type CategorySummary,
+} from "../components/calendar/CalendarDesktopRail";
+import { CalendarGridView } from "../components/calendar/CalendarGridView";
+import { CalendarSlotFinderView } from "../components/calendar/CalendarSlotFinderView";
+import { QuickBookDialog } from "../components/calendar/QuickBookDialog";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { Booking, Court, CourtClosure } from "../types/api";
 import { buildCalendarUrl, parseValidDateParam } from "../utils/calendarNavigation";
-import { getClosedCourtIdsForDate } from "../utils/courtClosures";
 import {
-  formatDateFi,
-  formatDateStr,
-  getDayScheduleKey,
-  getHelsinkiMinutes,
-  getHelsinkiTodayStr,
-  intToTime,
-  parseDateStr,
-} from "../utils/dateTime";
+  ALL_GROUPS_VALUE,
+  buildCalendarSchedule,
+  getStoredCalendarGroup,
+  getStoredCalendarView,
+  resolveCalendarGroup,
+  setStoredCalendarGroup,
+  setStoredCalendarView,
+  type CalendarViewMode,
+} from "../utils/calendarSchedule";
+import { getClosedCourtIdsForDate } from "../utils/courtClosures";
+import { formatDateFi, formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 
-const ALL_GROUPS_VALUE = "__all__";
 const REFRESH_INTERVAL_MS = 20_000;
-const TIME_COL_WIDTH = 74;
-const MIN_COURT_COL_WIDTH = 132;
-
-const VISUALLY_HIDDEN_SX = {
-  border: 0,
-  clip: "rect(0 0 0 0)",
-  height: "1px",
-  margin: "-1px",
-  overflow: "hidden",
-  padding: 0,
-  position: "absolute",
-  whiteSpace: "nowrap",
-  width: "1px",
-} as const;
 
 type WeekdayKey = "0" | "1" | "2" | "3" | "4" | "5" | "6";
 
@@ -87,145 +85,79 @@ function toWeekdayKey(day: number): WeekdayKey {
   }
 }
 
-interface BookedRange {
-  start: number;
-  end: number;
-  booking: Booking;
-}
-
-type CellState =
-  | { kind: "unavailable" }
-  | { kind: "booked"; booking: Booking }
-  | { kind: "bookable_passive" }
-  | { kind: "bookable"; courtId: string };
-
-interface GridRow {
-  time: number;
-  cells: CellState[];
-}
-
-function getCourtSchedule(
-  court: Court,
-  dayKey: "week_days" | "saturday" | "sunday",
-): { open: number; close: number } {
-  if (dayKey === "saturday") {
-    return { open: court.saturday_open, close: court.saturday_close };
-  }
-  if (dayKey === "sunday") {
-    return { open: court.sunday_open, close: court.sunday_close };
-  }
-  return { open: court.week_days_open, close: court.week_days_close };
-}
-
-function buildGrid(
-  dateStr: string,
-  courts: Court[],
-  bookings: Booking[],
-  closedCourtIds: Set<string>,
-): GridRow[] {
-  if (courts.length === 0) {
-    return [];
-  }
-
-  const dayKey = getDayScheduleKey(dateStr);
-
-  let minOpen = 9999;
-  let maxClose = 0;
-  for (const court of courts) {
-    const { open, close } = getCourtSchedule(court, dayKey);
-    if (close > open) {
-      if (open < minOpen) {
-        minOpen = open;
-      }
-      if (close > maxClose) {
-        maxClose = close;
-      }
-    }
-  }
-
-  if (minOpen >= maxClose) {
-    return [];
-  }
-
-  const bookedByCourt = new Map<string, BookedRange[]>();
-  for (const booking of bookings) {
-    const start = getHelsinkiMinutes(booking.begin);
-    const end = getHelsinkiMinutes(booking.end);
-    const list = bookedByCourt.get(booking.court_id) ?? [];
-    list.push({ start, end, booking });
-    bookedByCourt.set(booking.court_id, list);
-  }
-
-  const todayStr = getHelsinkiTodayStr();
-  const isPastDate = dateStr < todayStr;
-  const nowMinutes = dateStr === todayStr ? getHelsinkiMinutes() : 0;
-
-  const rows: GridRow[] = [];
-  for (let slot = minOpen; slot <= maxClose - 30; slot += 30) {
-    const cells: CellState[] = courts.map((court) => {
-      const { open, close } = getCourtSchedule(court, dayKey);
-      if (slot < open || slot >= close) {
-        return { kind: "unavailable" };
-      }
-
-      const courtBookings = bookedByCourt.get(court._id) ?? [];
-      const directMatch = courtBookings.find((b) => b.start < slot + 30 && slot < b.end);
-      if (directMatch) {
-        return { kind: "booked", booking: directMatch.booking };
-      }
-
-      if (closedCourtIds.has(court._id)) {
-        return { kind: "unavailable" };
-      }
-
-      if (court.targets.length > 0) {
-        const linkedBooked = court.targets.some((targetId) => {
-          const targetBookings = bookedByCourt.get(targetId) ?? [];
-          return targetBookings.some((b) => b.start < slot + 30 && slot < b.end);
-        });
-        if (linkedBooked) {
-          return { kind: "unavailable" };
-        }
-      }
-
-      if (court.max_booking_length <= 0) {
-        return { kind: "unavailable" };
-      }
-
-      if (isPastDate || (dateStr === todayStr && slot < nowMinutes)) {
-        return { kind: "unavailable" };
-      }
-
-      if (court.hour_precision && slot % 60 !== 0) {
-        return { kind: "bookable_passive" };
-      }
-
-      return { kind: "bookable", courtId: court._id };
-    });
-
-    rows.push({ time: slot, cells });
-  }
-
-  return rows;
+interface QuickBookTarget {
+  court: Court;
+  timeBegin: number;
 }
 
 export function CalendarPage() {
-  const { courts, courtsLoading } = useApp();
+  const { courts, courtsLoading, isAdmin } = useApp();
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isDesktopSplit = useMediaQuery(theme.breakpoints.up("lg"));
+  const isPhonePortrait = useMediaQuery("(max-width: 599.95px)");
+  const isPhoneLandscape = useMediaQuery("(max-height: 500px) and (orientation: landscape)");
+
   const [searchParams, setSearchParams] = useSearchParams();
   const todayStr = getHelsinkiTodayStr();
   const dateStr = parseValidDateParam(searchParams.get("date")) ?? todayStr;
-  const selectedGroup = searchParams.get("group") || ALL_GROUPS_VALUE;
+  const urlGroup = searchParams.get("group");
+
+  const [storedGroup, setStoredGroupState] = useState<string | null>(() =>
+    getStoredCalendarGroup(),
+  );
+  const [storedView, setStoredViewState] = useState<CalendarViewMode | null>(() =>
+    getStoredCalendarView(),
+  );
   const [showClosedCourts, setShowClosedCourts] = useState(false);
+  const [minDuration, setMinDuration] = useState<number>(60);
+  const [selectedHour, setSelectedHour] = useState<number | null>(null);
+  const [optionsAnchorEl, setOptionsAnchorEl] = useState<HTMLElement | null>(null);
+  const [quickBookTarget, setQuickBookTarget] = useState<QuickBookTarget | null>(null);
+  const [bookingSuccessOpen, setBookingSuccessOpen] = useState(false);
+
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [closures, setClosures] = useState<CourtClosure[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const viewMode: CalendarViewMode = storedView ?? (isPhonePortrait ? "slots" : "grid");
+
+  const fetchSchedule = useCallback(
+    async (initial: boolean) => {
+      if (initial) {
+        setLoading(true);
+      }
+      try {
+        const [bookingsData, closuresData] = await Promise.all([
+          api.getBookings({
+            date_begin: dateStr,
+            date_end: dateStr,
+            recurring: true,
+          }),
+          api.getCourtClosures({
+            date_begin: dateStr,
+            date_end: dateStr,
+          }),
+        ]);
+        setBookings(bookingsData);
+        setClosures(closuresData);
+        setError("");
+      } catch (err) {
+        setError(getErrorCode(err));
+      } finally {
+        if (initial) {
+          setLoading(false);
+        }
+      }
+    },
+    [dateStr],
+  );
+
   useEffect(() => {
     let active = true;
 
-    async function fetchSchedule(initial: boolean) {
+    async function run(initial: boolean) {
       if (initial) {
         setLoading(true);
       }
@@ -257,10 +189,10 @@ export function CalendarPage() {
       }
     }
 
-    void fetchSchedule(true);
+    void run(true);
 
     const intervalId = window.setInterval(() => {
-      void fetchSchedule(false);
+      void run(false);
     }, REFRESH_INTERVAL_MS);
 
     return () => {
@@ -269,34 +201,85 @@ export function CalendarPage() {
     };
   }, [dateStr]);
 
-  const groups = Array.from(
-    new Set(courts.map((c) => c.group).filter((g) => g.trim().length > 0)),
-  ).toSorted();
+  const groups = useMemo(
+    () =>
+      Array.from(new Set(courts.map((c) => c.group).filter((g) => g.trim().length > 0))).toSorted(),
+    [courts],
+  );
 
-  const effectiveGroup =
-    selectedGroup !== ALL_GROUPS_VALUE && groups.includes(selectedGroup)
-      ? selectedGroup
-      : ALL_GROUPS_VALUE;
+  const effectiveGroup = resolveCalendarGroup({
+    urlGroup,
+    storedGroup,
+    groups,
+    totalCourts: courts.length,
+  });
 
-  const groupCourts =
-    effectiveGroup === ALL_GROUPS_VALUE
-      ? courts
-      : courts.filter((court) => court.group === effectiveGroup);
+  const isAllGroups = effectiveGroup === ALL_GROUPS_VALUE;
 
-  const closedCourtIds = getClosedCourtIdsForDate(courts, closures, dateStr);
-  const filteredCourts = showClosedCourts
-    ? groupCourts
-    : groupCourts.filter((court) => !closedCourtIds.has(court._id));
+  const closedCourtIds = useMemo(
+    () => getClosedCourtIdsForDate(courts, closures, dateStr),
+    [courts, closures, dateStr],
+  );
 
-  const grid = buildGrid(dateStr, filteredCourts, bookings, closedCourtIds);
+  const groupCourts = useMemo(
+    () => (isAllGroups ? courts : courts.filter((court) => court.group === effectiveGroup)),
+    [courts, isAllGroups, effectiveGroup],
+  );
+
+  const filteredCourts = useMemo(() => {
+    const visible = showClosedCourts
+      ? groupCourts
+      : groupCourts.filter((court) => !closedCourtIds.has(court._id));
+    if (!isAllGroups) {
+      return visible;
+    }
+    // Keep courts clustered by category when viewing "All categories" so group boundaries align.
+    return visible.toSorted((a, b) => a.group.localeCompare(b.group));
+  }, [groupCourts, showClosedCourts, closedCourtIds, isAllGroups]);
+
+  const courtsById = useMemo(() => new Map(courts.map((court) => [court._id, court])), [courts]);
+
+  const categories: CategorySummary[] = useMemo(() => {
+    if (groups.length === 0) {
+      return [];
+    }
+    const visibleTotal = courts.filter(
+      (c) => showClosedCourts || !closedCourtIds.has(c._id),
+    ).length;
+    return [
+      { value: ALL_GROUPS_VALUE, label: t("calendar.allGroups"), count: visibleTotal },
+      ...groups.map((group) => ({
+        value: group,
+        label: group,
+        count: courts.filter(
+          (c) => c.group === group && (showClosedCourts || !closedCourtIds.has(c._id)),
+        ).length,
+      })),
+    ];
+  }, [groups, courts, showClosedCourts, closedCourtIds, t]);
+
+  const schedule = useMemo(
+    () =>
+      buildCalendarSchedule({
+        dateStr,
+        courts: filteredCourts,
+        bookings,
+        closedCourtIds,
+        minDuration,
+        isAdmin,
+        todayStr,
+      }),
+    [dateStr, filteredCourts, bookings, closedCourtIds, minDuration, isAdmin, todayStr],
+  );
+
   const currentDayjs = parseDateStr(dateStr);
   const weekdayLabel = t(`statistics.weekdays.${toWeekdayKey(currentDayjs.day())}`);
   const formattedDate = formatDateFi(dateStr);
-  const tableMinWidth = TIME_COL_WIDTH + filteredCourts.length * MIN_COURT_COL_WIDTH;
+  const shortDate = `${currentDayjs.date()}.${currentDayjs.month() + 1}.`;
 
   const returnTo = buildCalendarUrl({
     date: dateStr,
-    group: effectiveGroup === ALL_GROUPS_VALUE ? undefined : effectiveGroup,
+    group: isAllGroups ? undefined : effectiveGroup,
     todayStr,
   });
 
@@ -314,6 +297,7 @@ export function CalendarPage() {
   }
 
   function setDateParam(nextDate: string) {
+    setSelectedHour(null);
     updateSearchParams((next) => {
       if (nextDate !== getHelsinkiTodayStr()) {
         next.set("date", nextDate);
@@ -324,9 +308,13 @@ export function CalendarPage() {
   }
 
   function setGroupParam(nextGroup: string) {
+    const resolved = nextGroup || ALL_GROUPS_VALUE;
+    setStoredCalendarGroup(resolved);
+    setStoredGroupState(resolved);
+    setSelectedHour(null);
     updateSearchParams((next) => {
-      if (nextGroup && nextGroup !== ALL_GROUPS_VALUE) {
-        next.set("group", nextGroup);
+      if (resolved !== ALL_GROUPS_VALUE) {
+        next.set("group", resolved);
       } else {
         next.delete("group");
       }
@@ -334,6 +322,7 @@ export function CalendarPage() {
   }
 
   function shiftDays(delta: number) {
+    setSelectedHour(null);
     updateSearchParams((next) => {
       const today = getHelsinkiTodayStr();
       const baseDate = parseValidDateParam(next.get("date")) ?? today;
@@ -352,138 +341,778 @@ export function CalendarPage() {
     }
   }
 
-  return (
-    <Card>
-      <CardContent sx={{ p: { xs: 1.5, sm: 2.5, md: 3 } }}>
-        <Typography variant="h1" sx={{ mb: { xs: 1.5, sm: 2 } }}>
-          {t("nav.calendar")}
-        </Typography>
+  function handleViewModeChange(_: unknown, next: CalendarViewMode | null) {
+    if (next) {
+      setStoredCalendarView(next);
+      setStoredViewState(next);
+    }
+  }
 
+  function handleSelectSlot(court: Court, timeBegin: number) {
+    setQuickBookTarget({ court, timeBegin });
+  }
+
+  function handleQuickBooked() {
+    setQuickBookTarget(null);
+    setBookingSuccessOpen(true);
+    void fetchSchedule(false);
+  }
+
+  const viewToggle = (
+    <ToggleButtonGroup
+      size="small"
+      exclusive
+      value={viewMode}
+      onChange={handleViewModeChange}
+      aria-label={t("calendar.viewMode")}
+      sx={{
+        flexShrink: 0,
+        "& .MuiToggleButton-root": {
+          textTransform: "none",
+          fontWeight: 600,
+          px: { xs: 0.9, sm: 1.25 },
+          py: isPhoneLandscape ? 0.35 : 0.5,
+          minHeight: isPhoneLandscape ? 32 : 36,
+          fontSize: { xs: "0.74rem", sm: "0.78rem" },
+          gap: 0.5,
+          whiteSpace: "nowrap",
+        },
+      }}
+    >
+      <ToggleButton value="slots" aria-label={t("calendar.slotsView")}>
+        <ViewAgendaOutlinedIcon
+          sx={{ fontSize: "1rem", display: { xs: "none", sm: "inline-flex" } }}
+          aria-hidden="true"
+        />
+        <span>{t("calendar.slotsView")}</span>
+      </ToggleButton>
+      <ToggleButton value="grid" aria-label={t("calendar.gridView")}>
+        <GridViewIcon
+          sx={{ fontSize: "1rem", display: { xs: "none", sm: "inline-flex" } }}
+          aria-hidden="true"
+        />
+        <span>{t("calendar.gridView")}</span>
+      </ToggleButton>
+    </ToggleButtonGroup>
+  );
+
+  const legendStrip = (
+    <Stack
+      direction="row"
+      spacing={1.5}
+      useFlexGap
+      sx={{ alignItems: "center", flexWrap: "wrap", color: "text.secondary" }}
+    >
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+        <Box
+          component="span"
+          sx={{
+            width: 10,
+            height: 10,
+            borderRadius: 0.5,
+            bgcolor: "secondary.main",
+            display: "inline-block",
+          }}
+        />
+        <Typography variant="caption" sx={{ fontWeight: 500 }}>
+          {t("calendar.yours")}
+        </Typography>
+      </Stack>
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+        <Box
+          component="span"
+          sx={{
+            width: 10,
+            height: 10,
+            borderRadius: 0.5,
+            bgcolor: "primary.main",
+            display: "inline-block",
+          }}
+        />
+        <Typography variant="caption" sx={{ fontWeight: 500 }}>
+          {t("calendar.booked")}
+        </Typography>
+      </Stack>
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+        <Box
+          component="span"
+          sx={{
+            width: 10,
+            height: 10,
+            borderRadius: 0.5,
+            bgcolor: "warning.main",
+            display: "inline-block",
+          }}
+        />
+        <Typography variant="caption" sx={{ fontWeight: 500 }}>
+          {t("calendar.recurring")}
+        </Typography>
+      </Stack>
+    </Stack>
+  );
+
+  const categoryPillsStrip =
+    categories.length > 1 ? (
+      <Box
+        component="section"
+        data-horizontal-scroll="true"
+        aria-label={t("court.groups")}
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 0.75,
+          overflowX: "auto",
+          pb: 0.25,
+          scrollbarWidth: "thin",
+        }}
+      >
+        {categories.map((cat) => {
+          const selected = effectiveGroup === cat.value;
+          return (
+            <Chip
+              key={cat.value}
+              label={`${cat.label} (${cat.count})`}
+              size="small"
+              clickable
+              color={selected ? "primary" : "default"}
+              variant={selected ? "filled" : "outlined"}
+              aria-pressed={selected}
+              onClick={() => setGroupParam(cat.value)}
+              sx={{
+                flexShrink: 0,
+                fontWeight: 600,
+                height: 30,
+              }}
+            />
+          );
+        })}
+      </Box>
+    ) : null;
+
+  const scheduleAriaLabel = t("calendar.scheduleForDate", {
+    date: `${weekdayLabel} ${formattedDate}`,
+  });
+
+  const mainScheduleContent =
+    courtsLoading || loading ? (
+      <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+        <CircularProgress aria-label={t("common.loading")} />
+      </Box>
+    ) : groupCourts.length === 0 ? (
+      <Box sx={{ p: 2 }}>
+        <Alert severity="info">{t("court.noCourts")}</Alert>
+      </Box>
+    ) : filteredCourts.length === 0 ? (
+      <Box sx={{ p: 2 }}>
+        <Alert severity="info">{t("calendar.allCourtsClosed")}</Alert>
+      </Box>
+    ) : schedule.slots.length === 0 ? (
+      <Box sx={{ p: 2 }}>
+        <Alert severity="info">{t("errors.court_unavailable")}</Alert>
+      </Box>
+    ) : (
+      <>
+        <CalendarAvailabilityStrip
+          hourlyAvailability={schedule.hourlyAvailability}
+          selectedHour={selectedHour}
+          minDuration={minDuration}
+          compact={isPhoneLandscape}
+          showDurationButton={!isDesktopSplit}
+          onSelectHour={setSelectedHour}
+          onChangeDuration={setMinDuration}
+        />
+
+        {viewMode === "slots" ? (
+          <CalendarSlotFinderView
+            schedule={schedule}
+            selectedHour={selectedHour}
+            minDuration={minDuration}
+            isAllGroups={isAllGroups}
+            returnTo={returnTo}
+            onClearHourFilter={() => setSelectedHour(null)}
+            onSelectSlot={handleSelectSlot}
+          />
+        ) : (
+          <CalendarGridView
+            courts={filteredCourts}
+            groups={groups}
+            isAllGroups={isAllGroups}
+            schedule={schedule}
+            closedCourtIds={closedCourtIds}
+            selectedHour={selectedHour}
+            minDuration={minDuration}
+            compactLandscape={isPhoneLandscape}
+            scheduleAriaLabel={scheduleAriaLabel}
+            returnTo={returnTo}
+            onSelectSlot={handleSelectSlot}
+          />
+        )}
+      </>
+    );
+
+  const optionsPopoverOpen = Boolean(optionsAnchorEl);
+
+  return (
+    <>
+      <Card
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          height: isPhoneLandscape
+            ? "calc(100dvh - 54px)"
+            : isDesktopSplit
+              ? FULL_HEIGHT_PAGE_CARD_HEIGHT.sm
+              : {
+                  xs: "calc(100dvh - 80px)",
+                  sm: FULL_HEIGHT_PAGE_CARD_HEIGHT.sm,
+                },
+          minHeight: isPhoneLandscape ? 280 : 460,
+        }}
+      >
         {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
+          <Alert severity="error" sx={{ borderRadius: 0 }}>
             {translateError(t, error)}
           </Alert>
         )}
 
-        <Stack
-          direction={{ xs: "column", md: "row" }}
-          spacing={{ xs: 1.25, sm: 1.5 }}
-          useFlexGap
-          sx={{
-            mb: { xs: 1.5, sm: 2.5 },
-            alignItems: { xs: "stretch", md: "center" },
-            flexWrap: "wrap",
-            minWidth: 0,
-          }}
-        >
-          {groups.length > 0 && (
-            <FormControl
-              size="small"
-              sx={{ width: { xs: "100%", md: "auto" }, minWidth: { xs: 0, md: 200 } }}
-            >
-              <InputLabel id="calendar-group-label">{t("court.group")}</InputLabel>
-              <Select
-                labelId="calendar-group-label"
-                label={t("court.group")}
-                value={effectiveGroup}
-                onChange={(e) => setGroupParam(e.target.value)}
-              >
-                <MenuItem value={ALL_GROUPS_VALUE}>{t("calendar.allGroups")}</MenuItem>
-                {groups.map((group) => (
-                  <MenuItem key={group} value={group}>
-                    {group}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+        <Box sx={{ flex: 1, minHeight: 0, display: "flex", overflow: "hidden" }}>
+          {/* Left Discovery & Filter Rail on Laptop / Desktop (lg+) */}
+          {isDesktopSplit && (
+            <CalendarDesktopRail
+              dateStr={dateStr}
+              todayStr={todayStr}
+              categories={categories}
+              effectiveGroup={effectiveGroup}
+              minDuration={minDuration}
+              showClosedCourts={showClosedCourts}
+              bookings={bookings}
+              courtsById={courtsById}
+              returnTo={returnTo}
+              onSelectDate={setDateParam}
+              onSelectGroup={setGroupParam}
+              onChangeDuration={setMinDuration}
+              onToggleShowClosed={setShowClosedCourts}
+            />
           )}
 
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={1.25}
-            useFlexGap
-            sx={{ alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap", minWidth: 0 }}
+          {/* Main Calendar Pane */}
+          <Box
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+            }}
           >
-            <Stack
-              direction="row"
-              spacing={0.75}
-              sx={{ alignItems: "center", width: { xs: "100%", sm: "auto" }, minWidth: 0 }}
-            >
-              <Tooltip title={t("calendar.previousDay")}>
-                <IconButton
-                  aria-label={t("calendar.previousDay")}
-                  onClick={() => shiftDays(-1)}
-                  sx={{
-                    width: 40,
-                    height: 40,
-                    border: "1px solid",
-                    borderColor: "divider",
-                    borderRadius: 1.5,
-                    flexShrink: 0,
-                  }}
-                >
-                  <ChevronLeftIcon />
-                </IconButton>
-              </Tooltip>
-              <DatePicker
-                label={t("common.date")}
-                value={currentDayjs}
-                onChange={handleDateChange}
-                format="DD.MM.YYYY"
-                slotProps={{
-                  textField: {
-                    size: "small",
-                    fullWidth: true,
-                    sx: {
-                      flex: { xs: "1 1 0%", sm: "0 0 auto" },
-                      minWidth: 0,
-                      width: { sm: 175 },
-                      "& .MuiPickersInputBase-root": { minWidth: 0 },
-                      "& .MuiPickersInputBase-sectionsContainer": { width: "auto", minWidth: 0 },
-                    },
-                  },
+            {/* Adaptive Header Chrome */}
+            {isDesktopSplit ? (
+              /* Desktop / Laptop Compact Top Bar */
+              <Box
+                sx={{
+                  px: 2.5,
+                  py: 1.5,
+                  borderBottom: "1px solid",
+                  borderColor: "divider",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 2,
+                  flexWrap: "wrap",
+                  flexShrink: 0,
                 }}
-              />
-              <Tooltip title={t("calendar.nextDay")}>
-                <IconButton
-                  aria-label={t("calendar.nextDay")}
-                  onClick={() => shiftDays(1)}
+              >
+                <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", minWidth: 0 }}>
+                  <Typography variant="h1" sx={{ fontSize: "1.3rem" }}>
+                    {t("nav.calendar")}
+                  </Typography>
+                  {groups.length > 0 && (
+                    <Chip
+                      label={isAllGroups ? t("calendar.allGroups") : effectiveGroup}
+                      size="small"
+                      color="primary"
+                      variant="outlined"
+                      sx={{ fontWeight: 700 }}
+                    />
+                  )}
+                </Stack>
+
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  useFlexGap
+                  sx={{ alignItems: "center", flexWrap: "wrap" }}
+                >
+                  <Tooltip title={t("calendar.previousDay")}>
+                    <IconButton
+                      size="small"
+                      aria-label={t("calendar.previousDay")}
+                      onClick={() => shiftDays(-1)}
+                      sx={{
+                        width: 36,
+                        height: 36,
+                        border: "1px solid",
+                        borderColor: "divider",
+                        borderRadius: 1.5,
+                      }}
+                    >
+                      <ChevronLeftIcon />
+                    </IconButton>
+                  </Tooltip>
+                  <Typography
+                    variant="subtitle1"
+                    component="span"
+                    sx={{ fontWeight: 700, px: 0.75, whiteSpace: "nowrap" }}
+                  >
+                    {weekdayLabel} {formattedDate}
+                  </Typography>
+                  <Tooltip title={t("calendar.nextDay")}>
+                    <IconButton
+                      size="small"
+                      aria-label={t("calendar.nextDay")}
+                      onClick={() => shiftDays(1)}
+                      sx={{
+                        width: 36,
+                        height: 36,
+                        border: "1px solid",
+                        borderColor: "divider",
+                        borderRadius: 1.5,
+                      }}
+                    >
+                      <ChevronRightIcon />
+                    </IconButton>
+                  </Tooltip>
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    size="small"
+                    startIcon={<TodayIcon aria-hidden="true" />}
+                    onClick={() => setDateParam(getHelsinkiTodayStr())}
+                    sx={{ minHeight: 36 }}
+                  >
+                    {t("common.today")}
+                  </Button>
+                </Stack>
+
+                <Stack direction="row" spacing={2} sx={{ alignItems: "center", flexShrink: 0 }}>
+                  {legendStrip}
+                  {viewToggle}
+                </Stack>
+              </Box>
+            ) : isPhoneLandscape ? (
+              /* Smartphone Landscape: Ultra-Slim Single-Row Toolbar */
+              <Box
+                sx={{
+                  px: 1.25,
+                  py: 0.65,
+                  borderBottom: "1px solid",
+                  borderColor: "divider",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                  flexShrink: 0,
+                  minWidth: 0,
+                }}
+              >
+                <Typography
+                  variant="h1"
+                  sx={{ fontSize: "0.98rem", fontWeight: 700, flexShrink: 0 }}
+                >
+                  {t("nav.calendar")}
+                </Typography>
+
+                {groups.length > 0 && (
+                  <FormControl size="small" sx={{ minWidth: 120, maxWidth: 170 }}>
+                    <Select
+                      aria-label={t("court.group")}
+                      value={effectiveGroup}
+                      onChange={(e) => setGroupParam(e.target.value)}
+                      sx={{
+                        height: 32,
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        "& .MuiSelect-select": { py: 0.5 },
+                      }}
+                    >
+                      <MenuItem value={ALL_GROUPS_VALUE}>{t("calendar.allGroups")}</MenuItem>
+                      {groups.map((group) => (
+                        <MenuItem key={group} value={group}>
+                          {group}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
+
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", flexShrink: 0 }}>
+                  <IconButton
+                    size="small"
+                    aria-label={t("calendar.previousDay")}
+                    onClick={() => shiftDays(-1)}
+                    sx={{
+                      width: 32,
+                      height: 32,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      borderRadius: 1,
+                    }}
+                  >
+                    <ChevronLeftIcon fontSize="small" />
+                  </IconButton>
+                  <Typography
+                    component="span"
+                    sx={{ fontSize: "0.8rem", fontWeight: 700, px: 0.5, whiteSpace: "nowrap" }}
+                  >
+                    {weekdayLabel.slice(0, 2)} {shortDate}
+                  </Typography>
+                  <IconButton
+                    size="small"
+                    aria-label={t("calendar.nextDay")}
+                    onClick={() => shiftDays(1)}
+                    sx={{
+                      width: 32,
+                      height: 32,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      borderRadius: 1,
+                    }}
+                  >
+                    <ChevronRightIcon fontSize="small" />
+                  </IconButton>
+                </Stack>
+
+                <Box sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 0.75 }}>
+                  {viewToggle}
+                  <IconButton
+                    size="small"
+                    aria-label={t("common.options")}
+                    aria-expanded={optionsPopoverOpen}
+                    onClick={(e) => setOptionsAnchorEl(e.currentTarget)}
+                    sx={{
+                      width: 32,
+                      height: 32,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      borderRadius: 1,
+                    }}
+                  >
+                    <Badge
+                      color="secondary"
+                      variant="dot"
+                      invisible={!showClosedCourts && dateStr === todayStr}
+                    >
+                      <TuneIcon fontSize="small" />
+                    </Badge>
+                  </IconButton>
+                </Box>
+              </Box>
+            ) : isPhonePortrait ? (
+              /* Smartphone Portrait: Clean Compact 2-Row + Category Pills Header */
+              <Box
+                sx={{
+                  px: 1.25,
+                  py: 1,
+                  borderBottom: "1px solid",
+                  borderColor: "divider",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 1,
+                  flexShrink: 0,
+                  minWidth: 0,
+                }}
+              >
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: "center", justifyContent: "space-between", minWidth: 0 }}
+                >
+                  <Typography
+                    variant="h1"
+                    sx={{
+                      fontSize: "1.15rem",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                      minWidth: 0,
+                    }}
+                  >
+                    {t("nav.calendar")}
+                  </Typography>
+                  <Stack
+                    direction="row"
+                    spacing={0.75}
+                    sx={{ alignItems: "center", flexShrink: 0 }}
+                  >
+                    {viewToggle}
+                    <IconButton
+                      size="small"
+                      aria-label={t("common.options")}
+                      aria-expanded={optionsPopoverOpen}
+                      onClick={(e) => setOptionsAnchorEl(e.currentTarget)}
+                      sx={{
+                        width: 36,
+                        height: 36,
+                        border: "1px solid",
+                        borderColor: "divider",
+                        borderRadius: 1.5,
+                      }}
+                    >
+                      <Badge color="secondary" variant="dot" invisible={!showClosedCourts}>
+                        <TuneIcon fontSize="small" />
+                      </Badge>
+                    </IconButton>
+                  </Stack>
+                </Stack>
+
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", minWidth: 0 }}>
+                  <Box
+                    sx={(th) => ({
+                      flex: 1,
+                      minWidth: 0,
+                      display: "flex",
+                      alignItems: "center",
+                      border: "1px solid",
+                      borderColor: "divider",
+                      borderRadius: 1.5,
+                      bgcolor: th.palette.mode === "dark" ? "#20252c" : th.palette.grey[50],
+                      height: 38,
+                    })}
+                  >
+                    <IconButton
+                      size="small"
+                      aria-label={t("calendar.previousDay")}
+                      onClick={() => shiftDays(-1)}
+                      sx={{ width: 38, height: 38, flexShrink: 0 }}
+                    >
+                      <ChevronLeftIcon />
+                    </IconButton>
+                    <Typography
+                      component="span"
+                      sx={{
+                        flex: 1,
+                        textAlign: "center",
+                        fontSize: "0.84rem",
+                        fontWeight: 700,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        minWidth: 0,
+                      }}
+                    >
+                      {weekdayLabel.slice(0, 2)} {formattedDate}
+                    </Typography>
+                    <IconButton
+                      size="small"
+                      aria-label={t("calendar.nextDay")}
+                      onClick={() => shiftDays(1)}
+                      sx={{ width: 38, height: 38, flexShrink: 0 }}
+                    >
+                      <ChevronRightIcon />
+                    </IconButton>
+                  </Box>
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    size="small"
+                    onClick={() => setDateParam(getHelsinkiTodayStr())}
+                    sx={{ minHeight: 38, px: 1.25, flexShrink: 0 }}
+                  >
+                    {t("common.today")}
+                  </Button>
+                </Stack>
+
+                {categoryPillsStrip}
+              </Box>
+            ) : (
+              /* Tablet (sm–md): Spacious Adaptive Header */
+              <Box
+                sx={{
+                  px: 2,
+                  py: 1.5,
+                  borderBottom: "1px solid",
+                  borderColor: "divider",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 1.25,
+                  flexShrink: 0,
+                  minWidth: 0,
+                }}
+              >
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  useFlexGap
                   sx={{
-                    width: 40,
-                    height: 40,
-                    border: "1px solid",
-                    borderColor: "divider",
-                    borderRadius: 1.5,
-                    flexShrink: 0,
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
                   }}
                 >
-                  <ChevronRightIcon />
-                </IconButton>
-              </Tooltip>
-            </Stack>
+                  <Typography variant="h1" sx={{ fontSize: "1.35rem" }}>
+                    {t("nav.calendar")}
+                  </Typography>
 
-            <Stack
-              direction="row"
-              spacing={1.25}
-              useFlexGap
-              sx={{
-                alignItems: "center",
-                justifyContent: { xs: "space-between", sm: "flex-start" },
-                minWidth: 0,
-              }}
+                  <Stack
+                    direction="row"
+                    spacing={1.25}
+                    useFlexGap
+                    sx={{ alignItems: "center", flexWrap: "wrap" }}
+                  >
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          size="small"
+                          checked={showClosedCourts}
+                          onChange={(e) => setShowClosedCourts(e.target.checked)}
+                          sx={{ "& .MuiSwitch-input": { left: 0, width: "100%" } }}
+                        />
+                      }
+                      label={t("calendar.showClosedCourts")}
+                      sx={{ m: 0 }}
+                    />
+                    {viewToggle}
+                  </Stack>
+                </Stack>
+
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  useFlexGap
+                  sx={{ alignItems: "center", flexWrap: "wrap" }}
+                >
+                  <Tooltip title={t("calendar.previousDay")}>
+                    <IconButton
+                      aria-label={t("calendar.previousDay")}
+                      onClick={() => shiftDays(-1)}
+                      sx={{
+                        width: 38,
+                        height: 38,
+                        border: "1px solid",
+                        borderColor: "divider",
+                        borderRadius: 1.5,
+                      }}
+                    >
+                      <ChevronLeftIcon />
+                    </IconButton>
+                  </Tooltip>
+                  <DatePicker
+                    label={t("common.date")}
+                    value={currentDayjs}
+                    onChange={handleDateChange}
+                    format="DD.MM.YYYY"
+                    slotProps={{
+                      textField: {
+                        size: "small",
+                        sx: { width: 170 },
+                      },
+                    }}
+                  />
+                  <Tooltip title={t("calendar.nextDay")}>
+                    <IconButton
+                      aria-label={t("calendar.nextDay")}
+                      onClick={() => shiftDays(1)}
+                      sx={{
+                        width: 38,
+                        height: 38,
+                        border: "1px solid",
+                        borderColor: "divider",
+                        borderRadius: 1.5,
+                      }}
+                    >
+                      <ChevronRightIcon />
+                    </IconButton>
+                  </Tooltip>
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    size="small"
+                    startIcon={<TodayIcon aria-hidden="true" />}
+                    onClick={() => setDateParam(getHelsinkiTodayStr())}
+                    sx={{ minHeight: 38 }}
+                  >
+                    {t("common.today")}
+                  </Button>
+                  <Chip
+                    label={weekdayLabel}
+                    size="small"
+                    variant="outlined"
+                    sx={{ fontWeight: 600 }}
+                  />
+                  <Box sx={{ ml: "auto" }}>{legendStrip}</Box>
+                </Stack>
+
+                {categoryPillsStrip}
+              </Box>
+            )}
+
+            {/* Availability Strip + Active View (Slot Finder or Court Grid) */}
+            {mainScheduleContent}
+          </Box>
+        </Box>
+      </Card>
+
+      {/* Mobile Options Popover (DatePicker, Show Closed, Today, Legend) */}
+      <Popover
+        open={optionsPopoverOpen}
+        anchorEl={optionsAnchorEl}
+        onClose={() => setOptionsAnchorEl(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        slotProps={{
+          paper: {
+            sx: {
+              width: 280,
+              maxWidth: "calc(100vw - 24px)",
+              p: 2,
+              borderRadius: 2,
+            },
+          },
+        }}
+      >
+        <Stack spacing={2}>
+          <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {t("common.options")}
+            </Typography>
+            <IconButton
+              size="small"
+              aria-label={t("common.close")}
+              onClick={() => setOptionsAnchorEl(null)}
             >
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<TodayIcon aria-hidden="true" />}
-                onClick={() => setDateParam(getHelsinkiTodayStr())}
-                sx={{ minHeight: 40 }}
-              >
-                {t("common.today")}
-              </Button>
-              <Chip label={weekdayLabel} size="small" variant="outlined" sx={{ fontWeight: 600 }} />
-            </Stack>
+              <CloseIcon fontSize="small" />
+            </IconButton>
           </Stack>
+
+          <DatePicker
+            label={t("common.date")}
+            value={currentDayjs}
+            onChange={(val) => {
+              handleDateChange(val);
+              setOptionsAnchorEl(null);
+            }}
+            format="DD.MM.YYYY"
+            slotProps={{
+              textField: { size: "small", fullWidth: true },
+            }}
+          />
+
+          <Button
+            type="button"
+            variant="outlined"
+            size="small"
+            fullWidth
+            startIcon={<TodayIcon aria-hidden="true" />}
+            onClick={() => {
+              setDateParam(getHelsinkiTodayStr());
+              setOptionsAnchorEl(null);
+            }}
+          >
+            {t("common.today")}
+          </Button>
+
+          <Divider />
 
           <FormControlLabel
             control={
@@ -495,301 +1124,53 @@ export function CalendarPage() {
               />
             }
             label={t("calendar.showClosedCourts")}
-            sx={{ ml: { xs: 0, md: "auto" }, mr: 0 }}
+            sx={{ mx: 0, justifyContent: "space-between", flexDirection: "row-reverse" }}
           />
-        </Stack>
 
-        {courtsLoading || loading ? (
-          <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress aria-label={t("common.loading")} />
-          </Box>
-        ) : groupCourts.length === 0 ? (
-          <Alert severity="info">{t("court.noCourts")}</Alert>
-        ) : filteredCourts.length === 0 ? (
-          <Alert severity="info">{t("calendar.allCourtsClosed")}</Alert>
-        ) : grid.length === 0 ? (
-          <Alert severity="info">{t("errors.court_unavailable")}</Alert>
-        ) : (
-          <TableContainer
-            sx={{
-              border: "1px solid",
-              borderColor: "divider",
+          <Divider />
+
+          <Box
+            sx={(th) => ({
+              p: 1,
               borderRadius: 1.5,
-              overflow: "auto",
-              maxHeight: { xs: "calc(100dvh - 104px)", md: "calc(100dvh - 220px)" },
-              minHeight: 340,
-            }}
+              bgcolor: alpha(th.palette.text.primary, th.palette.mode === "dark" ? 0.05 : 0.03),
+            })}
           >
-            <Table
-              stickyHeader
-              size="small"
-              aria-label={t("calendar.scheduleForDate", {
-                date: `${weekdayLabel} ${formattedDate}`,
-              })}
-              sx={{ minWidth: tableMinWidth, width: "100%", tableLayout: "fixed" }}
-            >
-              <TableHead>
-                <TableRow>
-                  <TableCell
-                    component="th"
-                    scope="col"
-                    sx={(theme) => ({
-                      width: TIME_COL_WIDTH,
-                      fontWeight: 700,
-                      textAlign: "center",
-                      position: "sticky",
-                      left: 0,
-                      top: 0,
-                      zIndex: 4,
-                      bgcolor: theme.palette.mode === "dark" ? "#242a32" : theme.palette.grey[100],
-                      borderRight: "1px solid",
-                      borderColor: "divider",
-                      py: 1.25,
-                      px: 1,
-                    })}
-                  >
-                    {t("common.time")}
-                  </TableCell>
-                  {filteredCourts.map((court) => {
-                    const isClosed = closedCourtIds.has(court._id);
-                    return (
-                      <TableCell
-                        key={court._id}
-                        component="th"
-                        scope="col"
-                        sx={(theme) => ({
-                          minWidth: MIN_COURT_COL_WIDTH,
-                          fontWeight: 700,
-                          textAlign: "center",
-                          bgcolor:
-                            theme.palette.mode === "dark" ? "#242a32" : theme.palette.grey[100],
-                          borderRight: "1px solid",
-                          borderColor: "divider",
-                          "&:last-of-type": { borderRight: "none" },
-                          py: 1.25,
-                          px: 1,
-                          lineHeight: 1.25,
-                          overflowWrap: "break-word",
-                        })}
-                      >
-                        <Stack
-                          direction="row"
-                          spacing={0.5}
-                          useFlexGap
-                          sx={{
-                            justifyContent: "center",
-                            alignItems: "center",
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <span>{court.name}</span>
-                          {isClosed && (
-                            <Chip
-                              label={t("calendar.closed")}
-                              size="small"
-                              color="warning"
-                              sx={{ height: 20, fontSize: "0.7rem" }}
-                            />
-                          )}
-                        </Stack>
-                      </TableCell>
-                    );
-                  })}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {grid.map((row) => {
-                  const isFullHour = row.time % 60 === 0;
-                  const isHalfHour = !isFullHour;
-                  const timeLabel = intToTime(row.time);
-                  return (
-                    <TableRow key={row.time}>
-                      <TableCell
-                        component="th"
-                        scope="row"
-                        sx={(theme) => ({
-                          py: 0.4,
-                          px: 1,
-                          textAlign: "center",
-                          fontWeight: 600,
-                          fontSize: "0.82rem",
-                          color: "text.primary",
-                          position: "sticky",
-                          left: 0,
-                          zIndex: 2,
-                          bgcolor:
-                            theme.palette.mode === "dark" ? "#20252c" : theme.palette.grey[50],
-                          borderRight: "1px solid",
-                          borderRightColor: "divider",
-                          borderBottom: isHalfHour ? "1px solid" : "1px dashed",
-                          borderBottomColor: isHalfHour
-                            ? theme.palette.mode === "dark"
-                              ? alpha(theme.palette.common.white, 0.24)
-                              : theme.palette.grey[400]
-                            : theme.palette.divider,
-                        })}
-                      >
-                        {isFullHour ? (
-                          timeLabel
-                        ) : (
-                          <Box component="span" sx={VISUALLY_HIDDEN_SX}>
-                            {timeLabel}
-                          </Box>
-                        )}
-                      </TableCell>
-                      {row.cells.map((cell, idx) => {
-                        const court = filteredCourts[idx];
-                        const bookingText =
-                          cell.kind === "booked" ? cell.booking.title || t("calendar.booked") : "";
+            {legendStrip}
+          </Box>
+        </Stack>
+      </Popover>
 
-                        return (
-                          <TableCell
-                            key={court._id}
-                            sx={(theme) => {
-                              let bgcolor = theme.palette.background.paper;
-                              if (cell.kind === "unavailable") {
-                                bgcolor =
-                                  theme.palette.mode === "dark"
-                                    ? alpha(theme.palette.common.white, 0.06)
-                                    : theme.palette.grey[200];
-                              } else if (cell.kind === "booked") {
-                                bgcolor = alpha(
-                                  theme.palette.primary.main,
-                                  theme.palette.mode === "dark" ? 0.24 : 0.1,
-                                );
-                              }
+      {/* In-Place Quick-Book Dialog with Fallback to Full BookPage */}
+      <QuickBookDialog
+        key={
+          quickBookTarget
+            ? `${quickBookTarget.court._id}-${dateStr}-${quickBookTarget.timeBegin}`
+            : "closed"
+        }
+        open={quickBookTarget !== null}
+        court={quickBookTarget?.court ?? null}
+        dateStr={dateStr}
+        timeBegin={quickBookTarget?.timeBegin ?? 0}
+        preferredDuration={minDuration}
+        bookings={bookings}
+        isCourtClosed={quickBookTarget !== null && closedCourtIds.has(quickBookTarget.court._id)}
+        returnTo={returnTo}
+        onClose={() => setQuickBookTarget(null)}
+        onBooked={handleQuickBooked}
+      />
 
-                              return {
-                                p: 0,
-                                height: { xs: 38, md: 30 },
-                                textAlign: "center",
-                                fontSize: "0.85rem",
-                                bgcolor,
-                                borderRight: "1px solid",
-                                borderRightColor: "divider",
-                                borderBottom: isHalfHour ? "1px solid" : "1px dashed",
-                                borderBottomColor: isHalfHour
-                                  ? theme.palette.mode === "dark"
-                                    ? alpha(theme.palette.common.white, 0.24)
-                                    : theme.palette.grey[400]
-                                  : theme.palette.divider,
-                                "&:last-of-type": { borderRight: "none" },
-                                ...(cell.kind === "bookable"
-                                  ? {
-                                      transition: "background-color 120ms ease",
-                                      "&:hover": {
-                                        bgcolor: alpha(
-                                          theme.palette.secondary.main,
-                                          theme.palette.mode === "dark" ? 0.22 : 0.09,
-                                        ),
-                                      },
-                                    }
-                                  : {}),
-                              };
-                            }}
-                          >
-                            {cell.kind === "bookable" && (
-                              <MuiLink
-                                component={RouterLink}
-                                to={`/book/${cell.courtId}/${dateStr}/${row.time}`}
-                                state={{ returnTo }}
-                                underline="hover"
-                                sx={(theme) => ({
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  width: "100%",
-                                  minWidth: 0,
-                                  minHeight: { xs: 38, md: 30 },
-                                  px: 0.75,
-                                  color:
-                                    theme.palette.mode === "dark"
-                                      ? theme.palette.primary.light
-                                      : theme.palette.primary.dark,
-                                  fontWeight: 500,
-                                })}
-                              >
-                                {t("calendar.book")}
-                              </MuiLink>
-                            )}
-                            {cell.kind === "booked" &&
-                              (cell.booking.username ? (
-                                <MuiLink
-                                  component={RouterLink}
-                                  to={`/edit-booking/${cell.booking._id}`}
-                                  state={{ returnTo }}
-                                  underline="hover"
-                                  title={bookingText}
-                                  sx={(theme) => ({
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    width: "100%",
-                                    minWidth: 0,
-                                    minHeight: { xs: 38, md: 30 },
-                                    px: 0.75,
-                                    fontWeight: 600,
-                                    color:
-                                      theme.palette.mode === "dark"
-                                        ? theme.palette.primary.light
-                                        : theme.palette.primary.dark,
-                                  })}
-                                >
-                                  <Box
-                                    component="span"
-                                    sx={{
-                                      minWidth: 0,
-                                      maxWidth: "100%",
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
-                                    }}
-                                  >
-                                    {bookingText}
-                                  </Box>
-                                </MuiLink>
-                              ) : (
-                                <Typography
-                                  component="span"
-                                  title={bookingText}
-                                  sx={{
-                                    fontStyle: "italic",
-                                    fontSize: "0.8rem",
-                                    color: "text.secondary",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    width: "100%",
-                                    minWidth: 0,
-                                    minHeight: { xs: 38, md: 30 },
-                                    px: 0.75,
-                                  }}
-                                >
-                                  <Box
-                                    component="span"
-                                    sx={{
-                                      minWidth: 0,
-                                      maxWidth: "100%",
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
-                                    }}
-                                  >
-                                    {bookingText}
-                                  </Box>
-                                </Typography>
-                              ))}
-                          </TableCell>
-                        );
-                      })}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </CardContent>
-    </Card>
+      {/* Quick-Book Success Confirmation Toast */}
+      <Snackbar
+        open={bookingSuccessOpen}
+        autoHideDuration={4000}
+        onClose={() => setBookingSuccessOpen(false)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert severity="success" variant="filled" onClose={() => setBookingSuccessOpen(false)}>
+          {t("booking.bookingSuccess")}
+        </Alert>
+      </Snackbar>
+    </>
   );
 }

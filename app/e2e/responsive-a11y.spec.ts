@@ -137,18 +137,44 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
     await page.setViewportSize({ width: 375, height: 812 });
 
     await page.goto("/calendar");
+    await expect(page.getByRole("heading", { level: 1, name: "Kalenteri" })).toBeVisible();
+
+    // Portrait phones default to Slot Finder; switch to Grid view to verify sticky time axis.
+    await page.getByRole("button", { name: "Ruudukko" }).click();
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toBeVisible();
 
-    const tableContainer = page.locator(".MuiTableContainer-root");
+    const gridContainer = page.locator('[data-calendar-grid-scroll="true"]');
     const timeHeader = page.getByRole("columnheader", { name: "Aika", exact: true });
     const beforeLeft = (await timeHeader.boundingBox())?.x ?? -1;
 
-    await tableContainer.evaluate((el) => {
+    await gridContainer.evaluate((el) => {
       el.scrollLeft = 400;
     });
 
     const afterLeft = (await timeHeader.boundingBox())?.x ?? -1;
     expect(Math.abs(afterLeft - beforeLeft)).toBeLessThanOrEqual(2);
+
+    errors.expectClean();
+  });
+
+  test("renders compact single-row calendar layout on 844x390 landscape smartphones", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+    await page.setViewportSize({ width: 844, height: 390 });
+
+    await page.goto("/calendar");
+    await expect(page.getByRole("heading", { level: 1, name: "Kalenteri" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toBeVisible();
+
+    const audit = await page.evaluate(() => {
+      const overflow = document.documentElement.scrollWidth - window.innerWidth;
+      const grid = document.querySelector('[data-calendar-grid-scroll="true"]');
+      const gridHeight = grid ? Math.round(grid.getBoundingClientRect().height) : 0;
+      return { overflow, gridHeight };
+    });
+    expect(audit.overflow).toBeLessThanOrEqual(1);
+    expect(audit.gridHeight).toBeGreaterThanOrEqual(180);
 
     errors.expectClean();
   });
@@ -191,14 +217,20 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
     await loginAs(page, "admin", "admin123");
     await expect(page).toHaveURL(/\/calendar$/);
 
-    // Calendar: every control outside the scrollable table must fit inside the Card without clipping.
+    // Calendar: every control outside intentional scroll strips must fit inside the Card without clipping.
     const calendarAudit = await page.evaluate(() => {
       const card = document.querySelector("main .MuiCard-root");
       const cardRect = card ? card.getBoundingClientRect() : null;
       const clipped: string[] = [];
       if (card && cardRect) {
         for (const el of card.querySelectorAll("button, input, [role='combobox'], .MuiChip-root")) {
-          if (el.closest(".MuiTableContainer-root")) continue;
+          if (
+            el.closest(
+              '.MuiTableContainer-root, [data-calendar-grid-scroll="true"], [data-horizontal-scroll="true"]',
+            )
+          ) {
+            continue;
+          }
           const style = getComputedStyle(el);
           if (style.display === "none" || style.visibility === "hidden") continue;
           const r = el.getBoundingClientRect();

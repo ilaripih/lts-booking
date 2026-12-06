@@ -359,7 +359,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           borderBottom: `1px solid ${alpha(theme.palette.primary.contrastText, 0.14)}`,
         })}
       >
-        <Toolbar sx={{ gap: 1 }}>
+        <Toolbar
+          sx={{
+            gap: 1,
+            "@media (max-height: 500px) and (orientation: landscape)": {
+              minHeight: 42,
+              px: 1.5,
+            },
+          }}
+        >
           <IconButton
             color="inherit"
             aria-label={t("nav.menu")}
@@ -492,7 +500,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           flexDirection: "column",
         }}
       >
-        <Toolbar />
+        <Toolbar
+          sx={{
+            "@media (max-height: 500px) and (orientation: landscape)": {
+              minHeight: 42,
+            },
+          }}
+        />
         <Box
           component="main"
           id="main-content"
@@ -503,6 +517,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             maxWidth: 1600,
             mx: "auto",
             p: { xs: 1.5, sm: 3 },
+            "@media (max-height: 500px) and (orientation: landscape)": {
+              px: 1,
+              py: 0.75,
+            },
             "&:focus": {
               outline: "none",
             },
