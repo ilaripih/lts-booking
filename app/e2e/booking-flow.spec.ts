@@ -16,9 +16,13 @@ test.describe("Calendar & Booking Flow", () => {
     await expect(page.getByText("Matti Meikäläinen")).toHaveCount(0);
     await expect(page.getByText("Liisa Virtanen")).toHaveCount(0);
 
-    await page.getByRole("combobox", { name: "Kategoria" }).click();
-    await page.getByRole("option", { name: "Padel" }).click();
+    await page.getByRole("button", { name: /^Padel\b/ }).click();
 
+    await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
+
+    // Navigating back to /calendar remembers the user's last selected category ("Padel").
+    await page.goto("/calendar");
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
 
@@ -46,24 +50,30 @@ test.describe("Calendar & Booking Flow", () => {
     await nextDayBtn.click();
     await nextDayBtn.click();
 
-    await page.getByRole("combobox", { name: "Kategoria" }).click();
-    await page.getByRole("option", { name: "Padel" }).click();
+    await page.getByRole("button", { name: /^Padel\b/ }).click();
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/calendar\?date=\d{4}-\d{2}-\d{2}&group=Padel$/);
     const filteredCalendarUrl = page.url();
 
-    const firstBookLink = page.getByRole("link", { name: "varaa" }).first();
-    await expect(firstBookLink).toBeVisible();
-    await firstBookLink.click();
+    // Verify Slot Finder toggle works and switch back to Grid.
+    await page.getByRole("button", { name: "Vapaat ajat" }).click();
+    await expect(page.getByRole("button", { name: /^Varaa Padel 1 klo / }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Ruudukko" }).click();
+    await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
 
-    await expect(page).toHaveURL(/\/book\/.+\/\d{4}-\d{2}-\d{2}\/\d+$/);
-    await page.getByLabel("Lisätiedot").fill("Playwright E2E testivaraus");
-    await page.getByRole("button", { name: "Tallenna" }).click();
+    // Open Book dialog, adjust duration with Hours & Minutes setter, and book directly in place.
+    const firstSlotBtn = page.getByRole("button", { name: /^Varaa Padel 1 klo / }).first();
+    await expect(firstSlotBtn).toBeVisible();
+    await firstSlotBtn.click();
+
+    const bookDialog = page.getByRole("dialog");
+    await expect(bookDialog).toBeVisible();
+    await bookDialog.getByRole("button", { name: "30 min" }).click();
+    await bookDialog.getByLabel("Lisätiedot").fill("Playwright E2E testivaraus");
+    await bookDialog.getByRole("button", { name: "Varaa kohde" }).click();
+    await expect(bookDialog).toBeHidden();
     await expect(page.getByText("Varaus tehtiin onnistuneesti")).toBeVisible();
-
-    // Closing the booking page returns to the exact same calendar day and category filter.
-    await page.getByRole("button", { name: "Sulje" }).click();
     await expect(page).toHaveURL(filteredCalendarUrl);
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();

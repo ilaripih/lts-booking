@@ -112,14 +112,14 @@ describe("LoginPage", () => {
     renderWithProviders(
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/book/:courtId/:date/:timeBegin" element={<RedirectTarget />} />
+        <Route path="/edit-booking/:bookingId" element={<RedirectTarget />} />
       </Routes>,
       {
         initialEntries: [
           {
             pathname: "/login",
             state: {
-              from: "/book/c2/2026-12-05/600",
+              from: "/edit-booking/b1",
               fromState: { returnTo: "/calendar?date=2026-12-05&group=Padel" },
             },
           },
@@ -132,7 +132,7 @@ describe("LoginPage", () => {
     await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
 
     expect(await screen.findByTestId("redirect-target")).toHaveTextContent(
-      "/book/c2/2026-12-05/600|/calendar?date=2026-12-05&group=Padel",
+      "/edit-booking/b1|/calendar?date=2026-12-05&group=Padel",
     );
   });
 
