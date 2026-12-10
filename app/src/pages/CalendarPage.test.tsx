@@ -6,7 +6,6 @@ import { api } from "../api/client";
 import { renderWithProviders } from "../test/renderWithProviders";
 import type { Court, SessionUser } from "../types/api";
 import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
-import { BookPage } from "./BookPage";
 import { CalendarPage } from "./CalendarPage";
 import { EditBookingPage } from "./EditBookingPage";
 
@@ -125,7 +124,7 @@ describe("CalendarPage", () => {
     expect(screen.queryByRole("columnheader", { name: "Kenttä 1" })).not.toBeInTheDocument();
   });
 
-  it("supports toggling between Grid and Slot Finder views and quick-booking in place", async () => {
+  it("supports toggling between Grid and Slot Finder views, setting desired duration via popover, and booking in place", async () => {
     const futureDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(2, "day"));
     vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
     const getBookingsSpy = vi.spyOn(api, "getBookings").mockResolvedValue([]);
@@ -144,18 +143,22 @@ describe("CalendarPage", () => {
 
     expect(await screen.findByRole("columnheader", { name: "Kenttä 1" })).toBeInTheDocument();
 
+    // Adjust Desired Duration via the Hours & Minutes popover (1h -> 1h 30min).
+    await user.click(screen.getByRole("button", { name: "Toivottu kesto: 1h" }));
+    await user.click(screen.getByRole("button", { name: "30 min" }));
+    await user.keyboard("{Escape}");
+
     // Switch to Slot Finder view ("Vapaat ajat").
     await user.click(screen.getByRole("button", { name: "Vapaat ajat" }));
     expect(screen.queryByRole("columnheader", { name: "Kenttä 1" })).not.toBeInTheDocument();
 
-    // Open Quick-Book dialog by clicking Kenttä 1 at 10:00.
+    // Open Book dialog by clicking Kenttä 1 at 10:00 -> inherits 1h 30min preferred duration.
     await user.click(screen.getByRole("button", { name: "Varaa Kenttä 1 klo 10:00" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Pikavaraus")).toBeInTheDocument();
+    expect(within(dialog).getByText("Varaa")).toBeInTheDocument();
     expect(within(dialog).getByText("Kovapintainen sisäkenttä.")).toBeInTheDocument();
+    expect(within(dialog).getByText("10:00 – 11:30")).toBeInTheDocument();
 
-    // Select 1h 30min duration and submit directly in-place.
-    await user.click(within(dialog).getByRole("button", { name: "1h 30min" }));
     getBookingsSpy.mockClear();
     await user.click(within(dialog).getByRole("button", { name: "Varaa kohde" }));
 
@@ -175,7 +178,7 @@ describe("CalendarPage", () => {
     });
   });
 
-  it("opens BookPage via Quick-Book fallback link and returns to the same date and category after closing BookPage and EditBookingPage", async () => {
+  it("auto-opens Book dialog from post-login bookCourt/bookTime query params and returns to same date and category after EditBookingPage", async () => {
     const futureDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(2, "day"));
     const futureBooking = {
       _id: "b-future",
@@ -203,48 +206,28 @@ describe("CalendarPage", () => {
     renderWithProviders(
       <Routes>
         <Route path="/calendar" element={<CalendarPage />} />
-        <Route path="/book/:courtId/:date/:timeBegin" element={<BookPage />} />
         <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
       </Routes>,
       {
-        initialEntries: ["/calendar"],
+        initialEntries: [`/calendar?date=${futureDate}&group=Padel&bookCourt=c2&bookTime=660`],
         appContext: { courts: COURTS, courtsLoading: false, user: MEMBER_USER },
       },
     );
 
-    expect(await screen.findByRole("columnheader", { name: "Kenttä 1" })).toBeInTheDocument();
-
-    // Advance 2 days and filter to Padel.
-    await user.click(screen.getByRole("button", { name: "Seuraava päivä" }));
-    await user.click(screen.getByRole("button", { name: "Seuraava päivä" }));
-    await user.click(screen.getByRole("button", { name: /^Padel\b/ }));
-
-    expect(await screen.findByRole("link", { name: "Matti Meikäläinen" })).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Kenttä 1" })).not.toBeInTheDocument();
-
-    // 1. Open Quick-Book dialog, follow "Lisäasetukset" fallback to BookPage, then click "Sulje".
-    await user.click(screen.getByRole("button", { name: "Varaa Padel 1 klo 11:00" }));
+    // Arriving with bookCourt & bookTime opens Book dialog automatically on Padel 1 at 11:00.
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("link", { name: "Lisäasetukset" }));
+    expect(within(dialog).getByText("Padel 1")).toBeInTheDocument();
+    expect(within(dialog).getByText("11:00 – 12:00")).toBeInTheDocument();
+    // Full-hours-only court hides minutes control in Book dialog.
+    expect(within(dialog).queryByRole("group", { name: "Minuutit" })).not.toBeInTheDocument();
 
-    expect(await screen.findByRole("heading", { name: "Varaa kohde" })).toBeInTheDocument();
-    getBookingsSpy.mockClear();
-
-    await user.click(screen.getByRole("button", { name: "Sulje" }));
-
-    expect(await screen.findByRole("heading", { name: "Kalenteri" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Peruuta" }));
     await waitFor(() => {
-      expect(getBookingsSpy).toHaveBeenCalledWith({
-        date_begin: futureDate,
-        date_end: futureDate,
-        recurring: true,
-      });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
-    expect(await screen.findByRole("columnheader", { name: "Padel 1" })).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Kenttä 1" })).not.toBeInTheDocument();
 
-    // 2. Open EditBookingPage from the filtered future calendar, then click "Sulje".
-    await user.click(screen.getByRole("link", { name: "Matti Meikäläinen" }));
+    // Open EditBookingPage from the filtered future calendar, then click "Sulje".
+    await user.click(await screen.findByRole("link", { name: "Matti Meikäläinen" }));
     expect(await screen.findByRole("heading", { name: "Varauksen tiedot" })).toBeInTheDocument();
     getBookingsSpy.mockClear();
 
@@ -337,27 +320,5 @@ describe("CalendarPage", () => {
     expect(
       await screen.findByText("Kaikki kohteet ovat suljettuina tänä päivänä."),
     ).toBeInTheDocument();
-  });
-
-  it("prompts unauthenticated visitors to log in from Quick-Book dialog", async () => {
-    const futureDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(2, "day"));
-    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
-    vi.spyOn(api, "getBookings").mockResolvedValue([]);
-
-    const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<CalendarPage />} />
-      </Routes>,
-      {
-        initialEntries: [`/calendar?date=${futureDate}`],
-        appContext: { courts: COURTS, courtsLoading: false, user: null },
-      },
-    );
-
-    await user.click(await screen.findByRole("button", { name: "Varaa Kenttä 1 klo 10:00" }));
-    const dialog = await screen.findByRole("dialog");
-    const loginLink = within(dialog).getByRole("link", { name: "Kirjaudu sisään varataksesi" });
-    expect(loginLink).toHaveAttribute("href", `/book/c1/${futureDate}/600`);
   });
 });

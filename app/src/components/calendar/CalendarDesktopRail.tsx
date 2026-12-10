@@ -2,7 +2,6 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import {
   Box,
-  Button,
   ButtonBase,
   Divider,
   FormControlLabel,
@@ -27,7 +26,7 @@ import {
   intToTime,
   parseDateStr,
 } from "../../utils/dateTime";
-import { DURATION_PRESETS } from "./CalendarAvailabilityStrip";
+import { DurationSetter, FILTER_DURATION_OPTIONS } from "./DurationSetter";
 
 export interface CategorySummary {
   value: string;
@@ -299,7 +298,7 @@ export function CalendarDesktopRail({
                         "&:hover": {
                           bgcolor: selected
                             ? alpha(theme.palette.primary.main, isDark ? 0.3 : 0.14)
-                            : alpha(theme.palette.action.hover, 0.7),
+                            : theme.palette.action.hover,
                         },
                       };
                     }}
@@ -338,45 +337,44 @@ export function CalendarDesktopRail({
 
       <Divider />
 
-      {/* Desired Duration Filter */}
+      {/* Desired Duration Filter (Hours & Minutes Setter, 30min–4h) */}
       <Box>
-        <Typography
-          variant="overline"
-          sx={{
-            display: "block",
-            fontWeight: 700,
-            color: "text.secondary",
-            lineHeight: 1.4,
-            mb: 0.75,
-          }}
+        <Stack
+          direction="row"
+          sx={{ alignItems: "center", justifyContent: "space-between", mb: 0.75 }}
         >
-          {t("calendar.desiredDuration")}
-        </Typography>
-        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 0.75 }}>
-          {DURATION_PRESETS.map((dur) => {
-            const active = minDuration === dur;
-            return (
-              <Button
-                key={dur}
-                type="button"
-                size="small"
-                variant={active ? "contained" : "outlined"}
-                color={active ? "secondary" : "inherit"}
-                aria-pressed={active}
-                onClick={() => onChangeDuration(dur)}
-                sx={{
-                  minWidth: 0,
-                  px: 0.75,
-                  minHeight: 34,
-                  fontSize: "0.76rem",
-                  borderColor: active ? undefined : "divider",
-                }}
-              >
-                {intToDuration(dur)}
-              </Button>
-            );
-          })}
-        </Box>
+          <Typography
+            variant="overline"
+            sx={{
+              display: "block",
+              fontWeight: 700,
+              color: "text.secondary",
+              lineHeight: 1.4,
+            }}
+          >
+            {t("calendar.desiredDuration")}
+          </Typography>
+          <Typography
+            variant="caption"
+            sx={(theme) => ({
+              fontWeight: 700,
+              fontVariantNumeric: "tabular-nums",
+              color:
+                theme.palette.mode === "dark"
+                  ? theme.palette.secondary.light
+                  : theme.palette.secondary.dark,
+            })}
+          >
+            {intToDuration(minDuration)}
+          </Typography>
+        </Stack>
+        <DurationSetter
+          value={minDuration}
+          allowedDurations={FILTER_DURATION_OPTIONS}
+          compact
+          accentColor="secondary"
+          onChange={onChangeDuration}
+        />
       </Box>
 
       {/* Show Closed Courts Toggle */}

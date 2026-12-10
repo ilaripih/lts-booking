@@ -62,22 +62,18 @@ test.describe("Calendar & Booking Flow", () => {
     await page.getByRole("button", { name: "Ruudukko" }).click();
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
 
-    // Open Quick-Book dialog and follow the fallback link to the full BookPage.
+    // Open Book dialog, adjust duration with Hours & Minutes setter, and book directly in place.
     const firstSlotBtn = page.getByRole("button", { name: /^Varaa Padel 1 klo / }).first();
     await expect(firstSlotBtn).toBeVisible();
     await firstSlotBtn.click();
 
-    const quickDialog = page.getByRole("dialog");
-    await expect(quickDialog).toBeVisible();
-    await quickDialog.getByRole("link", { name: "Lisäasetukset" }).click();
-
-    await expect(page).toHaveURL(/\/book\/.+\/\d{4}-\d{2}-\d{2}\/\d+$/);
-    await page.getByLabel("Lisätiedot").fill("Playwright E2E testivaraus");
-    await page.getByRole("button", { name: "Tallenna" }).click();
+    const bookDialog = page.getByRole("dialog");
+    await expect(bookDialog).toBeVisible();
+    await bookDialog.getByRole("button", { name: "30 min" }).click();
+    await bookDialog.getByLabel("Lisätiedot").fill("Playwright E2E testivaraus");
+    await bookDialog.getByRole("button", { name: "Varaa kohde" }).click();
+    await expect(bookDialog).toBeHidden();
     await expect(page.getByText("Varaus tehtiin onnistuneesti")).toBeVisible();
-
-    // Closing the booking page returns to the exact same calendar day and category filter.
-    await page.getByRole("button", { name: "Sulje" }).click();
     await expect(page).toHaveURL(filteredCalendarUrl);
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();

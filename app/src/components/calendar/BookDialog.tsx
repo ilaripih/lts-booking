@@ -1,7 +1,6 @@
 import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
 import LoginIcon from "@mui/icons-material/Login";
-import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import {
   Alert,
   Box,
@@ -11,8 +10,10 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   IconButton,
   Stack,
+  Switch,
   TextField,
   Typography,
   useMediaQuery,
@@ -26,9 +27,10 @@ import { useApp } from "../../context/AppContext";
 import { translateError } from "../../i18n";
 import type { Booking, Court } from "../../types/api";
 import { computeDurationOptions } from "../../utils/calendarSchedule";
-import { formatDateFi, intToTime } from "../../utils/dateTime";
+import { formatDateFi, intToDuration, intToTime } from "../../utils/dateTime";
+import { DurationSetter } from "./DurationSetter";
 
-export interface QuickBookDialogProps {
+export interface BookDialogProps {
   open: boolean;
   court: Court | null;
   dateStr: string;
@@ -41,7 +43,15 @@ export interface QuickBookDialogProps {
   onBooked: () => void;
 }
 
-export function QuickBookDialog({
+function buildLoginReturnUrl(returnTo: string, courtId: string, timeBegin: number): string {
+  const [pathname, existingQuery = ""] = returnTo.split("?");
+  const params = new URLSearchParams(existingQuery);
+  params.set("bookCourt", courtId);
+  params.set("bookTime", String(timeBegin));
+  return `${pathname}?${params.toString()}`;
+}
+
+export function BookDialog({
   open,
   court,
   dateStr,
@@ -52,13 +62,15 @@ export function QuickBookDialog({
   returnTo,
   onClose,
   onBooked,
-}: QuickBookDialogProps) {
+}: BookDialogProps) {
   const { user, isAdmin } = useApp();
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmallPhone = useMediaQuery(theme.breakpoints.down("sm"));
 
   const [selectedDuration, setSelectedDuration] = useState<number | null>(null);
+  const [title, setTitle] = useState("");
+  const [recurring, setRecurring] = useState(false);
   const [extraInfo, setExtraInfo] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -67,6 +79,8 @@ export function QuickBookDialog({
     court && dateStr && !isCourtClosed
       ? computeDurationOptions(court, dateStr, timeBegin, bookings, isAdmin)
       : [];
+
+  const allowedDurations = durationOptions.map((opt) => opt.value);
 
   const preferredMatch =
     preferredDuration !== undefined
@@ -84,7 +98,7 @@ export function QuickBookDialog({
       : (preferredMatch ?? fallbackDefault);
 
   const timeEnd = timeBegin + effectiveDuration;
-  const fullBookPath = court ? `/book/${court._id}/${dateStr}/${timeBegin}` : "/calendar";
+  const loginRedirectTo = court ? buildLoginReturnUrl(returnTo, court._id, timeBegin) : returnTo;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,8 +119,9 @@ export function QuickBookDialog({
         date: dateStr,
         time_begin: timeBegin,
         time_end: timeEnd,
-        recurring: false,
+        recurring: isAdmin ? recurring : false,
         extra_info: extraInfo.trim(),
+        ...(isAdmin && title.trim().length > 0 ? { title: title.trim() } : {}),
       });
       onBooked();
     } catch (err) {
@@ -122,7 +137,7 @@ export function QuickBookDialog({
       onClose={saving ? undefined : onClose}
       fullWidth
       maxWidth="xs"
-      aria-labelledby="quick-book-dialog-title"
+      aria-labelledby="book-dialog-title"
       slotProps={{
         paper: {
           sx: isSmallPhone
@@ -147,7 +162,7 @@ export function QuickBookDialog({
       {court && (
         <Box component="form" onSubmit={(e) => void handleSubmit(e)}>
           <DialogTitle
-            id="quick-book-dialog-title"
+            id="book-dialog-title"
             sx={{
               display: "flex",
               alignItems: "flex-start",
@@ -169,7 +184,7 @@ export function QuickBookDialog({
                       : th.palette.secondary.dark,
                 })}
               >
-                {t("calendar.quickBookTitle")}
+                {t("calendar.bookTitle")}
               </Typography>
               <Typography variant="h6" component="span" sx={{ fontWeight: 700, display: "block" }}>
                 {court.name}
@@ -191,6 +206,13 @@ export function QuickBookDialog({
                 <Typography variant="body2" color="text.secondary">
                   {formatDateFi(dateStr)}
                 </Typography>
+                {court.hour_precision && (
+                  <Chip
+                    label={t("calendar.fullHoursOnly")}
+                    size="small"
+                    sx={{ height: 22, fontSize: "0.7rem", fontWeight: 600 }}
+                  />
+                )}
               </Stack>
             </Box>
             <IconButton
@@ -242,7 +264,7 @@ export function QuickBookDialog({
                 </Typography>
               </Box>
 
-              {court.booking_text && (
+              {!isAdmin && court.booking_text && (
                 <Alert severity="info" sx={{ whiteSpace: "pre-wrap", py: 0.75 }}>
                   {court.booking_text}
                 </Alert>
@@ -257,40 +279,70 @@ export function QuickBookDialog({
               ) : (
                 <>
                   <Box>
-                    <Typography
-                      variant="body2"
-                      sx={{ fontWeight: 600, mb: 1, color: "text.secondary" }}
+                    <Stack
+                      direction="row"
+                      sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}
                     >
-                      {t("common.duration")}
-                    </Typography>
-                    <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-                      {durationOptions.map((opt) => {
-                        const selected = opt.value === effectiveDuration;
-                        return (
-                          <Button
-                            key={opt.value}
-                            type="button"
-                            size="small"
-                            variant={selected ? "contained" : "outlined"}
-                            color={selected ? "primary" : "inherit"}
-                            aria-pressed={selected}
-                            disabled={saving}
-                            onClick={() => setSelectedDuration(opt.value)}
-                            sx={{
-                              minWidth: 64,
-                              minHeight: 38,
-                              borderColor: selected ? undefined : "divider",
-                            }}
-                          >
-                            {opt.label}
-                          </Button>
-                        );
-                      })}
+                      <Typography variant="body2" sx={{ fontWeight: 600, color: "text.secondary" }}>
+                        {t("common.duration")}
+                      </Typography>
+                      <Typography
+                        variant="body2"
+                        sx={(th) => ({
+                          fontWeight: 700,
+                          fontVariantNumeric: "tabular-nums",
+                          color:
+                            th.palette.mode === "dark"
+                              ? th.palette.primary.light
+                              : th.palette.primary.dark,
+                        })}
+                      >
+                        {intToDuration(effectiveDuration)}
+                      </Typography>
                     </Stack>
+                    <DurationSetter
+                      value={effectiveDuration}
+                      allowedDurations={allowedDurations}
+                      hourOnly={court.hour_precision}
+                      accentColor="primary"
+                      disabled={saving}
+                      onChange={setSelectedDuration}
+                    />
                   </Box>
 
+                  {isAdmin && (
+                    <>
+                      <TextField
+                        id="booking-title"
+                        label={t("common.customer")}
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        size="small"
+                        fullWidth
+                        disabled={saving}
+                      />
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            size="small"
+                            checked={recurring}
+                            onChange={(e) => setRecurring(e.target.checked)}
+                            disabled={saving}
+                            sx={{ "& .MuiSwitch-input": { left: 0, width: "100%" } }}
+                          />
+                        }
+                        label={t("booking.weeklyRecurringBooking")}
+                        sx={{
+                          mx: 0,
+                          justifyContent: "space-between",
+                          flexDirection: "row-reverse",
+                        }}
+                      />
+                    </>
+                  )}
+
                   <TextField
-                    id="quick-book-extra-info"
+                    id="booking-extra-info"
                     label={t("common.extraInfo")}
                     value={extraInfo}
                     onChange={(e) => setExtraInfo(e.target.value)}
@@ -305,43 +357,21 @@ export function QuickBookDialog({
             </Stack>
           </DialogContent>
 
-          <DialogActions
-            sx={{
-              px: 2.5,
-              py: 1.5,
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-              gap: 1,
-            }}
-          >
+          <DialogActions sx={{ px: 2.5, py: 1.5, gap: 1 }}>
             {user ? (
               <>
-                <Button
-                  component={RouterLink}
-                  to={fullBookPath}
-                  state={{ returnTo }}
-                  size="small"
-                  variant="text"
-                  endIcon={<OpenInNewIcon fontSize="small" aria-hidden="true" />}
-                  disabled={saving}
-                  sx={{ mr: "auto" }}
-                >
-                  {isAdmin ? t("calendar.adminOptions") : t("calendar.moreOptions")}
+                <Button type="button" variant="outlined" onClick={onClose} disabled={saving}>
+                  {t("common.cancel")}
                 </Button>
-                <Stack direction="row" spacing={1}>
-                  <Button type="button" variant="outlined" onClick={onClose} disabled={saving}>
-                    {t("common.cancel")}
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="contained"
-                    color="secondary"
-                    startIcon={<CheckIcon aria-hidden="true" />}
-                    disabled={saving || durationOptions.length === 0}
-                  >
-                    {t("booking.bookCourt")}
-                  </Button>
-                </Stack>
+                <Button
+                  type="submit"
+                  variant="contained"
+                  color="secondary"
+                  startIcon={<CheckIcon aria-hidden="true" />}
+                  disabled={saving || durationOptions.length === 0}
+                >
+                  {t("booking.bookCourt")}
+                </Button>
               </>
             ) : (
               <>
@@ -350,8 +380,8 @@ export function QuickBookDialog({
                 </Button>
                 <Button
                   component={RouterLink}
-                  to={fullBookPath}
-                  state={{ returnTo }}
+                  to="/login"
+                  state={{ from: loginRedirectTo }}
                   variant="contained"
                   startIcon={<LoginIcon aria-hidden="true" />}
                 >

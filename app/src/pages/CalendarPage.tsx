@@ -37,6 +37,7 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
+import { BookDialog } from "../components/calendar/BookDialog";
 import { CalendarAvailabilityStrip } from "../components/calendar/CalendarAvailabilityStrip";
 import {
   CalendarDesktopRail,
@@ -44,7 +45,6 @@ import {
 } from "../components/calendar/CalendarDesktopRail";
 import { CalendarGridView } from "../components/calendar/CalendarGridView";
 import { CalendarSlotFinderView } from "../components/calendar/CalendarSlotFinderView";
-import { QuickBookDialog } from "../components/calendar/QuickBookDialog";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { Booking, Court, CourtClosure } from "../types/api";
@@ -85,13 +85,13 @@ function toWeekdayKey(day: number): WeekdayKey {
   }
 }
 
-interface QuickBookTarget {
+interface BookTarget {
   court: Court;
   timeBegin: number;
 }
 
 export function CalendarPage() {
-  const { courts, courtsLoading, isAdmin } = useApp();
+  const { user, courts, courtsLoading, isAdmin } = useApp();
   const { t } = useTranslation();
   const theme = useTheme();
   const isDesktopSplit = useMediaQuery(theme.breakpoints.up("lg"));
@@ -113,7 +113,7 @@ export function CalendarPage() {
   const [minDuration, setMinDuration] = useState<number>(60);
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
   const [optionsAnchorEl, setOptionsAnchorEl] = useState<HTMLElement | null>(null);
-  const [quickBookTarget, setQuickBookTarget] = useState<QuickBookTarget | null>(null);
+  const [bookTarget, setBookTarget] = useState<BookTarget | null>(null);
   const [bookingSuccessOpen, setBookingSuccessOpen] = useState(false);
 
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -348,12 +348,38 @@ export function CalendarPage() {
     }
   }
 
-  function handleSelectSlot(court: Court, timeBegin: number) {
-    setQuickBookTarget({ court, timeBegin });
+  const urlBookCourtId = searchParams.get("bookCourt");
+  const urlBookTimeRaw = searchParams.get("bookTime");
+  const urlBookTime = urlBookTimeRaw !== null ? Number(urlBookTimeRaw) : Number.NaN;
+  const urlBookCourt =
+    user && urlBookCourtId && Number.isFinite(urlBookTime) && urlBookTime >= 0 && urlBookTime < 1440
+      ? (courtsById.get(urlBookCourtId) ?? null)
+      : null;
+
+  const activeBookTarget: BookTarget | null =
+    bookTarget ?? (urlBookCourt ? { court: urlBookCourt, timeBegin: urlBookTime } : null);
+
+  function clearPendingBookParams() {
+    if (latestParamsRef.current.has("bookCourt") || latestParamsRef.current.has("bookTime")) {
+      updateSearchParams((next) => {
+        next.delete("bookCourt");
+        next.delete("bookTime");
+      });
+    }
   }
 
-  function handleQuickBooked() {
-    setQuickBookTarget(null);
+  function handleSelectSlot(court: Court, timeBegin: number) {
+    setBookTarget({ court, timeBegin });
+  }
+
+  function handleCloseBookDialog() {
+    setBookTarget(null);
+    clearPendingBookParams();
+  }
+
+  function handleBooked() {
+    setBookTarget(null);
+    clearPendingBookParams();
     setBookingSuccessOpen(true);
     void fetchSchedule(false);
   }
@@ -1141,26 +1167,26 @@ export function CalendarPage() {
         </Stack>
       </Popover>
 
-      {/* In-Place Quick-Book Dialog with Fallback to Full BookPage */}
-      <QuickBookDialog
+      {/* Unified Book Dialog */}
+      <BookDialog
         key={
-          quickBookTarget
-            ? `${quickBookTarget.court._id}-${dateStr}-${quickBookTarget.timeBegin}`
+          activeBookTarget
+            ? `${activeBookTarget.court._id}-${dateStr}-${activeBookTarget.timeBegin}`
             : "closed"
         }
-        open={quickBookTarget !== null}
-        court={quickBookTarget?.court ?? null}
+        open={activeBookTarget !== null}
+        court={activeBookTarget?.court ?? null}
         dateStr={dateStr}
-        timeBegin={quickBookTarget?.timeBegin ?? 0}
+        timeBegin={activeBookTarget?.timeBegin ?? 0}
         preferredDuration={minDuration}
         bookings={bookings}
-        isCourtClosed={quickBookTarget !== null && closedCourtIds.has(quickBookTarget.court._id)}
+        isCourtClosed={activeBookTarget !== null && closedCourtIds.has(activeBookTarget.court._id)}
         returnTo={returnTo}
-        onClose={() => setQuickBookTarget(null)}
-        onBooked={handleQuickBooked}
+        onClose={handleCloseBookDialog}
+        onBooked={handleBooked}
       />
 
-      {/* Quick-Book Success Confirmation Toast */}
+      {/* Booking Success Confirmation Toast */}
       <Snackbar
         open={bookingSuccessOpen}
         autoHideDuration={4000}

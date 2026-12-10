@@ -10,7 +10,6 @@ import { normalizeLanguage } from "./i18n";
 import { ActivateAccountPage } from "./pages/ActivateAccountPage";
 import { AllBookingsPage } from "./pages/AllBookingsPage";
 import { AuditLogPage } from "./pages/AuditLogPage";
-import { BookPage } from "./pages/BookPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { CourtPage } from "./pages/CourtPage";
@@ -64,14 +63,6 @@ function ThemedApp() {
               <Route path="/logout" element={<LogoutPage />} />
               <Route path="/help" element={<HelpPage />} />
 
-              <Route
-                path="/book/:courtId/:date/:timeBegin"
-                element={
-                  <RequireAuth>
-                    <BookPage />
-                  </RequireAuth>
-                }
-              />
               <Route
                 path="/edit-booking/:bookingId"
                 element={
