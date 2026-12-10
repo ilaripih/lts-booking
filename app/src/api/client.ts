@@ -147,8 +147,15 @@ interface RawAuditLogsPageResponse extends Omit<AuditLogsPageResponse, "logs" | 
 
 interface RawSettings extends Omit<
   Settings,
-  "user_details" | "groups" | "system_name" | "primary_color" | "secondary_color" | "logo_version"
+  | "public_calendar"
+  | "user_details"
+  | "groups"
+  | "system_name"
+  | "primary_color"
+  | "secondary_color"
+  | "logo_version"
 > {
+  public_calendar?: boolean;
   user_details: CustomUserDetail[] | null;
   groups: string[] | null;
   system_name?: string;
@@ -248,6 +255,7 @@ export function getAuditLogsCsvUrl(
 function normalizeSettings(raw: RawSettings): Settings {
   return {
     ...raw,
+    public_calendar: raw.public_calendar ?? false,
     user_details: (raw.user_details ?? []).map((detail) => ({
       ...detail,
       options: detail.options ?? [],
@@ -338,6 +346,7 @@ export const api = {
 
   async updateSettings(payload: {
     open_registration?: boolean;
+    public_calendar?: boolean;
     user_details?: CustomUserDetail[];
     groups?: string[];
     help_text?: string;

@@ -24,6 +24,7 @@ export interface TestRenderOptions extends Omit<RenderOptions, "wrapper"> {
 export function makeSettings(overrides?: Partial<Settings>): Settings {
   return {
     open_registration: true,
+    public_calendar: false,
     groups: [],
     user_details: [],
     help_text: "",
@@ -41,11 +42,14 @@ export function createMockAppContext(overrides?: Partial<AppContextValue>): AppC
     isAdmin: false,
     isOwner: false,
     sessionLoading: false,
+    settingsLoading: false,
+    publicCalendar: false,
     courts: [],
     courtsLoading: false,
     customization: { ...DEFAULT_CUSTOMIZATION },
     setUser: vi.fn(),
     setCustomization: vi.fn(),
+    setPublicCalendar: vi.fn(),
     refreshSession: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     refreshCourts: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     refreshCustomization: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
@@ -65,12 +69,14 @@ function StatefulTestAppProvider({
   const [customization, setCustomizationState] = useState<SystemCustomization>(
     initial.customization,
   );
+  const [publicCalendar, setPublicCalendarState] = useState<boolean>(initial.publicCalendar);
 
   const value: AppContextValue = {
     ...initial,
     user,
     isAdmin: initial.isAdmin || initial.isOwner || isAdminLevel(user?.level),
     isOwner: initial.isOwner || isOwnerLevel(user?.level),
+    publicCalendar,
     customization,
     setUser: (next) => {
       initial.setUser(next);
@@ -79,6 +85,10 @@ function StatefulTestAppProvider({
     setCustomization: (next) => {
       initial.setCustomization(next);
       setCustomizationState(next);
+    },
+    setPublicCalendar: (next) => {
+      initial.setPublicCalendar(next);
+      setPublicCalendarState(next);
     },
   };
 

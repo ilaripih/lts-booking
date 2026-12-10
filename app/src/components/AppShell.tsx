@@ -76,7 +76,7 @@ interface NavItem {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, isAdmin, customization } = useApp();
+  const { user, isAdmin, publicCalendar, customization } = useApp();
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -87,6 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const appTitle = customization.system_name || t("nav.appTitle");
   const logoUrl = getLogoUrl(customization.logo_version);
   const langMenuOpen = Boolean(langAnchorEl);
+  const canViewCalendar = Boolean(user || publicCalendar);
 
   useEffect(() => {
     if (prevPathnameRef.current !== location.pathname) {
@@ -96,12 +97,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [location.pathname]);
 
   const navItems: NavItem[] = [
-    {
-      label: t("nav.calendar"),
-      to: "/calendar",
-      icon: <CalendarMonthIcon aria-hidden="true" />,
-      matchPrefix: "/calendar",
-    },
+    ...(canViewCalendar
+      ? [
+          {
+            label: t("nav.calendar"),
+            to: "/calendar",
+            icon: <CalendarMonthIcon aria-hidden="true" />,
+            matchPrefix: "/calendar",
+          },
+        ]
+      : []),
     ...(isAdmin
       ? [
           {

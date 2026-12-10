@@ -42,6 +42,7 @@ describe("api client", () => {
     expect(await api.getCourts()).toEqual([]);
     expect(await api.getBookings({ date_begin: "2026-11-29", date_end: "2026-11-29" })).toEqual([]);
     const settings = await api.getSettings();
+    expect(settings.public_calendar).toBe(false);
     expect(settings.groups).toEqual([]);
     expect(settings.user_details).toEqual([]);
     expect(settings.system_name).toBe("");

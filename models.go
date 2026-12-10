@@ -164,6 +164,7 @@ type CustomUserDetail struct {
 type Settings struct {
 	ID               bson.ObjectID      `json:"_id,omitzero" bson:"_id"`
 	OpenRegistration bool               `json:"open_registration" bson:"open_registration"`
+	PublicCalendar   bool               `json:"public_calendar" bson:"public_calendar"`
 	UserDetails      []CustomUserDetail `json:"user_details" bson:"user_details"`
 	Groups           []string           `json:"groups" bson:"groups"`
 	HelpText         string             `json:"help_text" bson:"help_text"`

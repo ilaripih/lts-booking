@@ -32,6 +32,34 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+export function HomeRedirect() {
+  const { user, publicCalendar, sessionLoading, settingsLoading } = useApp();
+
+  if (sessionLoading || settingsLoading) {
+    return <CenteredLoader />;
+  }
+  return <Navigate to={user || publicCalendar ? "/calendar" : "/login"} replace />;
+}
+
+export function RequireCalendarAccess({ children }: { children: ReactNode }) {
+  const { user, publicCalendar, sessionLoading, settingsLoading } = useApp();
+  const location = useLocation();
+
+  if (sessionLoading || settingsLoading) {
+    return <CenteredLoader />;
+  }
+  if (!user && !publicCalendar) {
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: `${location.pathname}${location.search}`, fromState: location.state }}
+        replace
+      />
+    );
+  }
+  return <>{children}</>;
+}
+
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const { user, isAdmin, sessionLoading } = useApp();
   const location = useLocation();

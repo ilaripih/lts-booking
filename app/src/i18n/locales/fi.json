@@ -294,7 +294,12 @@
     "deleteLogoConfirm": "Haluatko varmasti poistaa mukautetun logon?",
     "logoUploaded": "Logo tallennettiin onnistuneesti",
     "logoDeleted": "Logo poistettiin onnistuneesti",
-    "noCustomLogo": "Ei mukautettua logoa"
+    "noCustomLogo": "Ei mukautettua logoa",
+    "calendarVisibility": "Kalenterin näkyvyys",
+    "publicCalendarToggle": "Näytä kalenteri vierailijoille ilman kirjautumista",
+    "publicCalendarHelp": "Kun asetus ei ole käytössä, vierailijoiden täytyy kirjautua sisään nähdäkseen varauskalenterin ja kohteiden saatavuuden.",
+    "publicCalendarOwnerOnly": "Vain omistaja voi muuttaa kalenterin näkyvyyttä.",
+    "publicCalendarUpdated": "Kalenterin näkyvyys päivitettiin onnistuneesti"
   },
   "statistics": {
     "title": "Tilastot",

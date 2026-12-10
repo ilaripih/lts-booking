@@ -87,4 +87,42 @@ describe("App OS color scheme & document metadata", () => {
       expect(getComputedStyle(document.body).backgroundColor).toBe("rgb(18, 20, 23)");
     });
   });
+
+  it("redirects unauthenticated visitors from /calendar to /login without calling calendar endpoints when public_calendar is false", async () => {
+    window.history.replaceState({}, "", "/calendar");
+
+    vi.spyOn(api, "getSession").mockResolvedValue(null);
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ public_calendar: false }));
+    const courtsSpy = vi.spyOn(api, "getCourts").mockResolvedValue([]);
+    const bookingsSpy = vi.spyOn(api, "getBookings").mockResolvedValue([]);
+    const closuresSpy = vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Kirjaudu sisään" }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/login");
+    expect(screen.queryByRole("link", { name: "Kalenteri" })).not.toBeInTheDocument();
+    expect(courtsSpy).not.toHaveBeenCalled();
+    expect(bookingsSpy).not.toHaveBeenCalled();
+    expect(closuresSpy).not.toHaveBeenCalled();
+  });
+
+  it("renders CalendarPage for unauthenticated visitors when public_calendar is true", async () => {
+    window.history.replaceState({}, "", "/calendar");
+
+    vi.spyOn(api, "getSession").mockResolvedValue(null);
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ public_calendar: true }));
+    const courtsSpy = vi.spyOn(api, "getCourts").mockResolvedValue([]);
+    vi.spyOn(api, "getBookings").mockResolvedValue([]);
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
+
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Kalenteri" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/calendar");
+    expect(screen.getAllByRole("link", { name: "Kalenteri" }).length).toBeGreaterThan(0);
+    expect(courtsSpy).toHaveBeenCalled();
+  });
 });

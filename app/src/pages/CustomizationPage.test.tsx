@@ -123,4 +123,55 @@ describe("CustomizationPage", () => {
     );
     expect(await screen.findByText("Ei mukautettua logoa")).toBeInTheDocument();
   });
+
+  it("shows public calendar toggle as disabled for non-owner admins and lets owners toggle it", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ public_calendar: false }));
+    const updateSpy = vi.spyOn(api, "updateSettings").mockResolvedValue(undefined);
+
+    const { unmount } = renderWithProviders(<CustomizationPage />, {
+      appContext: { isAdmin: true, isOwner: false },
+    });
+
+    const adminSwitch = await screen.findByRole("switch", {
+      name: "Näytä kalenteri vierailijoille ilman kirjautumista",
+    });
+    expect(adminSwitch).not.toBeChecked();
+    expect(adminSwitch).toBeDisabled();
+    expect(
+      screen.getByText("Vain omistaja voi muuttaa kalenterin näkyvyyttä."),
+    ).toBeInTheDocument();
+
+    unmount();
+
+    const user = userEvent.setup();
+    const { appContext } = renderWithProviders(<CustomizationPage />, {
+      appContext: { isAdmin: true, isOwner: true },
+    });
+
+    const ownerSwitch = await screen.findByRole("switch", {
+      name: "Näytä kalenteri vierailijoille ilman kirjautumista",
+    });
+    expect(ownerSwitch).not.toBeChecked();
+    expect(ownerSwitch).toBeEnabled();
+    expect(
+      screen.queryByText("Vain omistaja voi muuttaa kalenterin näkyvyyttä."),
+    ).not.toBeInTheDocument();
+
+    await user.click(ownerSwitch);
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith({ public_calendar: true });
+    });
+    expect(appContext.setPublicCalendar).toHaveBeenCalledWith(true);
+    expect(ownerSwitch).toBeChecked();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Kalenterin näkyvyys päivitettiin onnistuneesti",
+    );
+
+    // Rolls back toggle state if saving fails.
+    updateSpy.mockRejectedValueOnce(new Error("unauthorized"));
+    await user.click(ownerSwitch);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ei riittäviä oikeuksia");
+    expect(ownerSwitch).toBeChecked();
+  });
 });

@@ -6,7 +6,7 @@ import { renderWithProviders } from "../test/renderWithProviders";
 import { AppShell } from "./AppShell";
 
 describe("AppShell", () => {
-  it("renders default title and tennis icon when no custom branding is configured", () => {
+  it("renders default title and tennis icon and hides Calendar link when unauthenticated and calendar is private", () => {
     const { container } = renderWithProviders(
       <AppShell>
         <div>Content</div>
@@ -16,6 +16,7 @@ describe("AppShell", () => {
     expect(screen.getByText("Ajanvaraus")).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(container.querySelector('[data-testid="SportsTennisIcon"]')).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Kalenteri" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Tilastot" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Mukauttaminen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Tapahtumaloki" })).not.toBeInTheDocument();
@@ -60,6 +61,7 @@ describe("AppShell", () => {
       expect(header.querySelector('[data-testid="SportsTennisIcon"]')).toBeNull();
     }
 
+    expect(screen.getAllByRole("link", { name: "Kalenteri" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Tilastot" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Mukauttaminen" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Tapahtumaloki" }).length).toBeGreaterThan(0);
@@ -71,6 +73,7 @@ describe("AppShell", () => {
       <AppShell>
         <div>Content</div>
       </AppShell>,
+      { appContext: { publicCalendar: true } },
     );
 
     expect(screen.getByText("Ajanvaraus")).toBeInTheDocument();
@@ -96,7 +99,7 @@ describe("AppShell", () => {
       <AppShell>
         <div>Content</div>
       </AppShell>,
-      { initialEntries: ["/help"] },
+      { initialEntries: ["/help"], appContext: { publicCalendar: true } },
     );
 
     const skipLink = screen.getByRole("link", { name: "Siirry sisältöön" });

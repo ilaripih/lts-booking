@@ -114,6 +114,7 @@ export interface SystemCustomization {
 export interface Settings extends SystemCustomization {
   _id?: string;
   open_registration: boolean;
+  public_calendar: boolean;
   user_details: CustomUserDetail[];
   groups: string[];
   help_text: string;

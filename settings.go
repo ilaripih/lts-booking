@@ -46,6 +46,24 @@ func (s *Server) getSettings(ctx context.Context, isAdmin bool) (*Settings, erro
 	return &settings, nil
 }
 
+func (s *Server) isPublicCalendar(ctx context.Context) (bool, error) {
+	var doc struct {
+		PublicCalendar bool `bson:"public_calendar"`
+	}
+	err := s.db.Collection("settings").FindOne(
+		ctx,
+		bson.M{},
+		options.FindOne().SetProjection(bson.M{"public_calendar": 1}),
+	).Decode(&doc)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return false, nil
+		}
+		return false, err
+	}
+	return doc.PublicCalendar, nil
+}
+
 func (s *Server) settingsHandler(w http.ResponseWriter, r *http.Request, _ map[string]any, sess *SessionInfo) (int, error) {
 	settings, err := s.getSettings(r.Context(), isAdminSession(sess))
 	if err != nil {
@@ -170,6 +188,25 @@ func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m
 		obj["open_registration"] = val
 		orgFields = append(orgFields, "open_registration")
 	}
+	if _, ok := m["public_calendar"]; ok {
+		if !isOwnerSession(sess) {
+			s.recordAudit(ctx, r, auditEvent{
+				UserID:   sessionUsername(sess),
+				Category: AuditCategoryOrg,
+				Action:   AuditActionUpdate,
+				AssetID:  "public_calendar",
+				Status:   AuditStatusDenied,
+				Message:  "Denied updating public calendar setting: insufficient permissions",
+			})
+			return http.StatusForbidden, errors.New("unauthorized")
+		}
+		enabled, ok := paramBool(m, "public_calendar")
+		if !ok {
+			return http.StatusBadRequest, errors.New("invalid_parameter")
+		}
+		obj["public_calendar"] = enabled
+		orgFields = append(orgFields, "public_calendar")
+	}
 	if val, ok := m["user_details"]; ok {
 		obj["user_details"] = val
 		orgFields = append(orgFields, "user_details")
@@ -256,6 +293,14 @@ func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m
 						msg = "Enabled open registration"
 					} else {
 						msg = "Disabled open registration"
+					}
+				}
+			case "public_calendar":
+				if enabled, ok := paramBool(m, "public_calendar"); ok {
+					if enabled {
+						msg = "Enabled public calendar"
+					} else {
+						msg = "Disabled public calendar"
 					}
 				}
 			case "user_details":

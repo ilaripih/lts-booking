@@ -2,9 +2,14 @@ import { CssBaseline, ThemeProvider, useMediaQuery } from "@mui/material";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { useTranslation } from "react-i18next";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell";
-import { RequireAdmin, RequireAuth } from "./components/RouteGuards";
+import {
+  HomeRedirect,
+  RequireAdmin,
+  RequireAuth,
+  RequireCalendarAccess,
+} from "./components/RouteGuards";
 import { AppProvider, useApp } from "./context/AppContext";
 import { normalizeLanguage } from "./i18n";
 import { ActivateAccountPage } from "./pages/ActivateAccountPage";
@@ -53,8 +58,15 @@ function ThemedApp() {
         <BrowserRouter>
           <AppShell>
             <Routes>
-              <Route path="/" element={<Navigate to="/calendar" replace />} />
-              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/" element={<HomeRedirect />} />
+              <Route
+                path="/calendar"
+                element={
+                  <RequireCalendarAccess>
+                    <CalendarPage />
+                  </RequireCalendarAccess>
+                }
+              />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignUpPage />} />
               <Route path="/activate" element={<ActivateAccountPage />} />
