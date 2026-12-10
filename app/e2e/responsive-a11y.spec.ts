@@ -105,6 +105,9 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
 
     await loginAs(page, "matti", "password123");
     await expect(page).toHaveURL(/\/calendar$/);
+
+    // Load /calendar as a fresh document so sequential Tab focus starts at the top of the page.
+    await page.goto("/calendar");
     await expect(page.getByRole("heading", { level: 1, name: "Kalenteri" })).toBeVisible();
 
     // First Tab reaches the skip-to-main-content link; pressing Enter moves focus to <main>.
