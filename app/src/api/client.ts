@@ -508,6 +508,9 @@ export const api = {
     if (query.include_disabled !== undefined) {
       params.set("include_disabled", String(query.include_disabled));
     }
+    if (query.search) {
+      params.set("search", query.search);
+    }
     if (query.sort_by !== undefined) {
       params.set("sort_by", query.sort_by);
     }

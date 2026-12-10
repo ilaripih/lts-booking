@@ -545,6 +545,130 @@ func TestUsersCursorPagination(t *testing.T) {
 	}
 }
 
+func TestUsersSearch(t *testing.T) {
+	env := newTestEnv(t)
+
+	baseTime := time.Date(2026, time.January, 1, 10, 0, 0, 0, time.UTC)
+	env.seedUser(User{Username: "owner", Name: "Seuran Omistaja", Email: "owner@lts.fi", Level: "owner", CreatedAt: baseTime}, "owner123")
+	env.seedUser(User{Username: "admin", Name: "Ylläpitäjä", Email: "admin@lts.fi", Level: "admin", CreatedAt: baseTime.Add(1 * time.Hour)}, "admin123")
+	env.seedUser(User{Username: "matti", Name: "Matti Meikäläinen", Email: "matti@example.fi", CreatedAt: baseTime.Add(2 * time.Hour)}, "password123")
+	env.seedUser(User{Username: "mattijr", Name: "Matti Juniori", Email: "junior+tennis@example.fi", CreatedAt: baseTime.Add(3 * time.Hour)}, "password123")
+	env.seedUser(User{Username: "liisa", Name: "Liisa Virtanen", Email: "liisa.matti@club.fi", CreatedAt: baseTime.Add(4 * time.Hour)}, "password123")
+	env.seedUser(User{Username: "vanha", Name: "Matti Vanha", Email: "vanha@example.fi", CreatedAt: baseTime.Add(5 * time.Hour), Disabled: true}, "password123")
+
+	anon := env.newClient()
+	if resp, _ := anon.get("/api/users?search=matti"); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET /api/users?search=matti = %d, want 401", resp.StatusCode)
+	}
+
+	regular := env.newClient()
+	regular.login("matti", "password123")
+	if resp, _ := regular.get("/api/users?search=matti"); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("regular user GET /api/users?search=matti = %d, want 401", resp.StatusCode)
+	}
+
+	owner := env.newClient()
+	owner.login("owner", "owner123")
+	if resp, _ := owner.get("/api/users?search=matti"); resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner GET /api/users?search=matti = %d, want 200", resp.StatusCode)
+	}
+
+	admin := env.newClient()
+	admin.login("admin", "admin123")
+
+	fetchPage := func(path string) UsersPageResponse {
+		t.Helper()
+		resp, body := admin.get(path)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = (%d, %s)", path, resp.StatusCode, body)
+		}
+		var page UsersPageResponse
+		if err := json.Unmarshal([]byte(body), &page); err != nil {
+			t.Fatalf("decode users page from %s: %v", path, err)
+		}
+		return page
+	}
+
+	usernames := func(p UsersPageResponse) []string {
+		out := make([]string, len(p.Users))
+		for i, u := range p.Users {
+			out[i] = u.Username
+		}
+		return out
+	}
+
+	assertNames := func(label string, got, want []string) {
+		t.Helper()
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("%s: got %v, want %v", label, got, want)
+		}
+	}
+
+	// 1. Matches username, name, and email case-insensitively and preserves search across cursor links.
+	// Matches for "MATTI": liisa (email), matti (username/name/email), mattijr (username/name), vanha (name).
+	p1 := fetchPage("/api/users?search=++MATTI++&limit=2")
+	assertNames("search MATTI p1", usernames(p1), []string{"liisa", "matti"})
+	if !p1.HasNext || p1.HasPrev || !strings.Contains(p1.Links.Next, "search=MATTI") {
+		t.Fatalf("search MATTI p1 meta: %+v", p1)
+	}
+	p2 := fetchPage(p1.Links.Next)
+	assertNames("search MATTI p2", usernames(p2), []string{"mattijr", "vanha"})
+	if p2.HasNext || !p2.HasPrev || !strings.Contains(p2.Links.Prev, "search=MATTI") {
+		t.Fatalf("search MATTI p2 meta: %+v", p2)
+	}
+	p1Back := fetchPage(p2.Links.Prev)
+	assertNames("search MATTI back p1", usernames(p1Back), []string{"liisa", "matti"})
+
+	// 2. Search combined with include_disabled=false omits vanha.
+	enabled := fetchPage("/api/users?search=matti&include_disabled=false")
+	assertNames("search matti enabled", usernames(enabled), []string{"liisa", "matti", "mattijr"})
+
+	// 3. Search combined with name and created_at cursor pagination.
+	n1 := fetchPage("/api/users?search=matti&sort_by=name&limit=2")
+	assertNames("search name asc p1", usernames(n1), []string{"liisa", "mattijr"})
+	n2 := fetchPage(n1.Links.Next)
+	assertNames("search name asc p2", usernames(n2), []string{"matti", "vanha"})
+	n1Back := fetchPage(n2.Links.Prev)
+	assertNames("search name asc back p1", usernames(n1Back), []string{"liisa", "mattijr"})
+
+	c1 := fetchPage("/api/users?search=matti&sort_by=created_at&sort_desc=true&limit=2")
+	assertNames("search created_at desc p1", usernames(c1), []string{"vanha", "liisa"})
+	c2 := fetchPage(c1.Links.Next)
+	assertNames("search created_at desc p2", usernames(c2), []string{"mattijr", "matti"})
+	c1Back := fetchPage(c2.Links.Prev)
+	assertNames("search created_at desc back p1", usernames(c1Back), []string{"vanha", "liisa"})
+
+	// 4. Case-insensitive Unicode (Finnish) matching.
+	finnish := fetchPage("/api/users?search=" + url.QueryEscape("MEIKÄLÄINEN"))
+	assertNames("unicode search", usernames(finnish), []string{"matti"})
+
+	// 5. Regex metacharacters are matched literally and do not act as regex operators.
+	plusEmail := fetchPage("/api/users?search=" + url.QueryEscape("junior+tennis"))
+	assertNames("literal plus search", usernames(plusEmail), []string{"mattijr"})
+
+	dotWildcard := fetchPage("/api/users?search=" + url.QueryEscape("m.tti"))
+	assertNames("literal dot search", usernames(dotWildcard), nil)
+
+	malformedRegex := fetchPage("/api/users?search=" + url.QueryEscape("[unclosed("))
+	assertNames("malformed regex literal", usernames(malformedRegex), nil)
+
+	// 6. Whitespace-only search behaves like unfiltered listing and omits search from links.
+	blank := fetchPage("/api/users?search=+++&limit=2")
+	assertNames("blank search", usernames(blank), []string{"admin", "liisa"})
+	if strings.Contains(blank.Links.Next, "search=") {
+		t.Fatalf("blank search should not emit search param in link: %s", blank.Links.Next)
+	}
+
+	// 7. Validation errors for overly long or non-string search values.
+	tooLong := strings.Repeat("a", maxUserSearchLength+1)
+	if resp, body := admin.get("/api/users?search=" + tooLong); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("overly long search = (%d, %q), want 400", resp.StatusCode, body)
+	}
+	if _, err := buildUsersQuery(map[string]any{"search": 123}); err == nil {
+		t.Fatalf("expected error for non-string search param")
+	}
+}
+
 func TestUsersCursorPaginationIndexPlan(t *testing.T) {
 	env := newTestEnv(t)
 

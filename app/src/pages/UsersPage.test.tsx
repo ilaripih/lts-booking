@@ -160,4 +160,85 @@ describe("UsersPage", () => {
     expect(screen.getByRole("switch", { name: "Käytössä admin" })).toBeEnabled();
     expect(screen.getByRole("switch", { name: "Käytössä matti" })).toBeEnabled();
   });
+
+  it("searches users server-side, resets pagination, supports clearing, and shows empty match label", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
+    const getPageSpy = vi
+      .spyOn(api, "getUsersPage")
+      .mockResolvedValueOnce(PAGE_1)
+      .mockResolvedValueOnce({
+        users: [makeUser("matti", "Matti Meikäläinen")],
+        limit: 25,
+        has_next: false,
+        has_prev: false,
+        links: {},
+      })
+      .mockResolvedValueOnce({
+        users: [],
+        limit: 25,
+        has_next: false,
+        has_prev: false,
+        links: {},
+      })
+      .mockResolvedValueOnce(PAGE_1);
+    const getLinkSpy = vi.spyOn(api, "getUsersPageLink").mockResolvedValueOnce(PAGE_2);
+    const user = userEvent.setup();
+
+    renderWithProviders(<UsersPage />, {
+      appContext: { isAdmin: true },
+    });
+
+    expect(await screen.findByRole("link", { name: "matti" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tyhjennä haku" })).not.toBeInTheDocument();
+
+    // Navigate to page 2 first so we can verify searching resets to page 1.
+    await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
+    await waitFor(() => {
+      expect(getLinkSpy).toHaveBeenCalledWith(NEXT_LINK);
+    });
+    expect(await screen.findByRole("link", { name: "vanha" })).toBeInTheDocument();
+
+    // Type a search term with surrounding spaces and press Enter -> trimmed search query sent.
+    const searchField = screen.getByRole("textbox", { name: "Hae käyttäjiä" });
+    await user.type(searchField, "  matti  {Enter}");
+
+    await waitFor(() => {
+      expect(getPageSpy).toHaveBeenLastCalledWith({
+        limit: 25,
+        include_disabled: true,
+        search: "matti",
+        sort_by: "username",
+        sort_desc: false,
+      });
+    });
+    expect(await screen.findByRole("link", { name: "matti" })).toBeInTheDocument();
+
+    // Debounced search returning no rows displays the empty-search message.
+    await user.clear(searchField);
+    await user.type(searchField, "nobody-matches");
+
+    await waitFor(() => {
+      expect(getPageSpy).toHaveBeenLastCalledWith({
+        limit: 25,
+        include_disabled: true,
+        search: "nobody-matches",
+        sort_by: "username",
+        sort_desc: false,
+      });
+    });
+    expect(await screen.findByText("Ei hakua vastaavia käyttäjiä")).toBeInTheDocument();
+
+    // Clicking the clear button resets the search input and refetches without the search param.
+    await user.click(screen.getByRole("button", { name: "Tyhjennä haku" }));
+    expect(searchField).toHaveValue("");
+    await waitFor(() => {
+      expect(getPageSpy).toHaveBeenLastCalledWith({
+        limit: 25,
+        include_disabled: true,
+        sort_by: "username",
+        sort_desc: false,
+      });
+    });
+    expect(await screen.findByRole("link", { name: "admin" })).toBeInTheDocument();
+  });
 });

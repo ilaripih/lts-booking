@@ -144,6 +144,7 @@ export type UserSortField = "username" | "name" | "created_at";
 export interface UsersPageQuery {
   limit?: number;
   include_disabled?: boolean;
+  search?: string;
   sort_by?: UserSortField;
   sort_desc?: boolean;
   after?: string;

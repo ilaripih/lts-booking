@@ -15,7 +15,7 @@ test.describe("Admin Management Views", () => {
     await expect(page.getByRole("link", { name: "Liisa Virtanen" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Juniorivalmennus" }).first()).toBeVisible();
 
-    // Users list (server-side cursor pagination), User detail (paginated bookings), and settings
+    // Users list (server-side cursor pagination & search), User detail (paginated bookings), and settings
     await page.goto("/users");
     await expect(page.getByRole("link", { name: "matti" })).toBeVisible();
     await expect(page.getByText("1–25 / yli 25")).toBeVisible();
@@ -23,6 +23,14 @@ test.describe("Admin Management Views", () => {
     await expect(page.getByText("26–30 / 30")).toBeVisible();
     await expect(page.getByRole("link", { name: "vanha" })).toBeVisible();
     await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
+    await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+
+    const userSearch = page.getByRole("textbox", { name: "Hae käyttäjiä" });
+    await userSearch.fill("Meikäläinen");
+    await userSearch.press("Enter");
+    await expect(page.getByRole("link", { name: "matti" })).toBeVisible();
+    await expect(page.getByText("1–1 / 1")).toBeVisible();
+    await page.getByRole("button", { name: "Tyhjennä haku" }).click();
     await expect(page.getByText("1–25 / yli 25")).toBeVisible();
 
     await page.getByRole("link", { name: "matti" }).click();

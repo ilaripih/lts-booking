@@ -8,14 +8,18 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
+
+const maxUserSearchLength = 200
 
 func (s *Server) getUser(ctx context.Context, username string) (*User, error) {
 	c := s.db.Collection("users")
@@ -462,6 +466,7 @@ type userCursor struct {
 type usersQuerySpec struct {
 	find            bson.M
 	includeDisabled bool
+	search          string
 	sortBy          string
 	sortDesc        bool
 }
@@ -471,6 +476,9 @@ func (q *usersQuerySpec) pageLink(limit int, cursorParam, cursorValue string) st
 	params.Set("limit", strconv.Itoa(limit))
 	if !q.includeDisabled {
 		params.Set("include_disabled", "false")
+	}
+	if q.search != "" {
+		params.Set("search", q.search)
 	}
 	if q.sortBy != "username" {
 		params.Set("sort_by", q.sortBy)
@@ -564,6 +572,17 @@ func buildUsersQuery(m map[string]any) (*usersQuerySpec, error) {
 		includeDisabled = parsed
 	}
 
+	var search string
+	if rawSearch, ok := paramString(m, "search"); ok {
+		trimmed := strings.TrimSpace(rawSearch)
+		if utf8.RuneCountInString(trimmed) > maxUserSearchLength {
+			return nil, errors.New("invalid_parameter")
+		}
+		search = trimmed
+	} else if _, exists := m["search"]; exists {
+		return nil, errors.New("invalid_parameter")
+	}
+
 	sortBy := "username"
 	if rawSortBy, hasSortBy := m["sort_by"]; hasSortBy {
 		s, ok := rawSortBy.(string)
@@ -591,10 +610,19 @@ func buildUsersQuery(m map[string]any) (*usersQuerySpec, error) {
 	if !includeDisabled {
 		find["disabled"] = bson.M{"$ne": true}
 	}
+	if search != "" {
+		pattern := bson.Regex{Pattern: regexp.QuoteMeta(search), Options: "i"}
+		find["$or"] = []bson.M{
+			{"username": pattern},
+			{"name": pattern},
+			{"email": pattern},
+		}
+	}
 
 	return &usersQuerySpec{
 		find:            find,
 		includeDisabled: includeDisabled,
+		search:          search,
 		sortBy:          sortBy,
 		sortDesc:        sortDesc,
 	}, nil
