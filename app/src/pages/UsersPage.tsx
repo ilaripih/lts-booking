@@ -1,5 +1,7 @@
 import AddIcon from "@mui/icons-material/Add";
+import CloseIcon from "@mui/icons-material/Close";
 import DownloadIcon from "@mui/icons-material/Download";
+import SearchIcon from "@mui/icons-material/Search";
 import TuneIcon from "@mui/icons-material/Tune";
 import {
   Alert,
@@ -9,9 +11,12 @@ import {
   CardContent,
   Chip,
   FormControlLabel,
+  IconButton,
+  InputAdornment,
   Link as MuiLink,
   Stack,
   Switch,
+  TextField,
   Typography,
   useMediaQuery,
 } from "@mui/material";
@@ -34,6 +39,7 @@ import { formatDateTimeFi } from "../utils/dateTime";
 
 const USER_SORTING_ORDER: GridSortDirection[] = ["asc", "desc"];
 const DEFAULT_USER_SORT_MODEL: GridSortModel = [{ field: "username", sort: "asc" }];
+const MAX_USER_SEARCH_LENGTH = 200;
 
 function toCursorPage(resp: UsersPageResponse): CursorPage<User> {
   return {
@@ -66,10 +72,25 @@ export function UsersPage() {
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [openRegistration, setOpenRegistration] = useState(false);
   const [disabledUsersVisible, setDisabledUsersVisible] = useState(true);
+  const [searchInput, setSearchInput] = useState("");
+  const [searchFilter, setSearchFilter] = useState("");
   const [disabledOverrides, setDisabledOverrides] = useState<Record<string, boolean>>({});
   const [usersReloadToken, setUsersReloadToken] = useState(0);
   const [actionError, setActionError] = useState("");
   const [gridError, setGridError] = useState("");
+
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === searchFilter) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setSearchFilter(trimmed);
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [searchInput, searchFilter]);
 
   useEffect(() => {
     let active = true;
@@ -118,11 +139,17 @@ export function UsersPage() {
     }
   }
 
+  function handleClearSearch() {
+    setSearchInput("");
+    setSearchFilter("");
+  }
+
   async function fetchFirstPage(limit: number, sortModel: GridSortModel) {
     const primarySort = sortModel[0];
     const data = await api.getUsersPage({
       limit,
       include_disabled: disabledUsersVisible,
+      ...(searchFilter ? { search: searchFilter } : {}),
       sort_by: resolveUserSortField(primarySort?.field),
       sort_desc: primarySort?.sort === "desc",
     });
@@ -309,17 +336,56 @@ export function UsersPage() {
           </Stack>
         </MobileCollapsiblePanel>
 
+        <TextField
+          label={t("user.searchUsers")}
+          placeholder={t("user.searchPlaceholder")}
+          size="small"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              setSearchFilter(searchInput.trim());
+            } else if (e.key === "Escape" && searchInput) {
+              handleClearSearch();
+            }
+          }}
+          slotProps={{
+            htmlInput: { maxLength: MAX_USER_SEARCH_LENGTH },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" color="action" aria-hidden="true" />
+                </InputAdornment>
+              ),
+              endAdornment: searchInput ? (
+                <InputAdornment position="end">
+                  <IconButton
+                    size="small"
+                    edge="end"
+                    aria-label={t("user.clearSearch")}
+                    onClick={handleClearSearch}
+                  >
+                    <CloseIcon fontSize="small" aria-hidden="true" />
+                  </IconButton>
+                </InputAdornment>
+              ) : undefined,
+            },
+          }}
+          sx={{ mb: { xs: 1.5, sm: 2 }, width: "100%", maxWidth: { sm: 420 } }}
+        />
+
         <Box sx={RESPONSIVE_DATAGRID_CONTAINER_SX}>
           <CursorPaginatedDataGrid<User, User>
             columns={columns}
             getRowId={(row) => row.username}
-            queryKey={disabledUsersVisible ? "all" : "enabled"}
+            queryKey={`${disabledUsersVisible ? "all" : "enabled"}|${searchFilter}`}
             reloadToken={usersReloadToken}
             fetchFirstPage={fetchFirstPage}
             fetchPageLink={fetchUsersPageLink}
             mapRows={mapRows}
             defaultSortModel={DEFAULT_USER_SORT_MODEL}
             sortingOrder={USER_SORTING_ORDER}
+            noRowsLabel={searchFilter ? t("user.noMatchingUsers") : undefined}
             onError={setGridError}
             onPageLoaded={() => setDisabledOverrides({})}
           />

@@ -112,4 +112,84 @@ describe("CursorPaginatedDataGrid", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Virheellinen sivutuskursori");
   });
+
+  it("resets to page 0 when queryKey changes and later returns to its previous value", async () => {
+    const page1: CursorPage<TestItem> = {
+      items: [{ id: "1", label: "First item" }],
+      limit: 25,
+      has_next: true,
+      has_prev: false,
+      links: { next: "/api/items?after=1" },
+    };
+    const page2: CursorPage<TestItem> = {
+      items: [{ id: "2", label: "Second item" }],
+      limit: 25,
+      has_next: false,
+      has_prev: true,
+      links: { prev: "/api/items?before=2" },
+    };
+    const filteredPage: CursorPage<TestItem> = {
+      items: [{ id: "3", label: "Filtered item" }],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    };
+
+    const fetchFirstPage = vi
+      .fn<(limit: number, sortModel: GridSortModel) => Promise<CursorPage<TestItem>>>()
+      .mockResolvedValueOnce(page1)
+      .mockResolvedValueOnce(filteredPage)
+      .mockResolvedValueOnce(page1);
+    const fetchPageLink = vi
+      .fn<(link: string) => Promise<CursorPage<TestItem>>>()
+      .mockResolvedValueOnce(page2);
+
+    const user = userEvent.setup();
+    const { rerender } = renderWithProviders(
+      <CursorPaginatedDataGrid<TestItem, TestItem>
+        columns={COLUMNS}
+        queryKey="all|"
+        fetchFirstPage={fetchFirstPage}
+        fetchPageLink={fetchPageLink}
+        mapRows={(items) => items}
+        defaultSortModel={DEFAULT_SORT}
+      />,
+    );
+
+    expect(await screen.findByText("First item")).toBeInTheDocument();
+
+    // Advance to page 2 under queryKey "all|".
+    await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
+    expect(await screen.findByText("Second item")).toBeInTheDocument();
+    expect(fetchPageLink).toHaveBeenCalledTimes(1);
+
+    // Apply a filter -> queryKey becomes "all|filtered".
+    rerender(
+      <CursorPaginatedDataGrid<TestItem, TestItem>
+        columns={COLUMNS}
+        queryKey="all|filtered"
+        fetchFirstPage={fetchFirstPage}
+        fetchPageLink={fetchPageLink}
+        mapRows={(items) => items}
+        defaultSortModel={DEFAULT_SORT}
+      />,
+    );
+    expect(await screen.findByText("Filtered item")).toBeInTheDocument();
+
+    // Clear the filter -> queryKey returns to "all|"; must fetch page 0, not the stale page-2 link.
+    rerender(
+      <CursorPaginatedDataGrid<TestItem, TestItem>
+        columns={COLUMNS}
+        queryKey="all|"
+        fetchFirstPage={fetchFirstPage}
+        fetchPageLink={fetchPageLink}
+        mapRows={(items) => items}
+        defaultSortModel={DEFAULT_SORT}
+      />,
+    );
+    expect(await screen.findByText("First item")).toBeInTheDocument();
+    expect(fetchFirstPage).toHaveBeenCalledTimes(3);
+    expect(fetchPageLink).toHaveBeenCalledTimes(1);
+  });
 });

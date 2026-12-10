@@ -113,6 +113,11 @@ export function CursorPaginatedDataGrid<TItem, TRow extends GridValidRowModel>({
   const [loading, setLoading] = useState(!disabled);
   const [localError, setLocalError] = useState("");
 
+  if (nav.queryKey !== queryKey) {
+    setNav({ kind: "first", queryKey, pageSize: nav.pageSize });
+    setPaginationModel({ page: 0, pageSize: nav.pageSize });
+  }
+
   const effectiveNav: NavState =
     nav.queryKey === queryKey ? nav : { kind: "first", queryKey, pageSize: nav.pageSize };
   const effectiveNavUrl = effectiveNav.kind === "link" ? effectiveNav.url : "";

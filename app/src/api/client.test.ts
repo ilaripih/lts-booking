@@ -303,6 +303,7 @@ describe("api client", () => {
     const first = await api.getUsersPage({
       limit: 25,
       include_disabled: false,
+      search: "Matti Meikäläinen",
       sort_by: "name",
       sort_desc: false,
     });
@@ -311,7 +312,7 @@ describe("api client", () => {
     expect(first.links.next).toBe(nextLink);
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/users?limit=25&include_disabled=false&sort_by=name&sort_desc=false",
+      "/api/users?limit=25&include_disabled=false&search=Matti+Meik%C3%A4l%C3%A4inen&sort_by=name&sort_desc=false",
       expect.objectContaining({ method: "GET", credentials: "same-origin" }),
     );
 
