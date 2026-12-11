@@ -8,7 +8,7 @@ RUN npm ci
 COPY app/ ./
 RUN npx vite build --base=/app/
 
-FROM golang:1.27.4-trixie AS backend-builder
+FROM golang:1.27.5-trixie AS backend-builder
 
 WORKDIR /src
 
