@@ -638,10 +638,13 @@ func TestBookingMutationRateLimiting(t *testing.T) {
 
 func TestBookingsDateRangeCapAndMaxBodySize(t *testing.T) {
 	env := newTestEnv(t)
+	env.seedUser(User{Username: "matti", Name: "Matti", Level: "user"}, "password12345")
+	user := env.newClient()
+	user.login("matti", "password12345")
 	anon := env.newClient()
 
 	// Reversed date range returns 400 invalid_date_range.
-	resp, body := anon.postJSON("/api/bookings", map[string]any{
+	resp, body := user.postJSON("/api/bookings", map[string]any{
 		"date_begin": "2026-05-10",
 		"date_end":   "2026-05-01",
 	})
@@ -650,7 +653,7 @@ func TestBookingsDateRangeCapAndMaxBodySize(t *testing.T) {
 	}
 
 	// Span exceeding maxBookingsQueryDays (366 days) returns 400 date_range_too_large.
-	resp, body = anon.postJSON("/api/bookings", map[string]any{
+	resp, body = user.postJSON("/api/bookings", map[string]any{
 		"date_begin": "2026-01-01",
 		"date_end":   "2027-01-02",
 	})
@@ -659,7 +662,7 @@ func TestBookingsDateRangeCapAndMaxBodySize(t *testing.T) {
 	}
 
 	// Exact 366-day inclusive span is allowed.
-	resp, body = anon.postJSON("/api/bookings", map[string]any{
+	resp, body = user.postJSON("/api/bookings", map[string]any{
 		"date_begin": "2026-01-01",
 		"date_end":   "2027-01-01",
 	})
@@ -669,7 +672,7 @@ func TestBookingsDateRangeCapAndMaxBodySize(t *testing.T) {
 
 	// Oversized JSON payload (> maxAPIBodyBytes) returns 413 request_too_large.
 	huge := `{"pad":"` + strings.Repeat("a", maxAPIBodyBytes+1024) + `"}`
-	resp, body = anon.do(http.MethodPost, "/api/courts", strings.NewReader(huge), "application/json")
+	resp, body = anon.do(http.MethodPost, "/api/settings", strings.NewReader(huge), "application/json")
 	if resp.StatusCode != http.StatusRequestEntityTooLarge || strings.TrimSpace(body) != "request_too_large" {
 		t.Fatalf("oversized body = (%d, %q), want (413, request_too_large)", resp.StatusCode, body)
 	}

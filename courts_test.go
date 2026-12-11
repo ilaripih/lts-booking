@@ -12,13 +12,22 @@ import (
 func TestCourtsCRUD(t *testing.T) {
 	env := newTestEnv(t)
 	env.seedUser(User{Username: "admin", Name: "Admin", Level: "admin"}, "admin123")
+	env.seedUser(User{Username: "matti", Name: "Matti", Level: "user"}, "password123")
 
 	anon := env.newClient()
+	user := env.newClient()
+	user.login("matti", "password123")
 	admin := env.newClient()
 	admin.login("admin", "admin123")
 
-	// Empty courts list returns [].
-	resp, body := anon.postJSON("/api/courts", map[string]any{})
+	// Unauthenticated visitor is denied by default (public_calendar = false).
+	resp, _ := anon.postJSON("/api/courts", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anon courts status = %d, want 401", resp.StatusCode)
+	}
+
+	// Empty courts list returns [] for authenticated user.
+	resp, body := user.postJSON("/api/courts", map[string]any{})
 	if resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != "[]" {
 		t.Fatalf("empty courts = (%d, %q), want (200, [])", resp.StatusCode, body)
 	}
@@ -76,7 +85,7 @@ func TestCourtsCRUD(t *testing.T) {
 	}
 
 	// List courts is sorted by group then name.
-	resp, body = anon.postJSON("/api/courts", map[string]any{})
+	resp, body = user.postJSON("/api/courts", map[string]any{})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("list courts status = %d", resp.StatusCode)
 	}
@@ -92,7 +101,7 @@ func TestCourtsCRUD(t *testing.T) {
 	}
 
 	// Fetch single court.
-	resp, body = anon.postJSON("/api/court", map[string]any{"_id": courtAID})
+	resp, body = user.postJSON("/api/court", map[string]any{"_id": courtAID})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("get court status = %d: %s", resp.StatusCode, body)
 	}
@@ -106,7 +115,7 @@ func TestCourtsCRUD(t *testing.T) {
 
 	// Invalid / non-existent court lookups return 404.
 	for _, id := range []any{"not-hex", bson.NewObjectID().Hex(), 12345} {
-		resp, _ = anon.postJSON("/api/court", map[string]any{"_id": id})
+		resp, _ = user.postJSON("/api/court", map[string]any{"_id": id})
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("get court(%v) status = %d, want 404", id, resp.StatusCode)
 		}

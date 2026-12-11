@@ -59,8 +59,14 @@ func TestCourtClosuresCRUDAndValidation(t *testing.T) {
 	admin := env.newClient()
 	admin.login("admin", "admin123")
 
-	// Empty list works anonymously.
-	resp, body := anon.postJSON("/api/court_closures", map[string]any{})
+	// Unauthenticated visitor is blocked by default (public_calendar = false).
+	resp, _ := anon.postJSON("/api/court_closures", map[string]any{})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anon closures status = %d, want 401", resp.StatusCode)
+	}
+
+	// Empty list works for authenticated users.
+	resp, body := user.postJSON("/api/court_closures", map[string]any{})
 	if resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != "[]" {
 		t.Fatalf("empty closures = (%d, %q), want (200, [])", resp.StatusCode, body)
 	}
@@ -176,14 +182,14 @@ func TestCourtClosuresCRUDAndValidation(t *testing.T) {
 	}
 
 	// Date-range filtering on POST /api/court_closures.
-	resp, body = anon.postJSON("/api/court_closures", map[string]any{
+	resp, body = user.postJSON("/api/court_closures", map[string]any{
 		"date_begin": "2026-06-10",
 		"date_end":   "2026-06-11",
 	})
 	if resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != "[]" {
 		t.Fatalf("non-overlapping query = (%d, %q), want []", resp.StatusCode, body)
 	}
-	resp, body = anon.postJSON("/api/court_closures", map[string]any{
+	resp, body = user.postJSON("/api/court_closures", map[string]any{
 		"date_begin": "2026-06-15",
 		"date_end":   "2026-06-15",
 	})
@@ -197,11 +203,11 @@ func TestCourtClosuresCRUDAndValidation(t *testing.T) {
 	}
 
 	// Invalid date filter parameters on /api/court_closures.
-	resp, _ = anon.postJSON("/api/court_closures", map[string]any{"date_begin": "2026-06-15"})
+	resp, _ = user.postJSON("/api/court_closures", map[string]any{"date_begin": "2026-06-15"})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("missing date_end status = %d, want 400", resp.StatusCode)
 	}
-	resp, _ = anon.postJSON("/api/court_closures", map[string]any{"date_begin": "2026-06-20", "date_end": "2026-06-15"})
+	resp, _ = user.postJSON("/api/court_closures", map[string]any{"date_begin": "2026-06-20", "date_end": "2026-06-15"})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("reversed range status = %d, want 400", resp.StatusCode)
 	}
@@ -251,7 +257,7 @@ func TestCourtClosuresCRUDAndValidation(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("delete c2 = (%d, %s)", resp.StatusCode, body)
 	}
-	resp, body = anon.postJSON("/api/court_closures", map[string]any{})
+	resp, body = user.postJSON("/api/court_closures", map[string]any{})
 	_ = json.Unmarshal([]byte(body), &found)
 	if len(found) != 1 || len(found[0].CourtIDs) != 1 || found[0].CourtIDs[0] != c1.ID {
 		t.Fatalf("after deleting c2, closures = %+v, want only c1", found)
@@ -261,7 +267,7 @@ func TestCourtClosuresCRUDAndValidation(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("delete c1 = (%d, %s)", resp.StatusCode, body)
 	}
-	resp, body = anon.postJSON("/api/court_closures", map[string]any{})
+	resp, body = user.postJSON("/api/court_closures", map[string]any{})
 	if resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != "[]" {
 		t.Fatalf("after deleting c1, closures = (%d, %q), want []", resp.StatusCode, body)
 	}

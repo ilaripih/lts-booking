@@ -425,6 +425,9 @@ func collectionSchemas() []collectionSchema {
 						"open_registration": bson.M{
 							"bsonType": "bool",
 						},
+						"public_calendar": bson.M{
+							"bsonType": "bool",
+						},
 						"user_details": bson.M{
 							"bsonType": bson.A{"array", "null"},
 							"items": bson.M{

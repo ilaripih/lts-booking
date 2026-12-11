@@ -2,11 +2,64 @@ import { expect, test } from "@playwright/test";
 import { attachErrorCollectors, loginAs } from "./helpers";
 
 test.describe("Calendar & Booking Flow", () => {
-  test("displays seeded courts and bookings on public calendar and filters by group", async ({
+  test("blocks unauthenticated calendar access by default and lets owner enable public calendar", async ({
     page,
   }) => {
     const errors = attachErrorCollectors(page);
 
+    // By default (public_calendar = false), visitors are redirected to /login and Calendar nav is hidden.
+    await page.goto("/calendar");
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Kirjaudu sisään");
+    await expect(page.getByRole("link", { name: "Kalenteri" })).toHaveCount(0);
+
+    // Calendar API endpoints also reject unauthenticated visitors with 401.
+    const unauthStatuses = await page.evaluate(async () => {
+      const [courtsRes, closuresRes, bookingsRes] = await Promise.all([
+        fetch("/api/courts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        }),
+        fetch("/api/court_closures", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        }),
+        fetch("/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date_begin: "2026-06-01", date_end: "2026-06-01" }),
+        }),
+      ]);
+      return [courtsRes.status, closuresRes.status, bookingsRes.status];
+    });
+    expect(unauthStatuses).toEqual([401, 401, 401]);
+
+    // Non-owner admin sees the public calendar switch disabled on /customization.
+    await loginAs(page, "admin", "admin123");
+    await expect(page).toHaveURL(/\/calendar$/);
+    await page.goto("/customization");
+    await expect(
+      page.getByRole("switch", { name: "Näytä kalenteri vierailijoille ilman kirjautumista" }),
+    ).toBeDisabled();
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+
+    // Owner enables public calendar on /customization and logs out.
+    await loginAs(page, "owner", "owner123");
+    await expect(page).toHaveURL(/\/calendar$/);
+    await page.goto("/customization");
+    const publicSwitch = page.getByRole("switch", {
+      name: "Näytä kalenteri vierailijoille ilman kirjautumista",
+    });
+    await expect(publicSwitch).toBeEnabled();
+    await publicSwitch.click();
+    await expect(page.getByText("Kalenterin näkyvyys päivitettiin onnistuneesti")).toBeVisible();
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+
+    // Now unauthenticated visitors can view the calendar and filter by group.
     await page.goto("/calendar");
     await expect(page.getByRole("heading", { name: "Kalenteri" })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toBeVisible();
@@ -26,7 +79,16 @@ test.describe("Calendar & Booking Flow", () => {
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Padel 1", exact: true })).toBeVisible();
 
-    errors.expectClean();
+    // Restore default private calendar as owner.
+    await loginAs(page, "owner", "owner123");
+    await expect(page).toHaveURL(/\/calendar$/);
+    await page.goto("/customization");
+    await publicSwitch.click();
+    await expect(page.getByText("Kalenterin näkyvyys päivitettiin onnistuneesti")).toBeVisible();
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+
+    errors.expectClean({ allowUnauthorized: true });
   });
 
   test("lets a regular user book a future court slot, inspect it, and cancel it", async ({
@@ -114,7 +176,8 @@ test.describe("Calendar & Booking Flow", () => {
   }) => {
     const errors = attachErrorCollectors(page);
 
-    await page.goto("/calendar");
+    await loginAs(page, "matti", "password123");
+    await expect(page).toHaveURL(/\/calendar$/);
     await expect(page.getByRole("heading", { name: "Kalenteri" })).toBeVisible();
 
     await page.getByRole("button", { name: "Kieli" }).click();

@@ -103,6 +103,10 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
     const errors = attachErrorCollectors(page);
     await page.setViewportSize({ width: 375, height: 812 });
 
+    await loginAs(page, "matti", "password123");
+    await expect(page).toHaveURL(/\/calendar$/);
+
+    // Load /calendar as a fresh document so sequential Tab focus starts at the top of the page.
     await page.goto("/calendar");
     await expect(page.getByRole("heading", { level: 1, name: "Kalenteri" })).toBeVisible();
 
@@ -136,7 +140,8 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
     const errors = attachErrorCollectors(page);
     await page.setViewportSize({ width: 375, height: 812 });
 
-    await page.goto("/calendar");
+    await loginAs(page, "matti", "password123");
+    await expect(page).toHaveURL(/\/calendar$/);
     await expect(page.getByRole("heading", { level: 1, name: "Kalenteri" })).toBeVisible();
 
     // Portrait phones default to Slot Finder; switch to Grid view to verify sticky time axis.
@@ -163,7 +168,8 @@ test.describe("Responsive Layout & Accessibility (ARIA)", () => {
     const errors = attachErrorCollectors(page);
     await page.setViewportSize({ width: 844, height: 390 });
 
-    await page.goto("/calendar");
+    await loginAs(page, "matti", "password123");
+    await expect(page).toHaveURL(/\/calendar$/);
     await expect(page.getByRole("heading", { level: 1, name: "Kalenteri" })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Kenttä 1", exact: true })).toBeVisible();
 

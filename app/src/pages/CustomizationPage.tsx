@@ -10,8 +10,10 @@ import {
   CardContent,
   CircularProgress,
   Divider,
+  FormControlLabel,
   Paper,
   Stack,
+  Switch,
   TextField,
   ThemeProvider,
   Typography,
@@ -34,7 +36,7 @@ const MAX_LOGO_BYTES = 512 * 1024;
 const MAX_SYSTEM_NAME_LENGTH = 100;
 
 export function CustomizationPage() {
-  const { customization, setCustomization } = useApp();
+  const { isOwner, customization, setCustomization, setPublicCalendar } = useApp();
   const { t } = useTranslation();
   const outerTheme = useTheme();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -43,10 +45,12 @@ export function CustomizationPage() {
   const [primaryColor, setPrimaryColor] = useState(DEFAULT_PRIMARY_COLOR);
   const [secondaryColor, setSecondaryColor] = useState(DEFAULT_SECONDARY_COLOR);
   const [logoVersion, setLogoVersion] = useState("");
+  const [publicCalendarEnabled, setPublicCalendarEnabled] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
+  const [publicCalendarBusy, setPublicCalendarBusy] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
@@ -65,6 +69,7 @@ export function CustomizationPage() {
         setPrimaryColor(settings.primary_color || DEFAULT_PRIMARY_COLOR);
         setSecondaryColor(settings.secondary_color || DEFAULT_SECONDARY_COLOR);
         setLogoVersion(settings.logo_version);
+        setPublicCalendarEnabled(settings.public_calendar);
       } catch (err) {
         if (active) {
           setError(getErrorCode(err));
@@ -199,6 +204,27 @@ export function CustomizationPage() {
       setError(getErrorCode(err));
     } finally {
       setLogoBusy(false);
+    }
+  }
+
+  async function handleTogglePublicCalendar(checked: boolean) {
+    if (!isOwner) {
+      return;
+    }
+    setError("");
+    setSuccess("");
+    const prev = publicCalendarEnabled;
+    setPublicCalendarEnabled(checked);
+    setPublicCalendarBusy(true);
+    try {
+      await api.updateSettings({ public_calendar: checked });
+      setPublicCalendar(checked);
+      setSuccess("customization.publicCalendarUpdated");
+    } catch (err) {
+      setPublicCalendarEnabled(prev);
+      setError(getErrorCode(err));
+    } finally {
+      setPublicCalendarBusy(false);
     }
   }
 
@@ -483,6 +509,36 @@ export function CustomizationPage() {
                   )}
                 </Stack>
               </Stack>
+            </Box>
+
+            <Divider />
+
+            <Box>
+              <Typography variant="h2" sx={{ mb: 0.75 }}>
+                {t("customization.calendarVisibility")}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                {t("customization.publicCalendarHelp")}
+              </Typography>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={publicCalendarEnabled}
+                    disabled={!isOwner || publicCalendarBusy}
+                    onChange={(e) => void handleTogglePublicCalendar(e.target.checked)}
+                  />
+                }
+                label={t("customization.publicCalendarToggle")}
+              />
+              {!isOwner && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block", mt: 0.5 }}
+                >
+                  {t("customization.publicCalendarOwnerOnly")}
+                </Typography>
+              )}
             </Box>
           </Stack>
         )}

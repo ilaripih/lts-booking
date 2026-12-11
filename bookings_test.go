@@ -300,7 +300,6 @@ func TestBookingsQueriesPaymentAndCancellation(t *testing.T) {
 		WeekDay: int(futureDate.Weekday()),
 	})
 
-	anon := env.newClient()
 	matti := env.newClient()
 	matti.login("matti", "password123")
 	liisa := env.newClient()
@@ -396,25 +395,25 @@ func TestBookingsQueriesPaymentAndCancellation(t *testing.T) {
 	}
 
 	// Invalid bookings query parameters.
-	resp, _ = anon.postJSON("/api/bookings", map[string]any{
+	resp, _ = matti.postJSON("/api/bookings", map[string]any{
 		"date_begin": "bad", "date_end": futureDateStr,
 	})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("bad date_begin = %d, want 400", resp.StatusCode)
 	}
-	resp, _ = anon.postJSON("/api/bookings", map[string]any{
+	resp, _ = matti.postJSON("/api/bookings", map[string]any{
 		"date_begin": futureDateStr, "date_end": "bad",
 	})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("bad date_end = %d, want 400", resp.StatusCode)
 	}
-	resp, _ = anon.postJSON("/api/bookings", map[string]any{
+	resp, _ = matti.postJSON("/api/bookings", map[string]any{
 		"date_begin": futureDateStr, "date_end": futureDateStr, "booking_type": "monthly",
 	})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid booking_type = %d, want 400", resp.StatusCode)
 	}
-	resp, _ = anon.postJSON("/api/bookings", map[string]any{
+	resp, _ = matti.postJSON("/api/bookings", map[string]any{
 		"date_begin": futureDateStr, "date_end": futureDateStr, "court_id": "bad-hex",
 	})
 	if resp.StatusCode != http.StatusNotFound {
@@ -476,7 +475,7 @@ func TestBookingsQueriesPaymentAndCancellation(t *testing.T) {
 		t.Fatalf("cancel single occurrence = (%d, %s)", resp.StatusCode, body)
 	}
 	// Weekly booking should NOT appear on nextWeekDateStr when querying with recurring=true.
-	resp, body = anon.postJSON("/api/bookings", map[string]any{
+	resp, body = matti.postJSON("/api/bookings", map[string]any{
 		"date_begin": nextWeekDateStr, "date_end": nextWeekDateStr, "recurring": true,
 	})
 	list = nil
@@ -714,7 +713,21 @@ func TestBookingsPrivacyForNonAdmins(t *testing.T) {
 		}
 	}
 
-	// Anonymous visitor sees only public custom titles; all personal names and usernames are hidden.
+	// Anonymous visitor is denied by default when public_calendar is false.
+	resp, _ = anon.postJSON("/api/bookings", map[string]any{
+		"date_begin": dateStr, "date_end": dateStr, "recurring": true,
+	})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anon bookings when private = %d, want 401", resp.StatusCode)
+	}
+
+	// When public_calendar is enabled, anonymous visitor sees only public custom titles; all personal names and usernames are hidden.
+	if _, err := env.db.Collection("settings").InsertOne(context.Background(), bson.M{
+		"_id":             bson.NewObjectID(),
+		"public_calendar": true,
+	}); err != nil {
+		t.Fatalf("enable public_calendar: %v", err)
+	}
 	anonView := fetchBySlot(anon)
 	wantAnon := map[string][2]string{
 		c1MattiKey:               {"", ""},

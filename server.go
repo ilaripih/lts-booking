@@ -32,10 +32,11 @@ const (
 type authLevel string
 
 const (
-	authNone  authLevel = ""
-	authUser  authLevel = "user"
-	authAdmin authLevel = "admin"
-	authOwner authLevel = "owner"
+	authNone           authLevel = ""
+	authPublicCalendar authLevel = "public_calendar"
+	authUser           authLevel = "user"
+	authAdmin          authLevel = "admin"
+	authOwner          authLevel = "owner"
 )
 
 type apiHandlerFunc func(http.ResponseWriter, *http.Request, map[string]any, *SessionInfo) (int, error)
@@ -122,13 +123,13 @@ func (s *Server) Routes() http.Handler {
 	apiMux.HandleFunc("GET /api/users_csv", s.apiHandler(s.usersCsvHandler, authAdmin))
 
 	// Court endpoints
-	apiMux.HandleFunc("POST /api/courts", s.apiHandler(s.courtsHandler, authNone))
-	apiMux.HandleFunc("POST /api/court", s.apiHandler(s.courtHandler, authNone, "_id"))
+	apiMux.HandleFunc("POST /api/courts", s.apiHandler(s.courtsHandler, authPublicCalendar))
+	apiMux.HandleFunc("POST /api/court", s.apiHandler(s.courtHandler, authPublicCalendar, "_id"))
 	apiMux.HandleFunc("POST /api/save_court", s.apiHandler(s.saveCourtHandler, authAdmin,
 		"_id", "name", "booking_text", "max_booking_length", "week_days_open", "week_days_close",
 		"saturday_open", "saturday_close", "sunday_open", "sunday_close"))
 	apiMux.HandleFunc("POST /api/delete_court", s.apiHandler(s.deleteCourtHandler, authAdmin, "_id"))
-	apiMux.HandleFunc("POST /api/court_closures", s.apiHandler(s.courtClosuresHandler, authNone))
+	apiMux.HandleFunc("POST /api/court_closures", s.apiHandler(s.courtClosuresHandler, authPublicCalendar))
 	apiMux.HandleFunc("POST /api/court_closure_conflicts", s.apiHandler(s.courtClosureConflictsHandler, authAdmin,
 		"court_ids", "start_date"))
 	apiMux.HandleFunc("POST /api/save_court_closure", s.apiHandler(s.saveCourtClosureHandler, authAdmin,
@@ -137,8 +138,8 @@ func (s *Server) Routes() http.Handler {
 
 	// Booking endpoints
 	apiMux.HandleFunc("POST /api/booking", s.apiHandler(s.bookingHandler, authUser, "_id"))
-	apiMux.HandleFunc("POST /api/bookings", s.apiHandler(s.bookingsHandler, authNone, "date_begin", "date_end"))
-	apiMux.HandleFunc("GET /api/bookings", s.apiHandler(s.bookingsPageHandler, authNone))
+	apiMux.HandleFunc("POST /api/bookings", s.apiHandler(s.bookingsHandler, authPublicCalendar, "date_begin", "date_end"))
+	apiMux.HandleFunc("GET /api/bookings", s.apiHandler(s.bookingsPageHandler, authPublicCalendar))
 	apiMux.HandleFunc("POST /api/book_court", s.apiHandler(s.bookHandler, authUser,
 		"court_id", "date", "time_begin", "time_end", "recurring"))
 	apiMux.HandleFunc("POST /api/cancel_booking", s.apiHandler(s.cancelBookingHandler, authUser, "_id"))
@@ -203,7 +204,20 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess := s.loadSession(w, r)
-		if auth != authNone {
+		if auth == authPublicCalendar {
+			if sessionUsername(sess) == "" {
+				publicCalendar, err := s.isPublicCalendar(r.Context())
+				if err != nil {
+					slog.Error("failed to check public_calendar setting", "path", sanitizeLogValue(r.URL.Path), "err", err)
+					http.Error(w, "internal_error", http.StatusInternalServerError)
+					return
+				}
+				if !publicCalendar {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+			}
+		} else if auth != authNone {
 			username := sessionUsername(sess)
 			if username == "" {
 				if cat, act, ok := auditMetaForPath(r.URL.Path); ok {

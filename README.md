@@ -38,7 +38,7 @@ docker compose up --build
 
 ### Permission Levels & Production Owner Migration
 
-Users have one of three roles: `user`, `admin`, or `owner`. Owners have all admin permissions, can promote users to `admin` or demote admins to `user`, and cannot be modified by admins.
+Users have one of three roles: `user`, `admin`, or `owner`. Owners have all admin permissions, can promote users to `admin` or demote admins to `user`, can configure whether the calendar is visible to unauthenticated visitors (private by default), and cannot be modified by admins.
 
 On startup, the backend automatically updates the MongoDB `users` `$jsonSchema` validator via `collMod` to allow the `owner` level. To promote an existing administrator to `owner` in production after deploying, run in `mongosh`:
 

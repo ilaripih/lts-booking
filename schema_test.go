@@ -487,6 +487,7 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		// Full document exercising int32, float64 (JSON decode), null options, and null/object dependency.
 		full := bson.M{
 			"open_registration": true,
+			"public_calendar":   true,
 			"groups":            bson.A{"Sisäkentät", "Padel"},
 			"help_text":         "Tervetuloa",
 			"system_name":       "LTS Ajanvaraus",
@@ -523,6 +524,7 @@ func TestCollectionSchemaValidators(t *testing.T) {
 			doc  bson.M
 		}{
 			{"wrong open_registration type", bson.M{"open_registration": "true"}},
+			{"wrong public_calendar type", bson.M{"public_calendar": "true"}},
 			{"empty group name", bson.M{"groups": bson.A{"Sisäkentät", ""}}},
 			{"system_name too long", bson.M{"system_name": strings.Repeat("a", maxSystemNameLength+1)}},
 			{"invalid primary_color", bson.M{"primary_color": "#fff"}},

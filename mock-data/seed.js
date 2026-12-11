@@ -33,6 +33,7 @@ function dateAt(dayOffset, hour, minute) {
 db.settings.insertOne({
   _id: ObjectId(),
   open_registration: true,
+  public_calendar: false,
   groups: ["Sisäkentät", "Ulkokentät", "Padel"],
   help_text: [
     "Tervetuloa Lappeenrannan Tennisseuran ajanvarausjärjestelmään!",

@@ -294,7 +294,12 @@
     "deleteLogoConfirm": "Are you sure you want to delete the custom logo?",
     "logoUploaded": "Logo uploaded successfully",
     "logoDeleted": "Logo deleted successfully",
-    "noCustomLogo": "No custom logo"
+    "noCustomLogo": "No custom logo",
+    "calendarVisibility": "Calendar visibility",
+    "publicCalendarToggle": "Show calendar to visitors without logging in",
+    "publicCalendarHelp": "When disabled, visitors must log in to view the booking calendar and court availability.",
+    "publicCalendarOwnerOnly": "Only an owner can change calendar visibility.",
+    "publicCalendarUpdated": "Calendar visibility updated successfully"
   },
   "statistics": {
     "title": "Statistics",

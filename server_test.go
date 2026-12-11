@@ -185,19 +185,19 @@ func TestRequestParsingAndMiddleware(t *testing.T) {
 	client := env.newClient()
 
 	// Content-Type with charset parameter must be accepted as JSON.
-	resp, _ := client.do(http.MethodPost, "/api/courts", strings.NewReader(`{}`), "application/json; charset=utf-8")
+	resp, _ := client.do(http.MethodPost, "/api/settings", strings.NewReader(`{}`), "application/json; charset=utf-8")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("charset JSON status = %d, want 200", resp.StatusCode)
 	}
 
 	// Empty body with application/json is handled cleanly as empty object.
-	resp, _ = client.do(http.MethodPost, "/api/courts", strings.NewReader(""), "application/json")
+	resp, _ = client.do(http.MethodPost, "/api/settings", strings.NewReader(""), "application/json")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("empty JSON status = %d, want 200", resp.StatusCode)
 	}
 
 	// Malformed JSON returns 400.
-	resp, _ = client.do(http.MethodPost, "/api/courts", strings.NewReader(`{invalid`), "application/json")
+	resp, _ = client.do(http.MethodPost, "/api/settings", strings.NewReader(`{invalid`), "application/json")
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("malformed JSON status = %d, want 400", resp.StatusCode)
 	}
@@ -319,9 +319,9 @@ func TestInvalidSessionCookieHandling(t *testing.T) {
 	// Public endpoint succeeds and clears the stale cookie instead of returning 500.
 	c1 := env.newClient()
 	setStaleCookie(c1)
-	resp, _ := c1.postJSON("/api/courts", map[string]any{})
+	resp, _ := c1.postJSON("/api/settings", map[string]any{})
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("POST /api/courts with stale cookie status = %d, want 200", resp.StatusCode)
+		t.Fatalf("POST /api/settings with stale cookie status = %d, want 200", resp.StatusCode)
 	}
 	cleared := false
 	for _, sc := range resp.Header.Values("Set-Cookie") {
