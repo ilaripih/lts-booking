@@ -298,6 +298,9 @@ test.describe("Authentication & Profile", () => {
 
     await loginAs(page, username, password);
     await expect(page.getByRole("heading", { name: "Kaksivaiheinen vahvistus" })).toBeVisible();
+    // Verify the 2FA prompt survives a page reload (e.g. mobile tab reload or dev HMR reconnect).
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Kaksivaiheinen vahvistus" })).toBeVisible();
     await page.getByRole("button", { name: "Käytä palautuskoodia" }).click();
     await page.getByLabel("Palautuskoodi").fill(firstRecoveryCode);
     await page.getByRole("button", { name: "Vahvista" }).click();

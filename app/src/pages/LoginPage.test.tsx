@@ -34,6 +34,7 @@ function RedirectTarget() {
 
 describe("LoginPage", () => {
   afterEach(() => {
+    window.sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -224,5 +225,71 @@ describe("LoginPage", () => {
       "Vahvistusistunto vanheni. Kirjaudu sisään uudelleen.",
     );
     expect(screen.getByLabelText(/Salasana/i)).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("lts-booking-2fa-challenge")).toBeNull();
+  });
+
+  it("restores pending 2FA challenge from sessionStorage across page reloads and clears it on success", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
+    vi.spyOn(api, "login").mockResolvedValue({
+      two_factor_required: true,
+      challenge_token: "chal-persist",
+    });
+    const login2faSpy = vi
+      .spyOn(api, "loginTwoFactor")
+      .mockResolvedValue(makeUser({ two_factor_enabled: true }));
+
+    const user = userEvent.setup();
+    const firstRender = renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
+
+    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "matti");
+    await user.type(screen.getByLabelText(/Salasana/i), "password1234");
+    await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Kaksivaiheinen vahvistus" }),
+    ).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("lts-booking-2fa-challenge")).toContain("chal-persist");
+
+    // Simulate a mobile tab reload or Vite HMR full reload by unmounting and remounting.
+    firstRender.unmount();
+
+    const { appContext } = renderWithProviders(
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/calendar" element={<div>Calendar Redirect Target</div>} />
+      </Routes>,
+      { initialEntries: ["/login"] },
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Kaksivaiheinen vahvistus" }),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/6-numeroinen vahvistuskoodi/i), "654321");
+    await user.click(screen.getByRole("button", { name: "Vahvista" }));
+
+    await waitFor(() => {
+      expect(login2faSpy).toHaveBeenCalledWith("chal-persist", "654321", false);
+    });
+    expect(await screen.findByText("Calendar Redirect Target")).toBeInTheDocument();
+    expect(appContext.setUser).toHaveBeenCalledWith(expect.objectContaining({ username: "matti" }));
+    expect(window.sessionStorage.getItem("lts-booking-2fa-challenge")).toBeNull();
+  });
+
+  it("discards expired stored 2FA challenge and shows password login", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
+    window.sessionStorage.setItem(
+      "lts-booking-2fa-challenge",
+      JSON.stringify({
+        challengeToken: "chal-old",
+        expiresAt: Date.now() - 1000,
+        useRecoveryCode: false,
+      }),
+    );
+
+    renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
+
+    expect(await screen.findByLabelText(/Salasana/i)).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("lts-booking-2fa-challenge")).toBeNull();
   });
 });

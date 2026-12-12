@@ -23,6 +23,76 @@ import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { SessionUser } from "../types/api";
 
+const TWO_FACTOR_CHALLENGE_STORAGE_KEY = "lts-booking-2fa-challenge";
+const TWO_FACTOR_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+
+interface StoredTwoFactorChallenge {
+  challengeToken: string;
+  expiresAt: number;
+  useRecoveryCode: boolean;
+}
+
+function clearStoredTwoFactorChallenge(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.sessionStorage.removeItem(TWO_FACTOR_CHALLENGE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors (e.g. restricted/private mode).
+  }
+}
+
+function loadStoredTwoFactorChallenge(): StoredTwoFactorChallenge | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const raw = window.sessionStorage.getItem(TWO_FACTOR_CHALLENGE_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "challengeToken" in parsed &&
+      "expiresAt" in parsed &&
+      typeof parsed.challengeToken === "string" &&
+      parsed.challengeToken.length > 0 &&
+      typeof parsed.expiresAt === "number" &&
+      Number.isFinite(parsed.expiresAt) &&
+      parsed.expiresAt > Date.now()
+    ) {
+      const useRecoveryCode =
+        "useRecoveryCode" in parsed && typeof parsed.useRecoveryCode === "boolean"
+          ? parsed.useRecoveryCode
+          : false;
+      return {
+        challengeToken: parsed.challengeToken,
+        expiresAt: parsed.expiresAt,
+        useRecoveryCode,
+      };
+    }
+    clearStoredTwoFactorChallenge();
+    return null;
+  } catch {
+    clearStoredTwoFactorChallenge();
+    return null;
+  }
+}
+
+function saveStoredTwoFactorChallenge(challenge: StoredTwoFactorChallenge): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.sessionStorage.setItem(TWO_FACTOR_CHALLENGE_STORAGE_KEY, JSON.stringify(challenge));
+  } catch {
+    // Ignore storage errors (e.g. restricted/private mode).
+  }
+}
+
 function isUserDetailsMissing(user: SessionUser): boolean {
   return (
     !user.name || !user.email || !user.street_address || !user.postal_code || !user.phone_number
@@ -36,9 +106,10 @@ export function LoginPage() {
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [challengeToken, setChallengeToken] = useState("");
+  const [pendingChallenge, setPendingChallenge] = useState<StoredTwoFactorChallenge | null>(
+    loadStoredTwoFactorChallenge,
+  );
   const [twoFactorCode, setTwoFactorCode] = useState("");
-  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [openRegistration, setOpenRegistration] = useState(false);
   const [error, setError] = useState("");
   const [dismissedNotice, setDismissedNotice] = useState(false);
@@ -56,6 +127,12 @@ export function LoginPage() {
 
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
+
+  useEffect(() => {
+    if (user) {
+      clearStoredTwoFactorChallenge();
+    }
+  }, [user]);
 
   useEffect(() => {
     let active = true;
@@ -91,6 +168,9 @@ export function LoginPage() {
   }
 
   function handleSuccess(loggedInUser: SessionUser) {
+    clearStoredTwoFactorChallenge();
+    setPendingChallenge(null);
+    setTwoFactorCode("");
     setError("");
     if (isUserDetailsMissing(loggedInUser)) {
       setPostLoginTarget({ path: `/settings/${loggedInUser.username}` });
@@ -120,11 +200,25 @@ export function LoginPage() {
   }
 
   function handleBackToPasswordStep(nextError = "") {
-    setChallengeToken("");
+    clearStoredTwoFactorChallenge();
+    setPendingChallenge(null);
     setTwoFactorCode("");
-    setUseRecoveryCode(false);
     setPassword("");
     setError(nextError);
+  }
+
+  function handleToggleRecoveryMode() {
+    if (!pendingChallenge) {
+      return;
+    }
+    const updated: StoredTwoFactorChallenge = {
+      ...pendingChallenge,
+      useRecoveryCode: !pendingChallenge.useRecoveryCode,
+    };
+    saveStoredTwoFactorChallenge(updated);
+    setPendingChallenge(updated);
+    setTwoFactorCode("");
+    setError("");
   }
 
   async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
@@ -141,10 +235,15 @@ export function LoginPage() {
     try {
       const result = await api.login(trimmedUser, password);
       if (isTwoFactorChallenge(result)) {
+        const challenge: StoredTwoFactorChallenge = {
+          challengeToken: result.challenge_token,
+          expiresAt: Date.now() + TWO_FACTOR_CHALLENGE_TTL_MS,
+          useRecoveryCode: false,
+        };
         setPassword("");
-        setChallengeToken(result.challenge_token);
+        saveStoredTwoFactorChallenge(challenge);
+        setPendingChallenge(challenge);
         setTwoFactorCode("");
-        setUseRecoveryCode(false);
         return;
       }
       handleSuccess(result);
@@ -157,6 +256,13 @@ export function LoginPage() {
 
   async function handleTwoFactorSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!pendingChallenge) {
+      return;
+    }
+    if (pendingChallenge.expiresAt <= Date.now()) {
+      handleBackToPasswordStep("invalid_or_expired_challenge");
+      return;
+    }
     const trimmedCode = twoFactorCode.trim();
     if (!trimmedCode) {
       setError("missing_parameter");
@@ -166,7 +272,11 @@ export function LoginPage() {
     setSubmitting(true);
     setError("");
     try {
-      const loggedInUser = await api.loginTwoFactor(challengeToken, trimmedCode, useRecoveryCode);
+      const loggedInUser = await api.loginTwoFactor(
+        pendingChallenge.challengeToken,
+        trimmedCode,
+        pendingChallenge.useRecoveryCode,
+      );
       handleSuccess(loggedInUser);
     } catch (err) {
       const code = getErrorCode(err);
@@ -180,7 +290,8 @@ export function LoginPage() {
     }
   }
 
-  const awaitingTwoFactor = Boolean(challengeToken);
+  const awaitingTwoFactor = pendingChallenge !== null;
+  const useRecoveryCode = pendingChallenge?.useRecoveryCode ?? false;
 
   return (
     <Card sx={{ maxWidth: 480, mx: "auto", mt: { xs: 1, sm: 4 } }}>
@@ -270,11 +381,7 @@ export function LoginPage() {
                   variant="text"
                   size="small"
                   disabled={submitting}
-                  onClick={() => {
-                    setUseRecoveryCode((prev) => !prev);
-                    setTwoFactorCode("");
-                    setError("");
-                  }}
+                  onClick={handleToggleRecoveryMode}
                 >
                   {useRecoveryCode
                     ? t("twoFactor.useAuthenticatorCode")
