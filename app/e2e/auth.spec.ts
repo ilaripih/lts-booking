@@ -279,16 +279,17 @@ test.describe("Authentication & Profile", () => {
       }),
     ).toBeVisible();
 
-    const secretText = await enableDialog.locator(".MuiPaper-root p").first().innerText();
+    const secretText = await enableDialog.locator(".MuiPaper-outlined p").first().innerText();
     const totpCode = generateTotp(secretText);
     await enableDialog.getByLabel("6-numeroinen vahvistuskoodi").fill(totpCode);
     await enableDialog.getByRole("button", { name: "Vahvista ja ota käyttöön" }).click();
 
-    await expect(enableDialog.getByText("Tallenna palautuskoodisi")).toBeVisible();
-    const recoveryCodes = await enableDialog.locator(".MuiPaper-root p").allInnerTexts();
+    const codesDialog = page.getByRole("dialog", { name: "Tallenna palautuskoodisi" });
+    await expect(codesDialog).toBeVisible();
+    const recoveryCodes = await codesDialog.locator(".MuiPaper-outlined p").allInnerTexts();
     expect(recoveryCodes).toHaveLength(10);
     const firstRecoveryCode = recoveryCodes[0];
-    await enableDialog.getByRole("button", { name: "Valmis" }).click();
+    await codesDialog.getByRole("button", { name: "Valmis" }).click();
     await expect(page.getByText("10 palautuskoodia jäljellä")).toBeVisible();
 
     // Log out and log back in using a single-use recovery code.
