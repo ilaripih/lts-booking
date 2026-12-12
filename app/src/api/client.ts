@@ -12,6 +12,8 @@ import type {
   CourtClosureConflictsPayload,
   CourtClosuresQuery,
   CustomUserDetail,
+  LoginResult,
+  LoginTwoFactorChallenge,
   PaginationLinks,
   SaveCourtClosurePayload,
   SaveCourtPayload,
@@ -20,6 +22,9 @@ import type {
   StatisticsQuery,
   StatisticsResponse,
   TokenPurpose,
+  TwoFactorRecoveryCodesResponse,
+  TwoFactorSetupBeginResponse,
+  TwoFactorStatus,
   UpdateUserPayload,
   User,
   UsersPageQuery,
@@ -276,6 +281,14 @@ export function getLogoUrl(logoVersion: string): string | null {
   return `/api/logo?v=${encodeURIComponent(logoVersion)}`;
 }
 
+export function isTwoFactorChallenge(result: LoginResult): result is LoginTwoFactorChallenge {
+  return (
+    "two_factor_required" in result &&
+    result.two_factor_required &&
+    typeof result.challenge_token === "string"
+  );
+}
+
 export const api = {
   async getSession(): Promise<SessionUser | null> {
     const resp = await apiPost<Partial<SessionUser>>("/api/session");
@@ -289,14 +302,76 @@ export const api = {
         phone_number: resp.phone_number ?? "",
         lts_member: resp.lts_member,
         level: resp.level ?? "user",
+        two_factor_enabled: resp.two_factor_enabled ?? false,
       };
     }
     return null;
   },
 
-  async login(username: string, password: string): Promise<User> {
-    const raw = await apiPost<RawUser>("/api/login", { username, password });
+  async login(username: string, password: string): Promise<LoginResult> {
+    const raw = await apiPost<RawUser | LoginTwoFactorChallenge>("/api/login", {
+      username,
+      password,
+    });
+    if ("two_factor_required" in raw) {
+      return raw;
+    }
     return normalizeUser(raw);
+  },
+
+  async loginTwoFactor(
+    challengeToken: string,
+    code: string,
+    useRecoveryCode = false,
+  ): Promise<User> {
+    const raw = await apiPost<RawUser>("/api/login/2fa", {
+      challenge_token: challengeToken,
+      code,
+      ...(useRecoveryCode ? { use_recovery_code: true } : {}),
+    });
+    return normalizeUser(raw);
+  },
+
+  async getTwoFactorStatus(): Promise<TwoFactorStatus> {
+    return apiPost<TwoFactorStatus>("/api/2fa/status");
+  },
+
+  async beginTwoFactorSetup(currentPassword: string): Promise<TwoFactorSetupBeginResponse> {
+    return apiPost<TwoFactorSetupBeginResponse>("/api/2fa/setup/begin", {
+      current_password: currentPassword,
+    });
+  },
+
+  async confirmTwoFactorSetup(
+    setupToken: string,
+    code: string,
+  ): Promise<TwoFactorRecoveryCodesResponse> {
+    return apiPost<TwoFactorRecoveryCodesResponse>("/api/2fa/setup/confirm", {
+      setup_token: setupToken,
+      code,
+    });
+  },
+
+  async disableTwoFactor(currentPassword: string): Promise<void> {
+    await apiPostVoid("/api/2fa/disable", { current_password: currentPassword });
+  },
+
+  async regenerateRecoveryCodes(currentPassword: string): Promise<TwoFactorRecoveryCodesResponse> {
+    return apiPost<TwoFactorRecoveryCodesResponse>("/api/2fa/recovery_codes/regenerate", {
+      current_password: currentPassword,
+    });
+  },
+
+  async adminResetTwoFactor(
+    username: string,
+    currentPassword: string,
+    language?: string,
+  ): Promise<void> {
+    await apiPostVoid("/api/2fa/admin_reset", {
+      username,
+      current_password: currentPassword,
+      ...(language ? { language } : {}),
+    });
   },
 
   async signup(username: string, email: string, language?: string): Promise<User> {

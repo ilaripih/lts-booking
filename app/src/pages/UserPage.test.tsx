@@ -318,4 +318,55 @@ describe("UserPage", () => {
     expect(screen.queryByRole("button", { name: "Ylennä pääkäyttäjäksi" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Alenna käyttäjäksi" })).not.toBeInTheDocument();
   });
+
+  it("displays 2FA status and lets admins reset a user's 2FA after password confirmation", async () => {
+    vi.spyOn(api, "getUser").mockResolvedValue({ ...USER_MATTI, two_factor_enabled: true });
+    vi.spyOn(api, "getBookingsPage").mockResolvedValue({
+      bookings: [],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    });
+    const resetSpy = vi.spyOn(api, "adminResetTwoFactor").mockResolvedValue(undefined);
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/user/:username" element={<UserPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/user/matti"],
+        appContext: {
+          isAdmin: true,
+          courts: [COURT_1],
+          user: {
+            username: "admin",
+            name: "Ylläpitäjä",
+            email: "admin@lts.fi",
+            street_address: "",
+            postal_code: "",
+            phone_number: "",
+            level: "admin",
+          },
+        },
+      },
+    );
+
+    expect(await screen.findByText("Kaksivaiheinen tunnistautuminen")).toBeInTheDocument();
+    expect(screen.getByText("Käytössä")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Nollaa 2FA" }));
+    const dialog = screen.getByRole("dialog", { name: "Nollaa kaksivaiheinen tunnistautuminen" });
+    await user.type(within(dialog).getByLabelText(/Nykyinen salasana/i), "adminpass123");
+    await user.click(within(dialog).getByRole("button", { name: "Nollaa 2FA" }));
+
+    await waitFor(() => {
+      expect(resetSpy).toHaveBeenCalledWith("matti", "adminpass123", "fi");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Kaksivaiheinen tunnistautuminen nollattiin käyttäjältä matti.",
+    );
+    expect(screen.getByText("Ei käytössä")).toBeInTheDocument();
+  });
 });

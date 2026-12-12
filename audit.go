@@ -183,7 +183,8 @@ func (s *Server) recordAudit(ctx context.Context, r *http.Request, ev auditEvent
 
 func auditMetaForPath(path string) (AuditCategory, AuditAction, bool) {
 	switch path {
-	case "/api/resend_activation", "/api/update_user_data", "/api/update_user_password", "/api/update_user_disabled", "/api/update_user_level":
+	case "/api/resend_activation", "/api/update_user_data", "/api/update_user_password", "/api/update_user_disabled", "/api/update_user_level",
+		"/api/2fa/status", "/api/2fa/setup/begin", "/api/2fa/setup/confirm", "/api/2fa/disable", "/api/2fa/recovery_codes/regenerate", "/api/2fa/admin_reset":
 		return AuditCategoryUser, AuditActionUpdate, true
 	case "/api/delete_user", "/api/close_account":
 		return AuditCategoryUser, AuditActionDelete, true

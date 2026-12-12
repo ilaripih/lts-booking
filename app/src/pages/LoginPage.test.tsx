@@ -153,4 +153,76 @@ describe("LoginPage", () => {
       );
     });
   });
+
+  it("handles 2FA challenge with authenticator code and recovery code toggle", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
+    vi.spyOn(api, "login").mockResolvedValue({
+      two_factor_required: true,
+      challenge_token: "chal-123",
+    });
+    const login2faSpy = vi
+      .spyOn(api, "loginTwoFactor")
+      .mockRejectedValueOnce(new ApiError(401, "invalid_two_factor_code"))
+      .mockResolvedValueOnce(makeUser({ two_factor_enabled: true }));
+
+    const user = userEvent.setup();
+    const { appContext } = renderWithProviders(
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/calendar" element={<div>Calendar Redirect Target</div>} />
+      </Routes>,
+      { initialEntries: ["/login"] },
+    );
+
+    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "matti");
+    await user.type(screen.getByLabelText(/Salasana/i), "password1234");
+    await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Kaksivaiheinen vahvistus" }),
+    ).toBeInTheDocument();
+
+    // Invalid authenticator code shows localized error.
+    await user.type(screen.getByLabelText(/6-numeroinen vahvistuskoodi/i), "000000");
+    await user.click(screen.getByRole("button", { name: "Vahvista" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Virheellinen vahvistuskoodi");
+    expect(login2faSpy).toHaveBeenNthCalledWith(1, "chal-123", "000000", false);
+
+    // Switch to recovery code mode and succeed.
+    await user.click(screen.getByRole("button", { name: "Käytä palautuskoodia" }));
+    await user.type(screen.getByLabelText(/Palautuskoodi/i), "ABCD-EFGH-JKLM");
+    await user.click(screen.getByRole("button", { name: "Vahvista" }));
+
+    await waitFor(() => {
+      expect(login2faSpy).toHaveBeenNthCalledWith(2, "chal-123", "ABCD-EFGH-JKLM", true);
+    });
+    expect(await screen.findByText("Calendar Redirect Target")).toBeInTheDocument();
+    expect(appContext.setUser).toHaveBeenCalledWith(expect.objectContaining({ username: "matti" }));
+  });
+
+  it("returns to password step when 2FA challenge expires", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
+    vi.spyOn(api, "login").mockResolvedValue({
+      two_factor_required: true,
+      challenge_token: "chal-expired",
+    });
+    vi.spyOn(api, "loginTwoFactor").mockRejectedValue(
+      new ApiError(401, "invalid_or_expired_challenge"),
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
+
+    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "matti");
+    await user.type(screen.getByLabelText(/Salasana/i), "password1234");
+    await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
+
+    await user.type(await screen.findByLabelText(/6-numeroinen vahvistuskoodi/i), "123456");
+    await user.click(screen.getByRole("button", { name: "Vahvista" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Vahvistusistunto vanheni. Kirjaudu sisään uudelleen.",
+    );
+    expect(screen.getByLabelText(/Salasana/i)).toBeInTheDocument();
+  });
 });

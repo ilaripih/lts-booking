@@ -1198,6 +1198,12 @@ func (s *Server) updateUserDisabledHandler(_ http.ResponseWriter, r *http.Reques
 		if err := s.deleteUserSessions(ctx, username); err != nil {
 			return http.StatusInternalServerError, err
 		}
+		if err := s.deleteUserTokens(ctx, username, tokenPurposeTwoFactorLogin); err != nil {
+			return http.StatusInternalServerError, err
+		}
+		if err := s.deleteUserTokens(ctx, username, tokenPurposeTwoFactorSetup); err != nil {
+			return http.StatusInternalServerError, err
+		}
 	}
 
 	msg := fmt.Sprintf("Enabled user %q", username)

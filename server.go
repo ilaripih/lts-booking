@@ -55,6 +55,8 @@ type Server struct {
 	secureCookies          bool
 	activationTTL          time.Duration
 	passwordResetTTL       time.Duration
+	twoFactorSetupTTL      time.Duration
+	twoFactorLoginTTL      time.Duration
 	trustedProxies         []netip.Prefix
 	emailCooldown          time.Duration
 	maxPendingPerEmail     int
@@ -62,6 +64,7 @@ type Server struct {
 	loginAccountLimiter    *slidingWindowLimiter
 	passwordVerifyLimiter  *slidingWindowLimiter
 	passwordChangeLimiter  *slidingWindowLimiter
+	twoFactorVerifyLimiter *slidingWindowLimiter
 	signupIPAttemptLimiter *slidingWindowLimiter
 	signupIPCreateLimiter  *slidingWindowLimiter
 	forgotEmailLimiter     *slidingWindowLimiter
@@ -79,6 +82,8 @@ func NewServer(db *mongo.Database, loc *time.Location, appDir string) *Server {
 		sessionTTL:         defaultSessionTTL,
 		activationTTL:      defaultActivationTokenTTL,
 		passwordResetTTL:   defaultPasswordResetTokenTTL,
+		twoFactorSetupTTL:  defaultTwoFactorSetupTTL,
+		twoFactorLoginTTL:  defaultTwoFactorLoginTTL,
 		emailCooldown:      defaultEmailCooldown,
 		maxPendingPerEmail: defaultMaxPendingPerEmail,
 	}
@@ -87,6 +92,7 @@ func NewServer(db *mongo.Database, loc *time.Location, appDir string) *Server {
 	s.loginAccountLimiter = newSlidingWindowLimiter(loginAccountMaxFailures, loginFailureWindow, clock)
 	s.passwordVerifyLimiter = newSlidingWindowLimiter(passwordVerifyMaxFailures, passwordVerifyWindow, clock)
 	s.passwordChangeLimiter = newSlidingWindowLimiter(passwordChangeMaxAttempts, passwordChangeWindow, clock)
+	s.twoFactorVerifyLimiter = newSlidingWindowLimiter(twoFactorVerifyMaxFailures, twoFactorVerifyWindow, clock)
 	s.signupIPAttemptLimiter = newSlidingWindowLimiter(signupIPAttemptLimit, signupIPAttemptWindow, clock)
 	s.signupIPCreateLimiter = newSlidingWindowLimiter(signupIPCreateLimit, signupIPCreateWindow, clock)
 	s.forgotEmailLimiter = newSlidingWindowLimiter(forgotPasswordEmailLimit, forgotPasswordEmailWindow, clock)
@@ -105,8 +111,17 @@ func (s *Server) Routes() http.Handler {
 	apiMux.HandleFunc("POST /api/reset_password", s.apiHandler(s.resetPasswordHandler, authNone, "token", "password"))
 	apiMux.HandleFunc("POST /api/resend_activation", s.apiHandler(s.resendActivationHandler, authAdmin, "username"))
 	apiMux.HandleFunc("POST /api/login", s.apiHandler(s.loginHandler, authNone, "username", "password"))
+	apiMux.HandleFunc("POST /api/login/2fa", s.apiHandler(s.loginTwoFactorHandler, authNone, "challenge_token", "code"))
 	apiMux.HandleFunc("POST /api/logout", s.logoutHandler)
 	apiMux.HandleFunc("POST /api/session", s.sessionHandler)
+
+	// Two-factor authentication endpoints
+	apiMux.HandleFunc("POST /api/2fa/status", s.apiHandler(s.twoFactorStatusHandler, authUser))
+	apiMux.HandleFunc("POST /api/2fa/setup/begin", s.apiHandler(s.twoFactorSetupBeginHandler, authUser, "current_password"))
+	apiMux.HandleFunc("POST /api/2fa/setup/confirm", s.apiHandler(s.twoFactorSetupConfirmHandler, authUser, "setup_token", "code"))
+	apiMux.HandleFunc("POST /api/2fa/disable", s.apiHandler(s.twoFactorDisableHandler, authUser, "current_password"))
+	apiMux.HandleFunc("POST /api/2fa/recovery_codes/regenerate", s.apiHandler(s.twoFactorRegenerateRecoveryCodesHandler, authUser, "current_password"))
+	apiMux.HandleFunc("POST /api/2fa/admin_reset", s.apiHandler(s.twoFactorAdminResetHandler, authAdmin, "username", "current_password"))
 
 	// User endpoints
 	apiMux.HandleFunc("POST /api/update_user_data", s.apiHandler(s.updateUserHandler, authUser,
