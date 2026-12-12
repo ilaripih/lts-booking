@@ -412,4 +412,69 @@ describe("api client", () => {
       }),
     ).toBe("/api/audit_logs_csv?date_begin=2026-05-01T00%3A00&user_id=matti&status=denied");
   });
+
+  it("forwards optional AbortSignal to fetch on POST and GET read endpoints", async () => {
+    const arrayPaths = new Set(["/api/courts", "/api/court_closures", "/api/users"]);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const path = typeof input === "string" ? input : "";
+      return new Response(arrayPaths.has(path) ? "[]" : "{}", { status: 200 });
+    });
+    const controller = new AbortController();
+
+    await api.getSession(controller.signal);
+    await api.getTwoFactorStatus(controller.signal);
+    await api.verifyToken("tok", "activation", controller.signal);
+    await api.getSettings(controller.signal);
+    await api.getCourts(controller.signal);
+    await api.getCourt("c1", controller.signal);
+    await api.getCourtClosures({ date_begin: "2026-05-01" }, controller.signal);
+    await api.getCourtClosureConflicts(
+      { court_ids: ["c1"], start_date: "2026-05-01" },
+      controller.signal,
+    );
+    await api.getBookings({ date_begin: "2026-05-01", date_end: "2026-05-01" }, controller.signal);
+    await api.getBookingsPage({ limit: 25 }, controller.signal);
+    await api.getBookingsPageLink("/api/bookings?limit=25&after=abc", controller.signal);
+    await api.getBooking("b1", controller.signal);
+    await api.getStatistics(
+      { date_begin: "2026-05-01", date_end: "2026-05-31" },
+      controller.signal,
+    );
+    await api.getUsers(controller.signal);
+    await api.getUsersPage({ limit: 25 }, controller.signal);
+    await api.getUsersPageLink("/api/users?limit=25&after=abc", controller.signal);
+    await api.getUser("matti", controller.signal);
+    await api.getUserDetails("matti", controller.signal);
+    await api.getAuditLogsPage({ limit: 25 }, controller.signal);
+    await api.getAuditLogsPageLink("/api/audit_logs?limit=25&after=abc", controller.signal);
+
+    expect(fetchMock).toHaveBeenCalledTimes(20);
+    for (const call of fetchMock.mock.calls) {
+      expect(call[1]).toEqual(expect.objectContaining({ signal: controller.signal }));
+    }
+  });
+
+  it("omits signal from fetch init when no AbortSignal is provided", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            bookings: [],
+            limit: 25,
+            has_next: false,
+            has_prev: false,
+            links: {},
+          }),
+          { status: 200 },
+        ),
+      );
+
+    await api.getCourts();
+    await api.getBookingsPage({ limit: 25 });
+
+    expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty("signal");
+    expect(fetchMock.mock.calls[1]?.[1]).not.toHaveProperty("signal");
+  });
 });

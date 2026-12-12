@@ -1,10 +1,12 @@
 import { ThemeProvider } from "@mui/material";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { render, type RenderOptions } from "@testing-library/react";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { MemoryRouter, type InitialEntry } from "react-router";
 import { vi } from "vitest";
+import { createQueryClient } from "../api/queryClient";
 import {
   AppContext,
   DEFAULT_CUSTOMIZATION,
@@ -19,6 +21,20 @@ import { FI_LOCALE_NAME } from "../utils/dateTime";
 export interface TestRenderOptions extends Omit<RenderOptions, "wrapper"> {
   initialEntries?: InitialEntry[];
   appContext?: Partial<AppContextValue>;
+  queryClient?: QueryClient;
+}
+
+export function createTestQueryClient(): QueryClient {
+  return createQueryClient({
+    queries: {
+      retry: false,
+      gcTime: 0,
+    },
+    mutations: {
+      retry: false,
+      gcTime: 0,
+    },
+  });
 }
 
 export function makeSettings(overrides?: Partial<Settings>): Settings {
@@ -108,19 +124,26 @@ function StatefulTestAppProvider({
 }
 
 export function renderWithProviders(ui: ReactElement, options: TestRenderOptions = {}) {
-  const { initialEntries = ["/"], appContext, ...renderOptions } = options;
+  const {
+    initialEntries = ["/"],
+    appContext,
+    queryClient = createTestQueryClient(),
+    ...renderOptions
+  } = options;
   const ctxValue = createMockAppContext(appContext);
 
   const result = render(ui, {
     wrapper: ({ children }) => (
-      <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
-        <StatefulTestAppProvider initial={ctxValue}>
-          <MemoryRouter initialEntries={initialEntries}>{children}</MemoryRouter>
-        </StatefulTestAppProvider>
-      </LocalizationProvider>
+      <QueryClientProvider client={queryClient}>
+        <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
+          <StatefulTestAppProvider initial={ctxValue}>
+            <MemoryRouter initialEntries={initialEntries}>{children}</MemoryRouter>
+          </StatefulTestAppProvider>
+        </LocalizationProvider>
+      </QueryClientProvider>
     ),
     ...renderOptions,
   });
 
-  return { ...result, appContext: ctxValue };
+  return { ...result, appContext: ctxValue, queryClient };
 }
