@@ -74,13 +74,14 @@ export function getErrorCode(err: unknown): string {
   return "database_error";
 }
 
-async function apiPostRaw(path: string, body?: object): Promise<string> {
+async function apiPostRaw(path: string, body?: object, signal?: AbortSignal): Promise<string> {
   const response = await fetch(path, {
     method: "POST",
     // Go backend checks exact equality against "application/json".
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
     body: JSON.stringify(body ?? {}),
+    ...(signal ? { signal } : {}),
   });
 
   const text = await response.text();
@@ -94,20 +95,21 @@ async function apiPostRaw(path: string, body?: object): Promise<string> {
   return text;
 }
 
-async function apiPostVoid(path: string, body?: object): Promise<void> {
-  await apiPostRaw(path, body);
+async function apiPostVoid(path: string, body?: object, signal?: AbortSignal): Promise<void> {
+  await apiPostRaw(path, body, signal);
 }
 
-async function apiPost<T>(path: string, body?: object): Promise<T> {
-  const text = await apiPostRaw(path, body);
+async function apiPost<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const text = await apiPostRaw(path, body, signal);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Single JSON boundary for typed API responses.
   return JSON.parse(text) as T;
 }
 
-async function apiGet<T>(path: string): Promise<T> {
+async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method: "GET",
     credentials: "same-origin",
+    ...(signal ? { signal } : {}),
   });
 
   const text = await response.text();
@@ -290,8 +292,8 @@ export function isTwoFactorChallenge(result: LoginResult): result is LoginTwoFac
 }
 
 export const api = {
-  async getSession(): Promise<SessionUser | null> {
-    const resp = await apiPost<Partial<SessionUser>>("/api/session");
+  async getSession(signal?: AbortSignal): Promise<SessionUser | null> {
+    const resp = await apiPost<Partial<SessionUser>>("/api/session", undefined, signal);
     if (resp && typeof resp.username === "string" && resp.username.length > 0) {
       return {
         username: resp.username,
@@ -332,8 +334,8 @@ export const api = {
     return normalizeUser(raw);
   },
 
-  async getTwoFactorStatus(): Promise<TwoFactorStatus> {
-    return apiPost<TwoFactorStatus>("/api/2fa/status");
+  async getTwoFactorStatus(signal?: AbortSignal): Promise<TwoFactorStatus> {
+    return apiPost<TwoFactorStatus>("/api/2fa/status", undefined, signal);
   },
 
   async beginTwoFactorSetup(currentPassword: string): Promise<TwoFactorSetupBeginResponse> {
@@ -383,8 +385,12 @@ export const api = {
     return normalizeUser(raw);
   },
 
-  async verifyToken(token: string, purpose: TokenPurpose): Promise<{ username: string }> {
-    return apiPost<{ username: string }>("/api/verify_token", { token, purpose });
+  async verifyToken(
+    token: string,
+    purpose: TokenPurpose,
+    signal?: AbortSignal,
+  ): Promise<{ username: string }> {
+    return apiPost<{ username: string }>("/api/verify_token", { token, purpose }, signal);
   },
 
   async activateAccount(token: string, password: string): Promise<User> {
@@ -414,8 +420,8 @@ export const api = {
     await apiPostVoid("/api/logout");
   },
 
-  async getSettings(): Promise<Settings> {
-    const raw = await apiPost<RawSettings>("/api/settings");
+  async getSettings(signal?: AbortSignal): Promise<Settings> {
+    const raw = await apiPost<RawSettings>("/api/settings", undefined, signal);
     return normalizeSettings(raw);
   },
 
@@ -458,13 +464,13 @@ export const api = {
     await apiPostVoid("/api/delete_logo");
   },
 
-  async getCourts(): Promise<Court[]> {
-    const raw = await apiPost<RawCourt[] | null>("/api/courts");
+  async getCourts(signal?: AbortSignal): Promise<Court[]> {
+    const raw = await apiPost<RawCourt[] | null>("/api/courts", undefined, signal);
     return (raw ?? []).map(normalizeCourt);
   },
 
-  async getCourt(id: string): Promise<Court> {
-    const raw = await apiPost<RawCourt>("/api/court", { _id: id });
+  async getCourt(id: string, signal?: AbortSignal): Promise<Court> {
+    const raw = await apiPost<RawCourt>("/api/court", { _id: id }, signal);
     return normalizeCourt(raw);
   },
 
@@ -476,13 +482,19 @@ export const api = {
     await apiPostVoid("/api/delete_court", { _id: id });
   },
 
-  async getCourtClosures(query?: CourtClosuresQuery): Promise<CourtClosure[]> {
-    const raw = await apiPost<RawCourtClosure[] | null>("/api/court_closures", query ?? {});
+  async getCourtClosures(
+    query?: CourtClosuresQuery,
+    signal?: AbortSignal,
+  ): Promise<CourtClosure[]> {
+    const raw = await apiPost<RawCourtClosure[] | null>("/api/court_closures", query ?? {}, signal);
     return (raw ?? []).map(normalizeCourtClosure);
   },
 
-  async getCourtClosureConflicts(payload: CourtClosureConflictsPayload): Promise<Booking[]> {
-    const raw = await apiPost<Booking[] | null>("/api/court_closure_conflicts", payload);
+  async getCourtClosureConflicts(
+    payload: CourtClosureConflictsPayload,
+    signal?: AbortSignal,
+  ): Promise<Booking[]> {
+    const raw = await apiPost<Booking[] | null>("/api/court_closure_conflicts", payload, signal);
     return raw ?? [];
   },
 
@@ -495,12 +507,15 @@ export const api = {
     await apiPostVoid("/api/delete_court_closure", { _id: id });
   },
 
-  async getBookings(query: BookingsQuery): Promise<Booking[]> {
-    const raw = await apiPost<Booking[] | null>("/api/bookings", query);
+  async getBookings(query: BookingsQuery, signal?: AbortSignal): Promise<Booking[]> {
+    const raw = await apiPost<Booking[] | null>("/api/bookings", query, signal);
     return raw ?? [];
   },
 
-  async getBookingsPage(query: BookingsPageQuery): Promise<BookingsPageResponse> {
+  async getBookingsPage(
+    query: BookingsPageQuery,
+    signal?: AbortSignal,
+  ): Promise<BookingsPageResponse> {
     const params = new URLSearchParams();
     if (query.date_begin !== undefined) {
       params.set("date_begin", query.date_begin);
@@ -539,20 +554,23 @@ export const api = {
       params.set("before", query.before);
     }
     const qs = params.toString();
-    const raw = await apiGet<RawBookingsPageResponse>(qs ? `/api/bookings?${qs}` : "/api/bookings");
+    const raw = await apiGet<RawBookingsPageResponse>(
+      qs ? `/api/bookings?${qs}` : "/api/bookings",
+      signal,
+    );
     return normalizeBookingsPage(raw);
   },
 
-  async getBookingsPageLink(link: string): Promise<BookingsPageResponse> {
+  async getBookingsPageLink(link: string, signal?: AbortSignal): Promise<BookingsPageResponse> {
     if (link !== "/api/bookings" && !link.startsWith("/api/bookings?")) {
       throw new ApiError(400, "invalid_cursor");
     }
-    const raw = await apiGet<RawBookingsPageResponse>(link);
+    const raw = await apiGet<RawBookingsPageResponse>(link, signal);
     return normalizeBookingsPage(raw);
   },
 
-  async getBooking(id: string): Promise<Booking> {
-    return apiPost<Booking>("/api/booking", { _id: id });
+  async getBooking(id: string, signal?: AbortSignal): Promise<Booking> {
+    return apiPost<Booking>("/api/booking", { _id: id }, signal);
   },
 
   async bookCourt(payload: BookCourtPayload): Promise<void> {
@@ -575,16 +593,16 @@ export const api = {
     await apiPostVoid("/api/set_booking_payment", payload);
   },
 
-  async getStatistics(query: StatisticsQuery): Promise<StatisticsResponse> {
-    return apiPost<StatisticsResponse>("/api/statistics", query);
+  async getStatistics(query: StatisticsQuery, signal?: AbortSignal): Promise<StatisticsResponse> {
+    return apiPost<StatisticsResponse>("/api/statistics", query, signal);
   },
 
-  async getUsers(): Promise<User[]> {
-    const raw = await apiPost<RawUser[] | null>("/api/users");
+  async getUsers(signal?: AbortSignal): Promise<User[]> {
+    const raw = await apiPost<RawUser[] | null>("/api/users", undefined, signal);
     return (raw ?? []).map(normalizeUser);
   },
 
-  async getUsersPage(query: UsersPageQuery = {}): Promise<UsersPageResponse> {
+  async getUsersPage(query: UsersPageQuery = {}, signal?: AbortSignal): Promise<UsersPageResponse> {
     const params = new URLSearchParams();
     if (query.limit !== undefined) {
       params.set("limit", String(query.limit));
@@ -608,25 +626,25 @@ export const api = {
       params.set("before", query.before);
     }
     const qs = params.toString();
-    const raw = await apiGet<RawUsersPageResponse>(qs ? `/api/users?${qs}` : "/api/users");
+    const raw = await apiGet<RawUsersPageResponse>(qs ? `/api/users?${qs}` : "/api/users", signal);
     return normalizeUsersPage(raw);
   },
 
-  async getUsersPageLink(link: string): Promise<UsersPageResponse> {
+  async getUsersPageLink(link: string, signal?: AbortSignal): Promise<UsersPageResponse> {
     if (link !== "/api/users" && !link.startsWith("/api/users?")) {
       throw new ApiError(400, "invalid_cursor");
     }
-    const raw = await apiGet<RawUsersPageResponse>(link);
+    const raw = await apiGet<RawUsersPageResponse>(link, signal);
     return normalizeUsersPage(raw);
   },
 
-  async getUser(username: string): Promise<User> {
-    const raw = await apiPost<RawUser>("/api/user", { username });
+  async getUser(username: string, signal?: AbortSignal): Promise<User> {
+    const raw = await apiPost<RawUser>("/api/user", { username }, signal);
     return normalizeUser(raw);
   },
 
-  async getUserDetails(username?: string): Promise<User> {
-    const raw = await apiPost<RawUser>("/api/user_details", username ? { username } : {});
+  async getUserDetails(username?: string, signal?: AbortSignal): Promise<User> {
+    const raw = await apiPost<RawUser>("/api/user_details", username ? { username } : {}, signal);
     return normalizeUser(raw);
   },
 
@@ -658,19 +676,23 @@ export const api = {
     await apiPostVoid("/api/close_account", { current_password: currentPassword });
   },
 
-  async getAuditLogsPage(query: AuditLogsPageQuery = {}): Promise<AuditLogsPageResponse> {
+  async getAuditLogsPage(
+    query: AuditLogsPageQuery = {},
+    signal?: AbortSignal,
+  ): Promise<AuditLogsPageResponse> {
     const qs = buildAuditLogsParams(query).toString();
     const raw = await apiGet<RawAuditLogsPageResponse>(
       qs ? `/api/audit_logs?${qs}` : "/api/audit_logs",
+      signal,
     );
     return normalizeAuditLogsPage(raw);
   },
 
-  async getAuditLogsPageLink(link: string): Promise<AuditLogsPageResponse> {
+  async getAuditLogsPageLink(link: string, signal?: AbortSignal): Promise<AuditLogsPageResponse> {
     if (link !== "/api/audit_logs" && !link.startsWith("/api/audit_logs?")) {
       throw new ApiError(400, "invalid_cursor");
     }
-    const raw = await apiGet<RawAuditLogsPageResponse>(link);
+    const raw = await apiGet<RawAuditLogsPageResponse>(link, signal);
     return normalizeAuditLogsPage(raw);
   },
 };

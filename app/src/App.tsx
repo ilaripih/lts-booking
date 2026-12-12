@@ -1,8 +1,11 @@
 import { CssBaseline, ThemeProvider, useMediaQuery } from "@mui/material";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Route, Routes } from "react-router";
+import { queryClient } from "./api/queryClient";
 import { AppShell } from "./components/AppShell";
 import {
   HomeRedirect,
@@ -206,10 +209,15 @@ function ThemedApp() {
   );
 }
 
-export function App() {
+export function App({ client = queryClient }: { client?: QueryClient } = {}) {
   return (
-    <AppProvider>
-      <ThemedApp />
-    </AppProvider>
+    <QueryClientProvider client={client}>
+      <AppProvider>
+        <ThemedApp />
+      </AppProvider>
+      {import.meta.env.DEV && import.meta.env.MODE !== "test" && (
+        <ReactQueryDevtools initialIsOpen={false} />
+      )}
+    </QueryClientProvider>
   );
 }
