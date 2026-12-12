@@ -1,5 +1,38 @@
+import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { attachErrorCollectors, loginAs } from "./helpers";
+
+function decodeBase32(input: string): Buffer {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const clean = input.replace(/[^A-Z2-7]/gi, "").toUpperCase();
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (const ch of clean) {
+    value = (value << 5) | alphabet.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((value >>> bits) & 0xff);
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function generateTotp(secret: string): string {
+  const counter = Math.floor(Date.now() / 1000 / 30);
+  const buf = Buffer.alloc(8);
+  buf.writeBigUInt64BE(BigInt(counter));
+  const digest = createHmac("sha1", decodeBase32(secret)).update(buf).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const code =
+    (((digest[offset] & 0x7f) << 24) |
+      (digest[offset + 1] << 16) |
+      (digest[offset + 2] << 8) |
+      digest[offset + 3]) %
+    1_000_000;
+  return String(code).padStart(6, "0");
+}
 
 test.describe("Authentication & Profile", () => {
   test("redirects unauthenticated access to protected routes to /login", async ({ page }) => {
@@ -189,5 +222,123 @@ test.describe("Authentication & Profile", () => {
     await expect(page.getByRole("alert")).toContainText("Käyttäjätunnus ja salasana eivät täsmää");
 
     errors.expectClean({ allowUnauthorized: true, allowBadRequest: true });
+  });
+
+  test("supports enabling 2FA with authenticator app, recovery code login, Users page visibility, and admin reset", async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+    const username = `e2e2fa_${Date.now().toString(36)}`;
+    const email = `${username}@example.fi`;
+    const password = "twofactorpass12";
+
+    // Provision a throwaway user as admin.
+    await loginAs(page, "admin", "admin123");
+    await expect(page).toHaveURL(/\/calendar$/);
+    await page.evaluate(
+      async ({ targetUsername, targetEmail, targetPassword }) => {
+        const signupResp = await fetch("/api/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: targetUsername, email: targetEmail }),
+        });
+        if (!signupResp.ok) {
+          throw new Error(`signup failed: ${signupResp.status}`);
+        }
+        const pwdResp = await fetch("/api/update_user_password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: targetUsername, new_password: targetPassword }),
+        });
+        if (!pwdResp.ok) {
+          throw new Error(`password update failed: ${pwdResp.status}`);
+        }
+      },
+      { targetUsername: username, targetEmail: email, targetPassword: password },
+    );
+
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+
+    // Log in as throwaway user and enable 2FA from Settings page.
+    await loginAs(page, username, password);
+    await expect(page).toHaveURL(new RegExp(`/settings/${username}$`));
+
+    await page
+      .getByRole("button", { name: "Ota kaksivaiheinen tunnistautuminen käyttöön" })
+      .click();
+    const enableDialog = page.getByRole("dialog", {
+      name: "Ota kaksivaiheinen tunnistautuminen käyttöön",
+    });
+    await enableDialog.getByLabel("Nykyinen salasana").fill(password);
+    await enableDialog.getByRole("button", { name: "Jatka" }).click();
+
+    await expect(
+      enableDialog.getByRole("img", {
+        name: "QR-koodi todennussovelluksen käyttöönottoa varten",
+      }),
+    ).toBeVisible();
+
+    const secretText = await enableDialog.locator(".MuiPaper-outlined p").first().innerText();
+    const totpCode = generateTotp(secretText);
+    await enableDialog.getByLabel("6-numeroinen vahvistuskoodi").fill(totpCode);
+    await enableDialog.getByRole("button", { name: "Vahvista ja ota käyttöön" }).click();
+
+    const codesDialog = page.getByRole("dialog", { name: "Tallenna palautuskoodisi" });
+    await expect(codesDialog).toBeVisible();
+    const recoveryCodes = await codesDialog.locator(".MuiPaper-outlined p").allInnerTexts();
+    expect(recoveryCodes).toHaveLength(10);
+    const firstRecoveryCode = recoveryCodes[0];
+    await codesDialog.getByRole("button", { name: "Valmis" }).click();
+    await expect(page.getByText("10 palautuskoodia jäljellä")).toBeVisible();
+
+    // Log out and log back in using a single-use recovery code.
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+
+    await loginAs(page, username, password);
+    await expect(page.getByRole("heading", { name: "Kaksivaiheinen vahvistus" })).toBeVisible();
+    await page.getByRole("button", { name: "Käytä palautuskoodia" }).click();
+    await page.getByLabel("Palautuskoodi").fill(firstRecoveryCode);
+    await page.getByRole("button", { name: "Vahvista" }).click();
+    await expect(page).toHaveURL(new RegExp(`/settings/${username}$`));
+    await expect(page.getByText("9 palautuskoodia jäljellä")).toBeVisible();
+
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+
+    // Admin sees 2FA status on Users page and resets it with password confirmation.
+    await loginAs(page, "admin", "admin123");
+    await expect(page).toHaveURL(/\/calendar$/);
+    await page.goto("/users");
+    const searchField = page.getByRole("textbox", { name: "Hae käyttäjiä" });
+    await searchField.fill(username);
+    await searchField.press("Enter");
+    await expect(page.getByRole("link", { name: username })).toBeVisible();
+
+    const resetBtn = page.getByRole("button", {
+      name: `Nollaa kaksivaiheinen tunnistautuminen käyttäjältä ${username}`,
+    });
+    await expect(resetBtn).toBeVisible();
+    await resetBtn.click();
+
+    const resetDialog = page.getByRole("dialog", {
+      name: "Nollaa kaksivaiheinen tunnistautuminen",
+    });
+    await resetDialog.getByLabel("Nykyinen salasana").fill("admin123");
+    await resetDialog.getByRole("button", { name: "Nollaa 2FA" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      `Kaksivaiheinen tunnistautuminen nollattiin käyttäjältä ${username}.`,
+    );
+
+    // Clean up throwaway user.
+    await page.goto(`/user/${username}`);
+    await page.getByRole("button", { name: "Poista käyttäjä" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Poista käyttäjä" }).click();
+    await expect(page.getByRole("alert")).toContainText("Käyttäjä poistettiin onnistuneesti");
+
+    await page.goto("/logout");
+    await expect(page).toHaveURL(/\/login$/);
+    errors.expectClean();
   });
 });

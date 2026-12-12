@@ -417,3 +417,33 @@ func buildPasswordResetEmail(to, username, systemName, link, lang string, ttl ti
 		),
 	}
 }
+
+func buildTwoFactorResetEmail(to, username, systemName, lang string) EmailMessage {
+	if normalizeEmailLanguage(lang) == "en" {
+		if systemName == "" {
+			systemName = "Booking"
+		}
+		return EmailMessage{
+			To:      to,
+			Subject: fmt.Sprintf("%s – Two-factor authentication disabled", systemName),
+			Body: fmt.Sprintf(
+				"Hello,\n\nAn administrator has disabled two-factor authentication for your %s account.\n\nUsername: %s\n\nAll active sessions have been signed out. You can log in again with your password and re-enable two-factor authentication from your account settings.\nIf you did not request this change, please contact an administrator immediately.\n",
+				systemName,
+				username,
+			),
+		}
+	}
+
+	if systemName == "" {
+		systemName = "Ajanvaraus"
+	}
+	return EmailMessage{
+		To:      to,
+		Subject: fmt.Sprintf("%s – Kaksivaiheinen tunnistautuminen poistettu käytöstä", systemName),
+		Body: fmt.Sprintf(
+			"Hei,\n\nPääkäyttäjä on poistanut kaksivaiheisen tunnistautumisen käytöstä %s-tililtäsi.\n\nKäyttäjätunnus: %s\n\nKaikki aktiiviset istunnot on kirjattu ulos. Voit kirjautua sisään salasanallasi ja ottaa kaksivaiheisen tunnistautumisen uudelleen käyttöön Omat tiedot -sivulta.\nJos et pyytänyt tätä muutosta, ota välittömästi yhteyttä pääkäyttäjään.\n",
+			systemName,
+			username,
+		),
+	}
+}

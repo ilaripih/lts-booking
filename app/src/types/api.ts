@@ -14,13 +14,38 @@ export interface SessionUser {
   phone_number: string;
   lts_member?: boolean;
   level: UserLevel | (string & {});
+  two_factor_enabled?: boolean;
 }
 
 export interface User extends SessionUser {
   created_at: string;
   disabled: boolean;
   pending_activation?: boolean;
+  two_factor_enabled_at?: string | null;
   custom: CustomField[];
+}
+
+export interface LoginTwoFactorChallenge {
+  two_factor_required: true;
+  challenge_token: string;
+}
+
+export type LoginResult = User | LoginTwoFactorChallenge;
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  enabled_at: string | null;
+  recovery_codes_remaining: number;
+}
+
+export interface TwoFactorSetupBeginResponse {
+  setup_token: string;
+  secret: string;
+  otpauth_uri: string;
+}
+
+export interface TwoFactorRecoveryCodesResponse {
+  recovery_codes: string[];
 }
 
 export type TokenPurpose = "activation" | "password_reset";

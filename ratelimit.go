@@ -20,10 +20,12 @@ const (
 	loginFailureWindow        = 15 * time.Minute
 
 	// Authenticated current-password verification & self password-change limits.
-	passwordVerifyMaxFailures = 5
-	passwordVerifyWindow      = 15 * time.Minute
-	passwordChangeMaxAttempts = 5
-	passwordChangeWindow      = 15 * time.Minute
+	passwordVerifyMaxFailures  = 5
+	passwordVerifyWindow       = 15 * time.Minute
+	passwordChangeMaxAttempts  = 5
+	passwordChangeWindow       = 15 * time.Minute
+	twoFactorVerifyMaxFailures = 5
+	twoFactorVerifyWindow      = 15 * time.Minute
 
 	// Public (non-admin) signup limits.
 	signupIPAttemptLimit  = 20
