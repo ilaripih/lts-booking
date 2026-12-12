@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "./api/client";
 import { App } from "./App";
-import { makeSettings } from "./test/renderWithProviders";
+import { createTestQueryClient, makeSettings } from "./test/renderWithProviders";
 
 describe("App OS color scheme & document metadata", () => {
   const originalMatchMedia = window.matchMedia;
@@ -54,7 +54,7 @@ describe("App OS color scheme & document metadata", () => {
       }),
     );
 
-    render(<App />);
+    render(<App client={createTestQueryClient()} />);
 
     expect(await screen.findByText("LTS ajanvaraus")).toBeInTheDocument();
 
@@ -97,7 +97,7 @@ describe("App OS color scheme & document metadata", () => {
     const bookingsSpy = vi.spyOn(api, "getBookings").mockResolvedValue([]);
     const closuresSpy = vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
 
-    render(<App />);
+    render(<App client={createTestQueryClient()} />);
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Kirjaudu sisään" }),
@@ -118,7 +118,7 @@ describe("App OS color scheme & document metadata", () => {
     vi.spyOn(api, "getBookings").mockResolvedValue([]);
     vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
 
-    render(<App />);
+    render(<App client={createTestQueryClient()} />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Kalenteri" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/calendar");

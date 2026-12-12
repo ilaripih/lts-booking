@@ -22,14 +22,16 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { useQueryClient } from "@tanstack/react-query";
 import { startTransition, useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { clearUserScopedQueries, useSettingsQuery } from "../api/queries/core";
 import { TwoFactorSection } from "../components/TwoFactorSection";
 import { isOwnerLevel, useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
-import type { CustomField, CustomUserDetail } from "../types/api";
+import type { CustomField, CustomUserDetail, User } from "../types/api";
 
 interface StandardFormState {
   name: string;
@@ -47,6 +49,8 @@ const EMPTY_FORM: StandardFormState = {
   phone_number: "",
 };
 
+const EMPTY_FIELDS: CustomUserDetail[] = [];
+const EMPTY_CUSTOM_VALUES: Record<string, string> = {};
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function buildInitialCustomValues(
@@ -89,17 +93,18 @@ export function SettingsPage() {
   const { user, isAdmin, isOwner, setUser } = useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const params = useParams<{ username?: string }>();
   const targetUsername = params.username ?? user?.username ?? "";
   const isOwnProfile = Boolean(user && targetUsername === user.username);
   const closeDialogTitleId = useId();
   const closeDialogDescId = useId();
+  const settingsQuery = useSettingsQuery();
 
+  const [userDetails, setUserDetails] = useState<User | null>(null);
   const [formData, setFormData] = useState<StandardFormState>(EMPTY_FORM);
-  const [targetLevel, setTargetLevel] = useState("");
-  const [fields, setFields] = useState<CustomUserDetail[]>([]);
-  const [customValues, setCustomValues] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const [customOverrides, setCustomOverrides] = useState<Record<string, string>>({});
+  const [loadingUser, setLoadingUser] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
@@ -116,19 +121,17 @@ export function SettingsPage() {
 
     let active = true;
     async function load() {
-      setLoading(true);
+      setLoadingUser(true);
       setError("");
       setSuccess("");
-      setTargetLevel("");
+      setUserDetails(null);
+      setCustomOverrides({});
       try {
-        const [details, settings] = await Promise.all([
-          api.getUserDetails(targetUsername),
-          api.getSettings(),
-        ]);
+        const details = await api.getUserDetails(targetUsername);
         if (!active) {
           return;
         }
-        setTargetLevel(details.level ?? "");
+        setUserDetails(details);
         setFormData({
           name: details.name ?? "",
           email: details.email ?? "",
@@ -136,15 +139,13 @@ export function SettingsPage() {
           postal_code: details.postal_code ?? "",
           phone_number: details.phone_number ?? "",
         });
-        setFields(settings.user_details);
-        setCustomValues(buildInitialCustomValues(settings.user_details, details.custom));
       } catch (err) {
         if (active) {
           setError(getErrorCode(err));
         }
       } finally {
         if (active) {
-          setLoading(false);
+          setLoadingUser(false);
         }
       }
     }
@@ -159,7 +160,19 @@ export function SettingsPage() {
     return <Navigate to={`/settings/${user.username}`} replace />;
   }
 
+  const fields = settingsQuery.data?.user_details ?? EMPTY_FIELDS;
+  const loading = loadingUser || settingsQuery.isPending;
+  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
+  const targetLevel = userDetails?.level ?? "";
   const cannotEditOwner = !isOwnProfile && isOwnerLevel(targetLevel) && !isOwner;
+
+  const initialCustomValues = userDetails
+    ? buildInitialCustomValues(fields, userDetails.custom)
+    : EMPTY_CUSTOM_VALUES;
+  const customValues: Record<string, string> = {
+    ...initialCustomValues,
+    ...customOverrides,
+  };
 
   const visibleFields = fields.filter((field) => isFieldVisible(field, fields, customValues));
 
@@ -168,7 +181,7 @@ export function SettingsPage() {
   }
 
   function updateCustomField(name: string, value: string) {
-    setCustomValues((prev) => ({ ...prev, [name]: value }));
+    setCustomOverrides((prev) => ({ ...prev, [name]: value }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -218,6 +231,16 @@ export function SettingsPage() {
         ...(fields.length > 0 ? { custom: customPayload } : {}),
       });
       setFormData(trimmed);
+      setUserDetails((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...trimmed,
+              ...(fields.length > 0 ? { custom: customPayload } : {}),
+            }
+          : prev,
+      );
+      setCustomOverrides({});
       if (isOwnProfile && user) {
         setUser({
           ...user,
@@ -261,6 +284,7 @@ export function SettingsPage() {
       await api.closeAccount(closePassword);
       setCloseDialogOpen(false);
       startTransition(() => {
+        clearUserScopedQueries(queryClient);
         void navigate("/login", { replace: true, state: { accountClosed: true } });
         setUser(null);
       });
@@ -299,9 +323,9 @@ export function SettingsPage() {
           )}
         </Stack>
 
-        {(error || cannotEditOwner) && (
+        {(displayedError || cannotEditOwner) && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, error || "unauthorized")}
+            {translateError(t, displayedError || "unauthorized")}
           </Alert>
         )}
         {success && (

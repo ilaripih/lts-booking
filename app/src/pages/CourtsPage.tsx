@@ -31,6 +31,11 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import {
+  useDeleteCourtMutation,
+  useSettingsQuery,
+  useUpdateSettingsMutation,
+} from "../api/queries/core";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CourtClosureDialog } from "../components/CourtClosureDialog";
 import { useApp } from "../context/AppContext";
@@ -39,14 +44,20 @@ import type { Court, CourtClosure } from "../types/api";
 import { formatClosureDateRange, getClosedCourtIdsForDate } from "../utils/courtClosures";
 import { getHelsinkiTodayStr } from "../utils/dateTime";
 
+const EMPTY_GROUPS: string[] = [];
+
 export function CourtsPage() {
-  const { courts, courtsLoading, refreshCourts } = useApp();
+  const { courts, courtsLoading } = useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const addGroupTitleId = useId();
+  const settingsQuery = useSettingsQuery();
+  const updateSettingsMutation = useUpdateSettingsMutation();
+  const deleteCourtMutation = useDeleteCourtMutation();
 
-  const [groups, setGroups] = useState<string[]>([]);
-  const [loadingGroups, setLoadingGroups] = useState(true);
+  const groups = settingsQuery.data?.groups ?? EMPTY_GROUPS;
+  const loadingGroups = settingsQuery.isPending;
+
   const [closures, setClosures] = useState<CourtClosure[]>([]);
   const [loadingClosures, setLoadingClosures] = useState(true);
   const [showPastClosures, setShowPastClosures] = useState(false);
@@ -80,15 +91,10 @@ export function CourtsPage() {
   useEffect(() => {
     let active = true;
     async function loadInitial() {
-      setLoadingGroups(true);
       setLoadingClosures(true);
       try {
-        const [settings, closureList] = await Promise.all([
-          api.getSettings(),
-          api.getCourtClosures(),
-        ]);
+        const closureList = await api.getCourtClosures();
         if (active) {
-          setGroups(settings.groups);
           setClosures(closureList);
         }
       } catch (err) {
@@ -97,7 +103,6 @@ export function CourtsPage() {
         }
       } finally {
         if (active) {
-          setLoadingGroups(false);
           setLoadingClosures(false);
         }
       }
@@ -125,8 +130,7 @@ export function CourtsPage() {
     setSuccess("");
     const nextGroups = [...groups, trimmed];
     try {
-      await api.updateSettings({ groups: nextGroups });
-      setGroups(nextGroups);
+      await updateSettingsMutation.mutateAsync({ groups: nextGroups });
       setNewGroupName("");
       setAddGroupOpen(false);
     } catch (err) {
@@ -145,8 +149,7 @@ export function CourtsPage() {
     setSuccess("");
     const nextGroups = groups.filter((g) => g !== groupToDelete);
     try {
-      await api.updateSettings({ groups: nextGroups });
-      setGroups(nextGroups);
+      await updateSettingsMutation.mutateAsync({ groups: nextGroups });
       setGroupToDelete(null);
     } catch (err) {
       setError(getErrorCode(err));
@@ -164,8 +167,8 @@ export function CourtsPage() {
     setError("");
     setSuccess("");
     try {
-      await api.deleteCourt(courtToDelete._id);
-      await Promise.all([refreshCourts(), refreshClosures()]);
+      await deleteCourtMutation.mutateAsync(courtToDelete._id);
+      await refreshClosures();
       setCourtToDelete(null);
       setSuccess("court.courtDeleted");
     } catch (err) {
@@ -237,12 +240,14 @@ export function CourtsPage() {
     ? closures
     : closures.filter((c) => c.end_date === null || c.end_date >= todayStr);
 
+  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
+
   return (
     <Card sx={{ maxWidth: 800, mx: "auto" }}>
       <CardContent sx={{ p: { xs: 2, sm: 3.5 } }}>
-        {error && (
+        {displayedError && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, error)}
+            {translateError(t, displayedError)}
           </Alert>
         )}
         {success && (

@@ -29,6 +29,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { useSettingsQuery, useUpdateSettingsMutation } from "../api/queries/core";
 import { AdminResetTwoFactorDialog } from "../components/AdminResetTwoFactorDialog";
 import {
   RESPONSIVE_DATAGRID_CARD_HEIGHT,
@@ -74,7 +75,11 @@ export function UsersPage() {
   const { user: currentUser, isOwner } = useApp();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const [openRegistration, setOpenRegistration] = useState(false);
+  const settingsQuery = useSettingsQuery();
+  const updateSettingsMutation = useUpdateSettingsMutation();
+  const [optimisticOpenRegistration, setOptimisticOpenRegistration] = useState<boolean | null>(
+    null,
+  );
   const [disabledUsersVisible, setDisabledUsersVisible] = useState(true);
   const [searchInput, setSearchInput] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
@@ -85,6 +90,9 @@ export function UsersPage() {
   const [usersReloadToken, setUsersReloadToken] = useState(0);
   const [actionError, setActionError] = useState("");
   const [gridError, setGridError] = useState("");
+
+  const openRegistration =
+    optimisticOpenRegistration ?? settingsQuery.data?.open_registration ?? false;
 
   useEffect(() => {
     const trimmed = searchInput.trim();
@@ -99,35 +107,15 @@ export function UsersPage() {
     };
   }, [searchInput, searchFilter]);
 
-  useEffect(() => {
-    let active = true;
-    async function loadSettings() {
-      try {
-        const settingsData = await api.getSettings();
-        if (active) {
-          setOpenRegistration(settingsData.open_registration);
-        }
-      } catch (err) {
-        if (active) {
-          setActionError(getErrorCode(err));
-        }
-      }
-    }
-    void loadSettings();
-    return () => {
-      active = false;
-    };
-  }, []);
-
   async function handleToggleOpenRegistration(checked: boolean) {
     setActionError("");
-    const prev = openRegistration;
-    setOpenRegistration(checked);
+    setOptimisticOpenRegistration(checked);
     try {
-      await api.updateSettings({ open_registration: checked });
+      await updateSettingsMutation.mutateAsync({ open_registration: checked });
     } catch (err) {
-      setOpenRegistration(prev);
       setActionError(getErrorCode(err));
+    } finally {
+      setOptimisticOpenRegistration(null);
     }
   }
 
@@ -305,7 +293,8 @@ export function UsersPage() {
     },
   ];
 
-  const displayedError = actionError || gridError;
+  const settingsError = settingsQuery.error ? getErrorCode(settingsQuery.error) : "";
+  const displayedError = actionError || gridError || settingsError;
   const createUserButton = (
     <Button
       component={RouterLink}

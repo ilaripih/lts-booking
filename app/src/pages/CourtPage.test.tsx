@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import { createQueryClient } from "../api/queryClient";
+import { queryKeys } from "../api/queryKeys";
 import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
 import type { Court } from "../types/api";
 import { CourtPage } from "./CourtPage";
@@ -72,9 +74,11 @@ describe("CourtPage", () => {
   it("validates HH:MM format and submits numeric values to saveCourt", async () => {
     vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ groups: ["Sisäkentät"] }));
     const saveSpy = vi.spyOn(api, "saveCourt").mockResolvedValue({ _id: "newid123" });
+    const queryClient = createQueryClient({ queries: { retry: false, gcTime: Infinity } });
+    queryClient.setQueryData(queryKeys.courts, [EXISTING_COURT]);
 
     const user = userEvent.setup();
-    const { appContext } = renderWithProviders(
+    renderWithProviders(
       <Routes>
         <Route path="/court/:courtId" element={<CourtPage />} />
         <Route path="/courts" element={<div>Courts List</div>} />
@@ -82,6 +86,7 @@ describe("CourtPage", () => {
       {
         initialEntries: ["/court/new"],
         appContext: { isAdmin: true, courts: [EXISTING_COURT] },
+        queryClient,
       },
     );
 
@@ -107,7 +112,7 @@ describe("CourtPage", () => {
         }),
       );
     });
-    expect(appContext.refreshCourts).toHaveBeenCalled();
+    expect(queryClient.getQueryState(queryKeys.courts)?.isInvalidated).toBe(true);
     expect(await screen.findByText("Courts List")).toBeInTheDocument();
   });
 });

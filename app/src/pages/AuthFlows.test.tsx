@@ -1,11 +1,17 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
+import { queryKeys } from "../api/queryKeys";
 import { AppProvider } from "../context/AppContext";
-import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
+import {
+  createTestQueryClient,
+  makeSettings,
+  renderWithProviders,
+} from "../test/renderWithProviders";
 import type { User } from "../types/api";
 import { ActivateAccountPage } from "./ActivateAccountPage";
 import { ChangePasswordPage } from "./ChangePasswordPage";
@@ -257,7 +263,7 @@ describe("LogoutPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("sends only a single logout request under React StrictMode and navigates to /login", async () => {
+  it("sends only a single logout request under React StrictMode, clears user-scoped queries, and navigates to /login", async () => {
     vi.spyOn(api, "getSession").mockResolvedValue({
       username: "matti",
       name: "Matti",
@@ -270,21 +276,34 @@ describe("LogoutPage", () => {
     vi.spyOn(api, "getCourts").mockResolvedValue([]);
     vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
     const logoutSpy = vi.spyOn(api, "logout").mockResolvedValue();
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(queryKeys.twoFactorStatus, {
+      enabled: true,
+      enabled_at: "2026-01-01T00:00:00Z",
+      recovery_codes_remaining: 5,
+    });
+    queryClient.setQueryData(queryKeys.userDetails.detail("matti"), makeUser());
 
     render(
       <StrictMode>
-        <AppProvider>
-          <MemoryRouter initialEntries={["/logout"]}>
-            <Routes>
-              <Route path="/logout" element={<LogoutPage />} />
-              <Route path="/login" element={<div>Login destination</div>} />
-            </Routes>
-          </MemoryRouter>
-        </AppProvider>
+        <QueryClientProvider client={queryClient}>
+          <AppProvider>
+            <MemoryRouter initialEntries={["/logout"]}>
+              <Routes>
+                <Route path="/logout" element={<LogoutPage />} />
+                <Route path="/login" element={<div>Login destination</div>} />
+              </Routes>
+            </MemoryRouter>
+          </AppProvider>
+        </QueryClientProvider>
       </StrictMode>,
     );
 
     expect(await screen.findByText("Login destination")).toBeInTheDocument();
     expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(queryKeys.session)).toBeNull();
+    expect(queryClient.getQueryData(queryKeys.twoFactorStatus)).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.userDetails.detail("matti"))).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.settings)).toBeDefined();
   });
 });
