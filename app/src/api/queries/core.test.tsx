@@ -5,6 +5,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RequireAuth } from "../../components/RouteGuards";
 import { AppProvider, useApp } from "../../context/AppContext";
 import { CourtPage } from "../../pages/CourtPage";
 import { CourtsPage } from "../../pages/CourtsPage";
@@ -628,5 +629,58 @@ describe("core queries & AppContext migration", () => {
       expect(courtsClient.getQueryState(queryKeys.courts)?.isInvalidated).toBe(true);
     });
     expect(courtsClient.getQueryData(queryKeys.court.detail(SAMPLE_COURT._id))).toBeUndefined();
+  });
+
+  it("preserves the account-closed notice and clears user-scoped cache through real AppProvider and RequireAuth", async () => {
+    vi.spyOn(api, "getSession").mockResolvedValue(ADMIN_SESSION);
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: true }));
+    vi.spyOn(api, "getCourts").mockResolvedValue([SAMPLE_COURT]);
+    vi.spyOn(api, "getUserDetails").mockResolvedValue(ADMIN_USER);
+    vi.spyOn(api, "getTwoFactorStatus").mockResolvedValue({
+      enabled: false,
+      enabled_at: null,
+      recovery_codes_remaining: 0,
+    });
+    vi.spyOn(api, "closeAccount").mockResolvedValue(undefined);
+
+    const queryClient = createQueryClient({ queries: { retry: false, gcTime: Infinity } });
+    queryClient.setQueryData(queryKeys.bookings.all, [{ _id: "b1" }]);
+    const user = userEvent.setup();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
+          <AppProvider>
+            <MemoryRouter initialEntries={["/settings/admin"]}>
+              <Routes>
+                <Route
+                  path="/settings/:username"
+                  element={
+                    <RequireAuth>
+                      <SettingsPage />
+                    </RequireAuth>
+                  }
+                />
+                <Route path="/login" element={<LoginPage />} />
+              </Routes>
+            </MemoryRouter>
+          </AppProvider>
+        </LocalizationProvider>
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Sulje tili" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sulje tili" });
+    await user.type(within(dialog).getByLabelText(/Nykyinen salasana/i), "password123");
+    await user.click(within(dialog).getByRole("button", { name: "Sulje tili" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Kirjaudu sisään" })).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Käyttäjätilisi on suljettu.");
+    await waitFor(() => {
+      expect(queryClient.getQueryData(queryKeys.session)).toBeNull();
+    });
+    expect(queryClient.getQueryData(queryKeys.courts)).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.bookings.all)).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.settings)).toBeDefined();
   });
 });

@@ -15,11 +15,12 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useLocation } from "react-router";
 import { api, getErrorCode, getLogoUrl, isTwoFactorChallenge } from "../api/client";
-import { useSettingsQuery } from "../api/queries/core";
+import { clearUserScopedQueries, useSettingsQuery } from "../api/queries/core";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { SessionUser } from "../types/api";
@@ -104,6 +105,7 @@ export function LoginPage() {
   const { user, sessionLoading, setUser, customization } = useApp();
   const { t } = useTranslation();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const settingsQuery = useSettingsQuery();
 
   const [username, setUsername] = useState("");
@@ -130,6 +132,13 @@ export function LoginPage() {
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
 
+  useLayoutEffect(() => {
+    if (accountClosedNotice && user) {
+      clearUserScopedQueries(queryClient);
+      setUser(null);
+    }
+  }, [accountClosedNotice, queryClient, setUser, user]);
+
   useEffect(() => {
     if (user) {
       clearStoredTwoFactorChallenge();
@@ -144,7 +153,7 @@ export function LoginPage() {
     );
   }
 
-  if (user) {
+  if (user && !accountClosedNotice) {
     const target = postLoginTarget ?? {
       path: isUserDetailsMissing(user) ? `/settings/${user.username}` : "/calendar",
     };

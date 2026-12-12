@@ -22,12 +22,11 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useQueryClient } from "@tanstack/react-query";
-import { startTransition, useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
-import { clearUserScopedQueries, useSettingsQuery } from "../api/queries/core";
+import { useSettingsQuery } from "../api/queries/core";
 import { TwoFactorSection } from "../components/TwoFactorSection";
 import { isOwnerLevel, useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
@@ -93,7 +92,6 @@ export function SettingsPage() {
   const { user, isAdmin, isOwner, setUser } = useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const params = useParams<{ username?: string }>();
   const targetUsername = params.username ?? user?.username ?? "";
   const isOwnProfile = Boolean(user && targetUsername === user.username);
@@ -283,11 +281,10 @@ export function SettingsPage() {
     try {
       await api.closeAccount(closePassword);
       setCloseDialogOpen(false);
-      startTransition(() => {
-        clearUserScopedQueries(queryClient);
-        void navigate("/login", { replace: true, state: { accountClosed: true } });
-        setUser(null);
-      });
+      // Navigate before clearing session so RequireAuth does not preempt the
+      // transition and overwrite location.state.accountClosed. LoginPage clears
+      // the session and user-scoped query cache synchronously on arrival.
+      void navigate("/login", { replace: true, state: { accountClosed: true } });
     } catch (err) {
       setCloseError(getErrorCode(err));
     } finally {
