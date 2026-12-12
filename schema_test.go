@@ -158,6 +158,15 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		if _, err := col.InsertOne(ctx, owner); err != nil {
 			t.Fatalf("insert valid owner user: %v", err)
 		}
+		twoFactorUser := validUser("valid_2fa_user")
+		twoFactorUser["two_factor_enabled"] = true
+		twoFactorUser["two_factor_enabled_at"] = time.Now().UTC()
+		twoFactorUser["totp_secret"] = "JBSWY3DPEHPK3PXP"
+		twoFactorUser["totp_last_used_step"] = int64(123456)
+		twoFactorUser["recovery_code_hashes"] = bson.A{strings.Repeat("a", 64)}
+		if _, err := col.InsertOne(ctx, twoFactorUser); err != nil {
+			t.Fatalf("insert valid 2FA user: %v", err)
+		}
 
 		// Updating a valid user into an invalid state must be rejected.
 		_, err := col.UpdateOne(ctx, bson.M{"username": "valid_user_1"}, bson.M{"$set": bson.M{"level": "superadmin"}})
@@ -178,6 +187,8 @@ func TestCollectionSchemaValidators(t *testing.T) {
 			{"custom item empty name", func(d bson.M) { d["custom"] = bson.A{bson.M{"name": "", "value": "x"}} }},
 			{"custom item missing value", func(d bson.M) { d["custom"] = bson.A{bson.M{"name": "k"}} }},
 			{"custom item extra field", func(d bson.M) { d["custom"] = bson.A{bson.M{"name": "k", "value": "v", "extra": 1}} }},
+			{"invalid recovery_code_hashes format", func(d bson.M) { d["recovery_code_hashes"] = bson.A{"not-a-sha256-hash"} }},
+			{"negative totp_last_used_step", func(d bson.M) { d["totp_last_used_step"] = int64(-1) }},
 			{"unknown top-level field", func(d bson.M) { d["unknown_field"] = "nope" }},
 		}
 		for _, tc := range invalidCases {
@@ -215,6 +226,19 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		resetTok["used_at"] = now
 		if _, err := col.InsertOne(ctx, resetTok); err != nil {
 			t.Fatalf("insert valid password_reset token with used_at: %v", err)
+		}
+		setupTok := validToken('d')
+		setupTok["purpose"] = string(tokenPurposeTwoFactorSetup)
+		setupTok["totp_secret"] = "JBSWY3DPEHPK3PXP"
+		setupTok["failed_attempts"] = 0
+		if _, err := col.InsertOne(ctx, setupTok); err != nil {
+			t.Fatalf("insert valid two_factor_setup token: %v", err)
+		}
+		loginTok := validToken('e')
+		loginTok["purpose"] = string(tokenPurposeTwoFactorLogin)
+		loginTok["failed_attempts"] = 2
+		if _, err := col.InsertOne(ctx, loginTok); err != nil {
+			t.Fatalf("insert valid two_factor_login token: %v", err)
 		}
 		nullUsedTok := validToken('c')
 		nullUsedTok["used_at"] = nil

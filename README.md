@@ -46,6 +46,19 @@ On startup, the backend automatically updates the MongoDB `users` `$jsonSchema` 
 db.users.updateOne({ username: "<admin-username>" }, { $set: { level: "owner" } });
 ```
 
+If a sole `owner` loses access to both their authenticator app and recovery codes, disable their 2FA via `mongosh` and clear their sessions:
+
+```js
+db.users.updateOne(
+  { username: "<owner-username>" },
+  {
+    $set: { two_factor_enabled: false },
+    $unset: { two_factor_enabled_at: "", totp_secret: "", totp_last_used_step: "", recovery_code_hashes: "" }
+  }
+);
+db.sessions.deleteMany({ username: "<owner-username>" });
+```
+
 ### Email (SMTP & Dev Mode)
 
 Account activation and password reset emails are sent via SMTP when `SMTP_HOST` is configured. When `SMTP_HOST` is unset (such as in the default `docker compose` dev setup), outgoing emails — including activation and password reset links — are printed directly to the backend stdout.
@@ -140,7 +153,7 @@ server {
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto https;
 
-    location = /api/login {
+    location ~ ^/api/login(/2fa)?$ {
         limit_req zone=lts_login burst=5 nodelay;
         proxy_pass http://127.0.0.1:8081;
     }

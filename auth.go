@@ -918,6 +918,12 @@ func (s *Server) resetPasswordHandler(w http.ResponseWriter, r *http.Request, m 
 	if err := s.deleteUserSessions(ctx, user.Username); err != nil {
 		return http.StatusInternalServerError, err
 	}
+	if err := s.deleteUserTokens(ctx, user.Username, tokenPurposeTwoFactorLogin); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if err := s.deleteUserTokens(ctx, user.Username, tokenPurposeTwoFactorSetup); err != nil {
+		return http.StatusInternalServerError, err
+	}
 
 	s.loginAccountLimiter.Reset(user.Username)
 	s.loginIPAccountLimiter.Reset(s.clientIP(r) + "\x00" + user.Username)
@@ -1118,6 +1124,31 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request, m map[stri
 		return http.StatusUnauthorized, errors.New("account_disabled")
 	}
 
+	if user.TwoFactorEnabled && user.TOTPSecret != "" {
+		ttl := s.twoFactorLoginTTL
+		if ttl <= 0 {
+			ttl = defaultTwoFactorLoginTTL
+		}
+		challengeToken, err := s.createTwoFactorToken(ctx, user.Username, tokenPurposeTwoFactorLogin, "", ttl)
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+
+		s.recordAudit(ctx, r, auditEvent{
+			UserID:   user.Username,
+			Category: AuditCategoryUser,
+			Action:   AuditActionLogin,
+			AssetID:  user.Username,
+			Status:   AuditStatusAllowed,
+			Message:  fmt.Sprintf("Password verified for user %q; awaiting two-factor authentication", user.Username),
+		})
+
+		return writeJSON(w, map[string]any{
+			"two_factor_required": true,
+			"challenge_token":     challengeToken,
+		})
+	}
+
 	if prevSess != nil && prevSess.TokenHash != "" {
 		if err := s.deleteSessionByHash(ctx, prevSess.TokenHash); err != nil {
 			slog.Warn("failed to delete previous session on login", "err", err)
@@ -1182,14 +1213,15 @@ func (s *Server) sessionHandler(w http.ResponseWriter, r *http.Request) {
 	var payload any = map[string]any{}
 	if sess != nil && sess.User != nil {
 		payload = SessionResponse{
-			Username:      sess.User.Username,
-			Name:          sess.User.Name,
-			Email:         sess.User.Email,
-			StreetAddress: sess.User.StreetAddress,
-			PostalCode:    sess.User.PostalCode,
-			PhoneNumber:   sess.User.PhoneNumber,
-			LtsMember:     sess.User.LtsMember,
-			Level:         sess.User.Level,
+			Username:         sess.User.Username,
+			Name:             sess.User.Name,
+			Email:            sess.User.Email,
+			StreetAddress:    sess.User.StreetAddress,
+			PostalCode:       sess.User.PostalCode,
+			PhoneNumber:      sess.User.PhoneNumber,
+			LtsMember:        sess.User.LtsMember,
+			Level:            sess.User.Level,
+			TwoFactorEnabled: sess.User.TwoFactorEnabled,
 		}
 	}
 

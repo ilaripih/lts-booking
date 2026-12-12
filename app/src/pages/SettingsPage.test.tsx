@@ -139,6 +139,9 @@ describe("SettingsPage", () => {
     expect(await screen.findByLabelText(/Jäsennumero/i)).toHaveValue("LTS-101");
     expect(screen.queryByRole("link", { name: "Vaihda salasana" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sulje tili" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Kaksivaiheinen tunnistautuminen" }),
+    ).not.toBeInTheDocument();
 
     // Switch dropdown to Juniorijäsen -> dependent Jäsennumero disappears
     await user.click(screen.getByRole("combobox", { name: "Jäsenyystyyppi" }));
@@ -163,6 +166,11 @@ describe("SettingsPage", () => {
   it("allows closing own account with current password confirmation, displays errors, and redirects to login", async () => {
     vi.spyOn(api, "getUserDetails").mockResolvedValue(MATTI_USER);
     vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: true }));
+    vi.spyOn(api, "getTwoFactorStatus").mockResolvedValue({
+      enabled: false,
+      enabled_at: null,
+      recovery_codes_remaining: 0,
+    });
     const closeSpy = vi
       .spyOn(api, "closeAccount")
       .mockRejectedValueOnce(new ApiError(401, "invalid_current_password"))

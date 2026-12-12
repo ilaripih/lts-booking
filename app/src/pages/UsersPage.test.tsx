@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
@@ -240,5 +240,68 @@ describe("UsersPage", () => {
       });
     });
     expect(await screen.findByRole("link", { name: "admin" })).toBeInTheDocument();
+  });
+
+  it("displays 2FA status for users and lets admins reset 2FA with password confirmation", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
+    vi.spyOn(api, "getUsersPage").mockResolvedValue({
+      users: [
+        { ...makeUser("owner", "Seuran Omistaja"), level: "owner", two_factor_enabled: true },
+        { ...makeUser("admin", "Ylläpitäjä"), level: "admin", two_factor_enabled: true },
+        { ...makeUser("matti", "Matti Meikäläinen"), two_factor_enabled: true },
+        { ...makeUser("pekka", "Pekka Pelaaja"), two_factor_enabled: false },
+      ],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    });
+    const resetSpy = vi.spyOn(api, "adminResetTwoFactor").mockResolvedValue(undefined);
+    const user = userEvent.setup();
+
+    renderWithProviders(<UsersPage />, {
+      appContext: {
+        isAdmin: true,
+        isOwner: false,
+        user: {
+          username: "admin",
+          name: "Ylläpitäjä",
+          email: "admin@lts.fi",
+          street_address: "",
+          postal_code: "",
+          phone_number: "",
+          level: "admin",
+        },
+      },
+    });
+
+    expect(await screen.findByRole("link", { name: "matti" })).toBeInTheDocument();
+    // Admin cannot reset owner or self from UsersPage, only matti.
+    expect(
+      screen.queryByRole("button", {
+        name: "Nollaa kaksivaiheinen tunnistautuminen käyttäjältä owner",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "Nollaa kaksivaiheinen tunnistautuminen käyttäjältä admin",
+      }),
+    ).not.toBeInTheDocument();
+
+    const resetBtn = screen.getByRole("button", {
+      name: "Nollaa kaksivaiheinen tunnistautuminen käyttäjältä matti",
+    });
+    await user.click(resetBtn);
+
+    const dialog = screen.getByRole("dialog", { name: "Nollaa kaksivaiheinen tunnistautuminen" });
+    await user.type(within(dialog).getByLabelText(/Nykyinen salasana/i), "adminpass123");
+    await user.click(within(dialog).getByRole("button", { name: "Nollaa 2FA" }));
+
+    await waitFor(() => {
+      expect(resetSpy).toHaveBeenCalledWith("matti", "adminpass123", "fi");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Kaksivaiheinen tunnistautuminen nollattiin käyttäjältä matti.",
+    );
   });
 });

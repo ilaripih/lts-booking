@@ -26,6 +26,7 @@ import { startTransition, useEffect, useId, useState, type FormEvent } from "rea
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { TwoFactorSection } from "../components/TwoFactorSection";
 import { isOwnerLevel, useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
 import type { CustomField, CustomUserDetail } from "../types/api";
@@ -417,6 +418,8 @@ export function SettingsPage() {
 
         {!loading && isOwnProfile && (
           <>
+            <Divider sx={{ my: 3.5 }} />
+            <TwoFactorSection disabled={saving || closing} />
             <Divider sx={{ my: 3.5 }} />
             <Box component="section" aria-labelledby="close-account-heading">
               <Typography id="close-account-heading" variant="h2" sx={{ mb: 1 }}>

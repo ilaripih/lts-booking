@@ -4,6 +4,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import LockResetIcon from "@mui/icons-material/LockReset";
 import MarkEmailReadIcon from "@mui/icons-material/MarkEmailRead";
 import RemoveModeratorIcon from "@mui/icons-material/RemoveModerator";
+import SecurityIcon from "@mui/icons-material/Security";
 import {
   Alert,
   Box,
@@ -19,6 +20,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { AdminResetTwoFactorDialog } from "../components/AdminResetTwoFactorDialog";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { BookingsDataGrid } from "../components/BookingsDataGrid";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -31,12 +33,13 @@ type UserPageSuccess =
   | { kind: "passwordReset"; password: string }
   | { kind: "activationResent"; email: string }
   | { kind: "levelChanged"; level: "user" | "admin" }
+  | { kind: "twoFactorReset"; username: string }
   | { kind: "deleted" }
   | null;
 
 export function UserPage() {
   const { t, i18n } = useTranslation();
-  const { isOwner } = useApp();
+  const { user: currentUser, isOwner } = useApp();
   const params = useParams<{ username: string }>();
   const username = params.username ?? "";
 
@@ -49,6 +52,7 @@ export function UserPage() {
   const [bookingsReloadToken, setBookingsReloadToken] = useState(0);
 
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resetTwoFactorOpen, setResetTwoFactorOpen] = useState(false);
   const [levelConfirmOpen, setLevelConfirmOpen] = useState(false);
   const [levelConfirmTarget, setLevelConfirmTarget] = useState<"user" | "admin">("admin");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -179,6 +183,9 @@ export function UserPage() {
   const isAdminUser = isAdminLevel(user?.level);
   const canManageUser = Boolean(user && (!isOwnerLevel(user.level) || isOwner));
   const canChangeLevel = Boolean(user && isOwner && !isOwnerLevel(user.level));
+  const canResetTwoFactor = Boolean(
+    user && canManageUser && user.two_factor_enabled && user.username !== currentUser?.username,
+  );
   const isTargetAdmin = user?.level === "admin";
   const isDemoteConfirm = levelConfirmTarget === "user";
   const displayedError = error || bookingsError;
@@ -191,9 +198,11 @@ export function UserPage() {
           ? success.level === "admin"
             ? t("user.promoteToAdminSuccess")
             : t("user.demoteToUserSuccess")
-          : success?.kind === "deleted"
-            ? t("user.deleteUserSuccess")
-            : "";
+          : success?.kind === "twoFactorReset"
+            ? t("twoFactor.adminResetSuccess", { username: success.username })
+            : success?.kind === "deleted"
+              ? t("user.deleteUserSuccess")
+              : "";
 
   const accountStatusLabel = user
     ? user.disabled
@@ -216,6 +225,12 @@ export function UserPage() {
         { label: t("common.username"), value: user.username },
         { label: t("user.accountStatus"), value: accountStatusLabel },
         { label: t("user.level"), value: levelLabel },
+        {
+          label: t("twoFactor.title"),
+          value: user.two_factor_enabled
+            ? t("twoFactor.statusEnabled")
+            : t("twoFactor.statusDisabled"),
+        },
         { label: t("common.name"), value: user.name || "—" },
         { label: t("common.email"), value: user.email || "—" },
         { label: t("user.streetAddress"), value: user.street_address || "—" },
@@ -345,6 +360,21 @@ export function UserPage() {
                       {t("user.resetPassword")}
                     </Button>
                   )}
+                  {canResetTwoFactor && (
+                    <Button
+                      variant="outlined"
+                      color="warning"
+                      startIcon={<SecurityIcon aria-hidden="true" />}
+                      disabled={busy}
+                      onClick={() => {
+                        setError("");
+                        setSuccess(null);
+                        setResetTwoFactorOpen(true);
+                      }}
+                    >
+                      {t("twoFactor.adminResetButton")}
+                    </Button>
+                  )}
                   <Button
                     variant="contained"
                     color="error"
@@ -433,6 +463,18 @@ export function UserPage() {
           loading={busy}
           onConfirm={() => void handleDeleteUser()}
           onCancel={() => setDeleteConfirmOpen(false)}
+        />
+
+        <AdminResetTwoFactorDialog
+          username={resetTwoFactorOpen && user ? user.username : null}
+          onClose={() => setResetTwoFactorOpen(false)}
+          onSuccess={(resetUsername) => {
+            setResetTwoFactorOpen(false);
+            setUser((prev) =>
+              prev ? { ...prev, two_factor_enabled: false, two_factor_enabled_at: null } : prev,
+            );
+            setSuccess({ kind: "twoFactorReset", username: resetUsername });
+          }}
         />
       </CardContent>
     </Card>

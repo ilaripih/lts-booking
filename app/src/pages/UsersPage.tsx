@@ -1,8 +1,10 @@
 import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
 import DownloadIcon from "@mui/icons-material/Download";
+import LockResetIcon from "@mui/icons-material/LockReset";
 import SearchIcon from "@mui/icons-material/Search";
 import TuneIcon from "@mui/icons-material/Tune";
+import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
 import {
   Alert,
   Box,
@@ -17,6 +19,7 @@ import {
   Stack,
   Switch,
   TextField,
+  Tooltip,
   Typography,
   useMediaQuery,
 } from "@mui/material";
@@ -26,6 +29,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { AdminResetTwoFactorDialog } from "../components/AdminResetTwoFactorDialog";
 import {
   RESPONSIVE_DATAGRID_CARD_HEIGHT,
   RESPONSIVE_DATAGRID_CONTAINER_SX,
@@ -67,7 +71,7 @@ function resolveUserSortField(field: string | undefined): UserSortField {
 
 export function UsersPage() {
   const { t } = useTranslation();
-  const { isOwner } = useApp();
+  const { user: currentUser, isOwner } = useApp();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [openRegistration, setOpenRegistration] = useState(false);
@@ -75,6 +79,9 @@ export function UsersPage() {
   const [searchInput, setSearchInput] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
   const [disabledOverrides, setDisabledOverrides] = useState<Record<string, boolean>>({});
+  const [twoFactorOverrides, setTwoFactorOverrides] = useState<Record<string, boolean>>({});
+  const [resetTwoFactorUser, setResetTwoFactorUser] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState("");
   const [usersReloadToken, setUsersReloadToken] = useState(0);
   const [actionError, setActionError] = useState("");
   const [gridError, setGridError] = useState("");
@@ -126,6 +133,7 @@ export function UsersPage() {
 
   async function handleToggleUserEnabled(username: string, enabled: boolean) {
     setActionError("");
+    setActionSuccess("");
     const disabled = !enabled;
     setDisabledOverrides((prev) => ({ ...prev, [username]: disabled }));
     try {
@@ -137,6 +145,13 @@ export function UsersPage() {
       setDisabledOverrides((prev) => ({ ...prev, [username]: !disabled }));
       setActionError(getErrorCode(err));
     }
+  }
+
+  function handleResetTwoFactorSuccess(username: string) {
+    setResetTwoFactorUser(null);
+    setTwoFactorOverrides((prev) => ({ ...prev, [username]: false }));
+    setActionError("");
+    setActionSuccess(t("twoFactor.adminResetSuccess", { username }));
   }
 
   function handleClearSearch() {
@@ -158,8 +173,16 @@ export function UsersPage() {
 
   function mapRows(users: User[]): User[] {
     return users.map((user) => {
-      const override = disabledOverrides[user.username];
-      return override === undefined ? user : { ...user, disabled: override };
+      const disabledOverride = disabledOverrides[user.username];
+      const twoFactorOverride = twoFactorOverrides[user.username];
+      if (disabledOverride === undefined && twoFactorOverride === undefined) {
+        return user;
+      }
+      return {
+        ...user,
+        ...(disabledOverride !== undefined ? { disabled: disabledOverride } : {}),
+        ...(twoFactorOverride !== undefined ? { two_factor_enabled: twoFactorOverride } : {}),
+      };
     });
   }
 
@@ -208,6 +231,52 @@ export function UsersPage() {
           );
         }
         return t("user.levelUser");
+      },
+    },
+    {
+      field: "two_factor_enabled",
+      headerName: t("twoFactor.shortLabel"),
+      width: 150,
+      sortable: false,
+      renderCell: (params) => {
+        const enabled = Boolean(params.row.two_factor_enabled);
+        if (!enabled) {
+          return (
+            <Typography variant="body2" color="text.secondary">
+              —
+            </Typography>
+          );
+        }
+        const canReset =
+          (!isOwnerLevel(params.row.level) || isOwner) &&
+          params.row.username !== currentUser?.username;
+        return (
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+            <Chip
+              size="small"
+              color="success"
+              variant="outlined"
+              icon={<VerifiedUserIcon aria-hidden="true" />}
+              label={t("twoFactor.statusEnabled")}
+            />
+            {canReset && (
+              <Tooltip title={t("twoFactor.adminResetButton")}>
+                <IconButton
+                  size="small"
+                  color="warning"
+                  aria-label={t("twoFactor.adminResetAria", { username: params.row.username })}
+                  onClick={() => {
+                    setActionError("");
+                    setActionSuccess("");
+                    setResetTwoFactorUser(params.row.username);
+                  }}
+                >
+                  <LockResetIcon fontSize="small" aria-hidden="true" />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Stack>
+        );
       },
     },
     {
@@ -275,6 +344,11 @@ export function UsersPage() {
         {displayedError && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {translateError(t, displayedError)}
+          </Alert>
+        )}
+        {actionSuccess && (
+          <Alert severity="success" sx={{ mb: 2 }}>
+            {actionSuccess}
           </Alert>
         )}
 
@@ -387,9 +461,18 @@ export function UsersPage() {
             sortingOrder={USER_SORTING_ORDER}
             noRowsLabel={searchFilter ? t("user.noMatchingUsers") : undefined}
             onError={setGridError}
-            onPageLoaded={() => setDisabledOverrides({})}
+            onPageLoaded={() => {
+              setDisabledOverrides({});
+              setTwoFactorOverrides({});
+            }}
           />
         </Box>
+
+        <AdminResetTwoFactorDialog
+          username={resetTwoFactorUser}
+          onClose={() => setResetTwoFactorUser(null)}
+          onSuccess={handleResetTwoFactorSuccess}
+        />
       </CardContent>
     </Card>
   );

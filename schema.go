@@ -111,6 +111,29 @@ func collectionSchemas() []collectionSchema {
 						"pending_activation": bson.M{
 							"bsonType": "bool",
 						},
+						"two_factor_enabled": bson.M{
+							"bsonType": "bool",
+						},
+						"two_factor_enabled_at": bson.M{
+							"bsonType": bson.A{"date", "null"},
+						},
+						"totp_secret": bson.M{
+							"bsonType":    "string",
+							"description": "Base32-encoded TOTP secret",
+						},
+						"totp_last_used_step": bson.M{
+							"bsonType":    bson.A{"int", "long"},
+							"minimum":     0,
+							"description": "Last accepted 30-second TOTP time step for replay protection",
+						},
+						"recovery_code_hashes": bson.M{
+							"bsonType": bson.A{"array", "null"},
+							"items": bson.M{
+								"bsonType": "string",
+								"pattern":  "^[0-9a-f]{64}$",
+							},
+							"description": "SHA-256 hashes of unused single-use recovery codes",
+						},
 						"custom": bson.M{
 							"bsonType": "array",
 							"items": bson.M{
@@ -165,8 +188,15 @@ func collectionSchemas() []collectionSchema {
 							"enum": bson.A{
 								string(tokenPurposeActivation),
 								string(tokenPurposePasswordReset),
+								string(tokenPurposeTwoFactorSetup),
+								string(tokenPurposeTwoFactorLogin),
 							},
 						},
+						"totp_secret": bson.M{
+							"bsonType":    "string",
+							"description": "Pending Base32-encoded TOTP secret during 2FA setup",
+						},
+						"failed_attempts": nonNegativeIntSchema("Number of failed verification attempts for a 2FA token"),
 						"created_at": bson.M{
 							"bsonType": "date",
 						},
