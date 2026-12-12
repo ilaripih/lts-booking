@@ -21,9 +21,10 @@ import {
 import { useTheme } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import { useStatisticsQuery } from "../api/queries/statistics";
 import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
 import { WeekdayUtilizationChart } from "../components/WeekdayUtilizationChart";
 import { useApp } from "../context/AppContext";
@@ -146,12 +147,6 @@ export function StatisticsPage() {
   // null means "all courts belonging to currently selected category"
   const [courtSelectionOverride, setCourtSelectionOverride] = useState<string[] | null>(null);
 
-  const [fetchState, setFetchState] = useState<{
-    key: string;
-    data: StatisticsResponse | null;
-    error: string;
-  } | null>(null);
-
   const locale = normalizeLanguage(i18n.language) === "en" ? "en-US" : "fi-FI";
 
   const groups = Array.from(
@@ -175,45 +170,21 @@ export function StatisticsPage() {
       ? categoryCourtIds
       : courtSelectionOverride.filter((id) => categoryCourtIdSet.has(id));
 
-  const selectedCourtIdsKey = selectedCourtIds.join(",");
   const isInvalidRange = dateBegin > dateEnd;
-  const shouldFetch = !courtsLoading && !isInvalidRange && selectedCourtIdsKey.length > 0;
-  const requestKey = `${dateBegin}|${dateEnd}|${selectedCourtIdsKey}`;
+  const shouldFetch = !courtsLoading && !isInvalidRange && selectedCourtIds.length > 0;
 
-  useEffect(() => {
-    if (!shouldFetch) {
-      return undefined;
-    }
+  const statisticsQuery = useStatisticsQuery(
+    {
+      date_begin: dateBegin,
+      date_end: dateEnd,
+      court_ids: selectedCourtIds,
+    },
+    shouldFetch,
+  );
 
-    const courtIds = selectedCourtIdsKey.split(",");
-    let active = true;
-
-    async function load() {
-      try {
-        const data = await api.getStatistics({
-          date_begin: dateBegin,
-          date_end: dateEnd,
-          court_ids: courtIds,
-        });
-        if (active) {
-          setFetchState({ key: requestKey, data, error: "" });
-        }
-      } catch (err) {
-        if (active) {
-          setFetchState({ key: requestKey, data: null, error: getErrorCode(err) });
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [shouldFetch, dateBegin, dateEnd, selectedCourtIdsKey, requestKey]);
-
-  const loading = shouldFetch && fetchState?.key !== requestKey;
-  const stats = shouldFetch && fetchState?.key === requestKey ? fetchState.data : null;
-  const error = shouldFetch && fetchState?.key === requestKey ? fetchState.error : "";
+  const loading = shouldFetch && statisticsQuery.isPending;
+  const stats = shouldFetch ? (statisticsQuery.data ?? null) : null;
+  const error = shouldFetch && statisticsQuery.error ? getErrorCode(statisticsQuery.error) : "";
 
   function handleBeginChange(val: Dayjs | null) {
     if (val?.isValid()) {

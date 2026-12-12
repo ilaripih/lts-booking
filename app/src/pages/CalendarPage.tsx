@@ -17,6 +17,7 @@ import {
   FormControl,
   FormControlLabel,
   IconButton,
+  LinearProgress,
   MenuItem,
   Popover,
   Select,
@@ -31,11 +32,17 @@ import {
 } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Dayjs } from "dayjs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import {
+  prefetchCalendarDay,
+  useCalendarBookingsQuery,
+  useCalendarCourtClosuresQuery,
+} from "../api/queries/calendar";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { BookDialog } from "../components/calendar/BookDialog";
 import { CalendarAvailabilityStrip } from "../components/calendar/CalendarAvailabilityStrip";
@@ -62,7 +69,8 @@ import {
 import { getClosedCourtIdsForDate } from "../utils/courtClosures";
 import { formatDateFi, formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 
-const REFRESH_INTERVAL_MS = 20_000;
+const EMPTY_BOOKINGS: Booking[] = [];
+const EMPTY_CLOSURES: CourtClosure[] = [];
 
 type WeekdayKey = "0" | "1" | "2" | "3" | "4" | "5" | "6";
 
@@ -94,6 +102,7 @@ export function CalendarPage() {
   const { user, courts, courtsLoading, isAdmin } = useApp();
   const { t } = useTranslation();
   const theme = useTheme();
+  const queryClient = useQueryClient();
   const isDesktopSplit = useMediaQuery(theme.breakpoints.up("lg"));
   const isPhonePortrait = useMediaQuery("(max-width: 599.95px)");
   const isPhoneLandscape = useMediaQuery("(max-height: 500px) and (orientation: landscape)");
@@ -116,90 +125,18 @@ export function CalendarPage() {
   const [bookTarget, setBookTarget] = useState<BookTarget | null>(null);
   const [bookingSuccessOpen, setBookingSuccessOpen] = useState(false);
 
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [closures, setClosures] = useState<CourtClosure[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
   const viewMode: CalendarViewMode = storedView ?? (isPhonePortrait ? "slots" : "grid");
 
-  const fetchSchedule = useCallback(
-    async (initial: boolean) => {
-      if (initial) {
-        setLoading(true);
-      }
-      try {
-        const [bookingsData, closuresData] = await Promise.all([
-          api.getBookings({
-            date_begin: dateStr,
-            date_end: dateStr,
-            recurring: true,
-          }),
-          api.getCourtClosures({
-            date_begin: dateStr,
-            date_end: dateStr,
-          }),
-        ]);
-        setBookings(bookingsData);
-        setClosures(closuresData);
-        setError("");
-      } catch (err) {
-        setError(getErrorCode(err));
-      } finally {
-        if (initial) {
-          setLoading(false);
-        }
-      }
-    },
-    [dateStr],
-  );
+  const bookingsQuery = useCalendarBookingsQuery(dateStr);
+  const closuresQuery = useCalendarCourtClosuresQuery(dateStr);
 
-  useEffect(() => {
-    let active = true;
-
-    async function run(initial: boolean) {
-      if (initial) {
-        setLoading(true);
-      }
-      try {
-        const [bookingsData, closuresData] = await Promise.all([
-          api.getBookings({
-            date_begin: dateStr,
-            date_end: dateStr,
-            recurring: true,
-          }),
-          api.getCourtClosures({
-            date_begin: dateStr,
-            date_end: dateStr,
-          }),
-        ]);
-        if (active) {
-          setBookings(bookingsData);
-          setClosures(closuresData);
-          setError("");
-        }
-      } catch (err) {
-        if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active && initial) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void run(true);
-
-    const intervalId = window.setInterval(() => {
-      void run(false);
-    }, REFRESH_INTERVAL_MS);
-
-    return () => {
-      active = false;
-      window.clearInterval(intervalId);
-    };
-  }, [dateStr]);
+  const bookings = bookingsQuery.data ?? EMPTY_BOOKINGS;
+  const closures = closuresQuery.data ?? EMPTY_CLOSURES;
+  const scheduleLoading = bookingsQuery.isPending || closuresQuery.isPending;
+  const isRefreshing =
+    !courtsLoading && !scheduleLoading && (bookingsQuery.isFetching || closuresQuery.isFetching);
+  const scheduleError = bookingsQuery.error ?? closuresQuery.error;
+  const error = scheduleError ? getErrorCode(scheduleError) : "";
 
   const groups = useMemo(
     () =>
@@ -335,6 +272,11 @@ export function CalendarPage() {
     });
   }
 
+  function prefetchAdjacentDay(delta: -1 | 1) {
+    const targetDate = formatDateStr(parseDateStr(dateStr).add(delta, "day"));
+    prefetchCalendarDay(queryClient, targetDate);
+  }
+
   function handleDateChange(value: Dayjs | null) {
     if (value?.isValid()) {
       setDateParam(formatDateStr(value));
@@ -381,7 +323,6 @@ export function CalendarPage() {
     setBookTarget(null);
     clearPendingBookParams();
     setBookingSuccessOpen(true);
-    void fetchSchedule(false);
   }
 
   const viewToggle = (
@@ -520,7 +461,7 @@ export function CalendarPage() {
   });
 
   const mainScheduleContent =
-    courtsLoading || loading ? (
+    courtsLoading || scheduleLoading ? (
       <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
         <CircularProgress aria-label={t("common.loading")} />
       </Box>
@@ -676,6 +617,8 @@ export function CalendarPage() {
                       size="small"
                       aria-label={t("calendar.previousDay")}
                       onClick={() => shiftDays(-1)}
+                      onMouseEnter={() => prefetchAdjacentDay(-1)}
+                      onFocus={() => prefetchAdjacentDay(-1)}
                       sx={{
                         width: 36,
                         height: 36,
@@ -699,6 +642,8 @@ export function CalendarPage() {
                       size="small"
                       aria-label={t("calendar.nextDay")}
                       onClick={() => shiftDays(1)}
+                      onMouseEnter={() => prefetchAdjacentDay(1)}
+                      onFocus={() => prefetchAdjacentDay(1)}
                       sx={{
                         width: 36,
                         height: 36,
@@ -777,6 +722,8 @@ export function CalendarPage() {
                     size="small"
                     aria-label={t("calendar.previousDay")}
                     onClick={() => shiftDays(-1)}
+                    onMouseEnter={() => prefetchAdjacentDay(-1)}
+                    onFocus={() => prefetchAdjacentDay(-1)}
                     sx={{
                       width: 32,
                       height: 32,
@@ -797,6 +744,8 @@ export function CalendarPage() {
                     size="small"
                     aria-label={t("calendar.nextDay")}
                     onClick={() => shiftDays(1)}
+                    onMouseEnter={() => prefetchAdjacentDay(1)}
+                    onFocus={() => prefetchAdjacentDay(1)}
                     sx={{
                       width: 32,
                       height: 32,
@@ -910,6 +859,8 @@ export function CalendarPage() {
                       size="small"
                       aria-label={t("calendar.previousDay")}
                       onClick={() => shiftDays(-1)}
+                      onMouseEnter={() => prefetchAdjacentDay(-1)}
+                      onFocus={() => prefetchAdjacentDay(-1)}
                       sx={{ width: 38, height: 38, flexShrink: 0 }}
                     >
                       <ChevronLeftIcon />
@@ -933,6 +884,8 @@ export function CalendarPage() {
                       size="small"
                       aria-label={t("calendar.nextDay")}
                       onClick={() => shiftDays(1)}
+                      onMouseEnter={() => prefetchAdjacentDay(1)}
+                      onFocus={() => prefetchAdjacentDay(1)}
                       sx={{ width: 38, height: 38, flexShrink: 0 }}
                     >
                       <ChevronRightIcon />
@@ -1012,6 +965,8 @@ export function CalendarPage() {
                     <IconButton
                       aria-label={t("calendar.previousDay")}
                       onClick={() => shiftDays(-1)}
+                      onMouseEnter={() => prefetchAdjacentDay(-1)}
+                      onFocus={() => prefetchAdjacentDay(-1)}
                       sx={{
                         width: 38,
                         height: 38,
@@ -1039,6 +994,8 @@ export function CalendarPage() {
                     <IconButton
                       aria-label={t("calendar.nextDay")}
                       onClick={() => shiftDays(1)}
+                      onMouseEnter={() => prefetchAdjacentDay(1)}
+                      onFocus={() => prefetchAdjacentDay(1)}
                       sx={{
                         width: 38,
                         height: 38,
@@ -1074,7 +1031,32 @@ export function CalendarPage() {
             )}
 
             {/* Availability Strip + Active View (Slot Finder or Court Grid) */}
-            {mainScheduleContent}
+            <Box
+              sx={{
+                position: "relative",
+                flex: 1,
+                minHeight: 0,
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+              }}
+            >
+              {isRefreshing && (
+                <LinearProgress
+                  aria-hidden="true"
+                  data-testid="calendar-refresh-indicator"
+                  sx={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 2,
+                    zIndex: 2,
+                  }}
+                />
+              )}
+              {mainScheduleContent}
+            </Box>
           </Box>
         </Box>
       </Card>
