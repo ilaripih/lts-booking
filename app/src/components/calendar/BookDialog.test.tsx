@@ -2,7 +2,9 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "../../api/client";
+import { api, ApiError } from "../../api/client";
+import { createQueryClient } from "../../api/queryClient";
+import { queryKeys } from "../../api/queryKeys";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import type { Booking, Court, SessionUser } from "../../types/api";
 import { BookDialog } from "./BookDialog";
@@ -194,6 +196,95 @@ describe("BookDialog", () => {
       });
     });
     expect(onBooked).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidates bookings, paginated bookings, and statistics caches on booking success", async () => {
+    vi.spyOn(api, "bookCourt").mockResolvedValue(undefined);
+    const onBooked = vi.fn();
+    const queryClient = createQueryClient({ queries: { retry: false } });
+
+    const bookingsKey = queryKeys.bookings.list({
+      date_begin: "2026-12-10",
+      date_end: "2026-12-10",
+      recurring: true,
+    });
+    const bookingsPageKey = queryKeys.bookingsPage.page({
+      limit: 25,
+      my_bookings: true,
+    });
+    const statisticsKey = queryKeys.statistics.report({
+      date_begin: "2026-11-10",
+      date_end: "2026-12-10",
+      court_ids: ["c1"],
+    });
+    queryClient.setQueryData(bookingsKey, []);
+    queryClient.setQueryData(bookingsPageKey, {
+      bookings: [],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    });
+    queryClient.setQueryData(statisticsKey, null);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <BookDialog
+        open
+        court={HALF_HOUR_COURT}
+        dateStr="2026-12-10"
+        timeBegin={600}
+        bookings={[]}
+        isCourtClosed={false}
+        returnTo="/calendar"
+        onClose={vi.fn()}
+        onBooked={onBooked}
+      />,
+      { appContext: { user: MEMBER_USER }, queryClient },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Varaa kohde" }));
+
+    await waitFor(() => {
+      expect(onBooked).toHaveBeenCalledTimes(1);
+    });
+    expect(queryClient.getQueryState(bookingsKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(bookingsPageKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(statisticsKey)?.isInvalidated).toBe(true);
+  });
+
+  it("surfaces booking mutation errors without calling onBooked or invalidating caches", async () => {
+    vi.spyOn(api, "bookCourt").mockRejectedValue(new ApiError(500, "database_error"));
+    const onBooked = vi.fn();
+    const queryClient = createQueryClient({ queries: { retry: false } });
+    const bookingsKey = queryKeys.bookings.list({
+      date_begin: "2026-12-10",
+      date_end: "2026-12-10",
+      recurring: true,
+    });
+    queryClient.setQueryData(bookingsKey, []);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <BookDialog
+        open
+        court={HALF_HOUR_COURT}
+        dateStr="2026-12-10"
+        timeBegin={600}
+        bookings={[]}
+        isCourtClosed={false}
+        returnTo="/calendar"
+        onClose={vi.fn()}
+        onBooked={onBooked}
+      />,
+      { appContext: { user: MEMBER_USER }, queryClient },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Varaa kohde" }));
+
+    expect(await screen.findByText("Virhe tietokantayhteydessä")).toBeInTheDocument();
+    expect(onBooked).not.toHaveBeenCalled();
+    expect(queryClient.getQueryState(bookingsKey)?.isInvalidated).toBe(false);
   });
 
   it("links unauthenticated visitors to /login with calendar slot redirect parameters", async () => {

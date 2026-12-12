@@ -22,7 +22,8 @@ import { alpha, useTheme } from "@mui/material/styles";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
-import { api, getErrorCode } from "../../api/client";
+import { getErrorCode } from "../../api/client";
+import { useBookCourtMutation } from "../../api/queries/calendar";
 import { useApp } from "../../context/AppContext";
 import { translateError } from "../../i18n";
 import type { Booking, Court } from "../../types/api";
@@ -72,8 +73,12 @@ export function BookDialog({
   const [title, setTitle] = useState("");
   const [recurring, setRecurring] = useState(false);
   const [extraInfo, setExtraInfo] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [validationError, setValidationError] = useState("");
+  const bookCourtMutation = useBookCourtMutation();
+
+  const saving = bookCourtMutation.isPending;
+  const error =
+    validationError || (bookCourtMutation.error ? getErrorCode(bookCourtMutation.error) : "");
 
   const durationOptions =
     court && dateStr && !isCourtClosed
@@ -103,18 +108,19 @@ export function BookDialog({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!court || isCourtClosed) {
-      setError(isCourtClosed ? "court_closed" : "court_unavailable");
+      bookCourtMutation.reset();
+      setValidationError(isCourtClosed ? "court_closed" : "court_unavailable");
       return;
     }
     if (effectiveDuration <= 0) {
-      setError("court_unavailable");
+      bookCourtMutation.reset();
+      setValidationError("court_unavailable");
       return;
     }
 
-    setSaving(true);
-    setError("");
+    setValidationError("");
     try {
-      await api.bookCourt({
+      await bookCourtMutation.mutateAsync({
         court_id: court._id,
         date: dateStr,
         time_begin: timeBegin,
@@ -124,10 +130,8 @@ export function BookDialog({
         ...(isAdmin && title.trim().length > 0 ? { title: title.trim() } : {}),
       });
       onBooked();
-    } catch (err) {
-      setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
+    } catch {
+      // Mutation error is surfaced via bookCourtMutation.error.
     }
   }
 

@@ -1,10 +1,18 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import {
+  CALENDAR_POLL_INTERVAL_MS,
+  calendarBookingsQueryOptions,
+  calendarCourtClosuresQueryOptions,
+  getCalendarBookingsQueryParams,
+} from "../api/queries/calendar";
+import { createQueryClient } from "../api/queryClient";
+import { queryKeys } from "../api/queryKeys";
 import { renderWithProviders } from "../test/renderWithProviders";
-import type { Court, SessionUser } from "../types/api";
+import type { Booking, Court, SessionUser } from "../types/api";
 import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 import { CalendarPage } from "./CalendarPage";
 import { EditBookingPage } from "./EditBookingPage";
@@ -56,8 +64,28 @@ const MEMBER_USER: SessionUser = {
   level: "user",
 };
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function setDocumentVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: state,
+  });
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+}
+
 describe("CalendarPage", () => {
   afterEach(() => {
+    vi.useRealTimers();
+    setDocumentVisibility("visible");
     vi.restoreAllMocks();
   });
 
@@ -127,8 +155,35 @@ describe("CalendarPage", () => {
   it("supports toggling between Grid and Slot Finder views, setting desired duration via popover, and booking in place", async () => {
     const futureDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(2, "day"));
     vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
-    const getBookingsSpy = vi.spyOn(api, "getBookings").mockResolvedValue([]);
-    const bookCourtSpy = vi.spyOn(api, "bookCourt").mockResolvedValue(undefined);
+    let booked = false;
+    const getBookingsSpy = vi.spyOn(api, "getBookings").mockImplementation(async () =>
+      booked
+        ? [
+            {
+              _id: "b-new",
+              username: "matti",
+              title: "Matti Meikäläinen",
+              court_id: "c1",
+              begin: `${futureDate}T08:00:00Z`,
+              end: `${futureDate}T09:30:00Z`,
+              weekday: -1,
+            },
+          ]
+        : [],
+    );
+    const bookCourtSpy = vi.spyOn(api, "bookCourt").mockImplementation(async () => {
+      booked = true;
+    });
+
+    const queryClient = createQueryClient({ queries: { retry: false } });
+    const bookingsPageKey = queryKeys.bookingsPage.page({ limit: 25, my_bookings: true });
+    queryClient.setQueryData(bookingsPageKey, {
+      bookings: [],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    });
 
     const user = userEvent.setup();
     renderWithProviders(
@@ -138,6 +193,7 @@ describe("CalendarPage", () => {
       {
         initialEntries: [`/calendar?date=${futureDate}`],
         appContext: { courts: COURTS, courtsLoading: false, user: MEMBER_USER },
+        queryClient,
       },
     );
 
@@ -174,8 +230,16 @@ describe("CalendarPage", () => {
     });
     expect(await screen.findByText("Varaus tehtiin onnistuneesti")).toBeInTheDocument();
     await waitFor(() => {
-      expect(getBookingsSpy).toHaveBeenCalled();
+      expect(getBookingsSpy).toHaveBeenCalledWith(
+        {
+          date_begin: futureDate,
+          date_end: futureDate,
+          recurring: true,
+        },
+        expect.any(AbortSignal),
+      );
     });
+    expect(queryClient.getQueryState(bookingsPageKey)?.isInvalidated).toBe(true);
   });
 
   it("auto-opens Book dialog from post-login bookCourt/bookTime query params and returns to same date and category after EditBookingPage", async () => {
@@ -235,11 +299,14 @@ describe("CalendarPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Kalenteri" })).toBeInTheDocument();
     await waitFor(() => {
-      expect(getBookingsSpy).toHaveBeenCalledWith({
-        date_begin: futureDate,
-        date_end: futureDate,
-        recurring: true,
-      });
+      expect(getBookingsSpy).toHaveBeenCalledWith(
+        {
+          date_begin: futureDate,
+          date_end: futureDate,
+          recurring: true,
+        },
+        expect.any(AbortSignal),
+      );
     });
     expect(await screen.findByRole("columnheader", { name: "Padel 1" })).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Kenttä 1" })).not.toBeInTheDocument();
@@ -320,5 +387,251 @@ describe("CalendarPage", () => {
     expect(
       await screen.findByText("Kaikki kohteet ovat suljettuina tänä päivänä."),
     ).toBeInTheDocument();
+  });
+
+  it("renders cached days immediately without a blocking spinner and refreshes stale cached days in the background", async () => {
+    const day1 = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(4, "day"));
+    const day2 = formatDateStr(parseDateStr(day1).add(1, "day"));
+
+    let day1FetchCount = 0;
+    const staleRefreshDeferred = createDeferred<Booking[]>();
+
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
+    const getBookingsSpy = vi.spyOn(api, "getBookings").mockImplementation(async (query) => {
+      if (query.date_begin === day1) {
+        day1FetchCount += 1;
+        if (day1FetchCount === 1) {
+          return [
+            {
+              _id: "b-day1",
+              title: "Päivä 1 varaus",
+              court_id: "c1",
+              begin: `${day1}T08:00:00Z`,
+              end: `${day1}T09:00:00Z`,
+              weekday: -1,
+            },
+          ];
+        }
+        return staleRefreshDeferred.promise;
+      }
+      return [
+        {
+          _id: "b-day2",
+          title: "Päivä 2 varaus",
+          court_id: "c1",
+          begin: `${day2}T08:00:00Z`,
+          end: `${day2}T09:00:00Z`,
+          weekday: -1,
+        },
+      ];
+    });
+
+    const queryClient = createQueryClient({ queries: { retry: false } });
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/calendar" element={<CalendarPage />} />
+      </Routes>,
+      {
+        initialEntries: [`/calendar?date=${day1}`],
+        appContext: { courts: COURTS, courtsLoading: false },
+        queryClient,
+      },
+    );
+
+    expect(await screen.findByText("Päivä 1 varaus")).toBeInTheDocument();
+    expect(day1FetchCount).toBe(1);
+
+    // Move forward to day 2.
+    await user.click(screen.getByRole("button", { name: "Seuraava päivä" }));
+    expect(await screen.findByText("Päivä 2 varaus")).toBeInTheDocument();
+
+    // Return to fresh cached day 1 -> renders immediately from cache with no blocking spinner or refetch.
+    await user.click(screen.getByRole("button", { name: "Edellinen päivä" }));
+    expect(screen.getByText("Päivä 1 varaus")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar", { name: "Ladataan..." })).not.toBeInTheDocument();
+    expect(day1FetchCount).toBe(1);
+
+    // Move back to day 2, mark day 1 stale, then return to day 1.
+    await user.click(screen.getByRole("button", { name: "Seuraava päivä" }));
+    expect(await screen.findByText("Päivä 2 varaus")).toBeInTheDocument();
+
+    await queryClient.invalidateQueries({
+      queryKey: queryKeys.bookings.list(getCalendarBookingsQueryParams(day1)),
+      refetchType: "none",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edellinen päivä" }));
+
+    // Cached day 1 renders immediately without a blocking spinner while refreshing in the background.
+    expect(screen.getByText("Päivä 1 varaus")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar", { name: "Ladataan..." })).not.toBeInTheDocument();
+    expect(screen.getByTestId("calendar-refresh-indicator")).toBeInTheDocument();
+    expect(day1FetchCount).toBe(2);
+    expect(getBookingsSpy).toHaveBeenCalledWith(
+      getCalendarBookingsQueryParams(day1),
+      expect.any(AbortSignal),
+    );
+
+    staleRefreshDeferred.resolve([
+      {
+        _id: "b-day1-updated",
+        title: "Päivä 1 päivitetty",
+        court_id: "c1",
+        begin: `${day1}T08:00:00Z`,
+        end: `${day1}T09:00:00Z`,
+        weekday: -1,
+      },
+    ]);
+
+    expect(await screen.findByText("Päivä 1 päivitetty")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId("calendar-refresh-indicator")).not.toBeInTheDocument();
+    });
+  });
+
+  it("prefetches the adjacent day on hover so switching days reuses the cached response", async () => {
+    const day1 = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(6, "day"));
+    const day2 = formatDateStr(parseDateStr(day1).add(1, "day"));
+
+    vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
+    const getBookingsSpy = vi.spyOn(api, "getBookings").mockImplementation(async (query) => {
+      if (query.date_begin === day2) {
+        return [
+          {
+            _id: "b-prefetched",
+            title: "Esiladattu varaus",
+            court_id: "c1",
+            begin: `${day2}T08:00:00Z`,
+            end: `${day2}T09:00:00Z`,
+            weekday: -1,
+          },
+        ];
+      }
+      return [];
+    });
+
+    const queryClient = createQueryClient({ queries: { retry: false } });
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/calendar" element={<CalendarPage />} />
+      </Routes>,
+      {
+        initialEntries: [`/calendar?date=${day1}`],
+        appContext: { courts: COURTS, courtsLoading: false },
+        queryClient,
+      },
+    );
+
+    expect(await screen.findByRole("columnheader", { name: "Kenttä 1" })).toBeInTheDocument();
+
+    const nextDayButton = screen.getByRole("button", { name: "Seuraava päivä" });
+    await user.hover(nextDayButton);
+
+    await waitFor(() => {
+      expect(getBookingsSpy).toHaveBeenCalledWith(
+        getCalendarBookingsQueryParams(day2),
+        expect.any(AbortSignal),
+      );
+    });
+
+    const day2CallsAfterHover = getBookingsSpy.mock.calls.filter(
+      ([query]) => query.date_begin === day2,
+    ).length;
+    expect(day2CallsAfterHover).toBe(1);
+
+    await user.click(nextDayButton);
+    expect(screen.getByText("Esiladattu varaus")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar", { name: "Ladataan..." })).not.toBeInTheDocument();
+    expect(getBookingsSpy.mock.calls.filter(([query]) => query.date_begin === day2)).toHaveLength(
+      1,
+    );
+  });
+
+  it("polls every 20s while visible, pauses polling when hidden, and refetches on window focus", async () => {
+    const futureDate = formatDateStr(parseDateStr(getHelsinkiTodayStr()).add(5, "day"));
+
+    // Verify declarative TanStack Query polling options.
+    const bookingsOpts = calendarBookingsQueryOptions(futureDate);
+    const closuresOpts = calendarCourtClosuresQueryOptions(futureDate);
+    expect(bookingsOpts.refetchInterval).toBe(CALENDAR_POLL_INTERVAL_MS);
+    expect(bookingsOpts.refetchIntervalInBackground).toBe(false);
+    expect(bookingsOpts.refetchOnWindowFocus).toBe(true);
+    expect(closuresOpts.refetchInterval).toBe(CALENDAR_POLL_INTERVAL_MS);
+    expect(closuresOpts.refetchIntervalInBackground).toBe(false);
+    expect(closuresOpts.refetchOnWindowFocus).toBe(true);
+
+    vi.useFakeTimers();
+
+    let bookingsCallCount = 0;
+    const getBookingsSpy = vi.spyOn(api, "getBookings").mockImplementation(async () => {
+      bookingsCallCount += 1;
+      return [
+        {
+          _id: `b-poll-${bookingsCallCount}`,
+          title: `Kierros ${bookingsCallCount}`,
+          court_id: "c1",
+          begin: `${futureDate}T08:00:00Z`,
+          end: `${futureDate}T09:00:00Z`,
+          weekday: -1,
+        },
+      ];
+    });
+    const getClosuresSpy = vi.spyOn(api, "getCourtClosures").mockResolvedValue([]);
+
+    const queryClient = createQueryClient({ queries: { retry: false } });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/calendar" element={<CalendarPage />} />
+      </Routes>,
+      {
+        initialEntries: [`/calendar?date=${futureDate}`],
+        appContext: { courts: COURTS, courtsLoading: false },
+        queryClient,
+      },
+    );
+
+    async function advancePollTimers(ms: number) {
+      await act(async () => {
+        if (ms > 0) {
+          await vi.advanceTimersByTimeAsync(ms);
+        }
+        await vi.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1);
+      });
+    }
+
+    // Flush initial fetch.
+    await advancePollTimers(0);
+    expect(screen.getByText("Kierros 1")).toBeInTheDocument();
+    expect(getBookingsSpy).toHaveBeenCalledTimes(1);
+    expect(getClosuresSpy).toHaveBeenCalledTimes(1);
+
+    // While tab is visible, advancing 20s triggers live polling.
+    await advancePollTimers(CALENDAR_POLL_INTERVAL_MS);
+    expect(getBookingsSpy).toHaveBeenCalledTimes(2);
+    expect(getClosuresSpy).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Kierros 2")).toBeInTheDocument();
+
+    // Hide tab -> polling pauses even across multiple 20s intervals.
+    act(() => {
+      setDocumentVisibility("hidden");
+    });
+    await advancePollTimers(CALENDAR_POLL_INTERVAL_MS * 2);
+    expect(getBookingsSpy).toHaveBeenCalledTimes(2);
+    expect(getClosuresSpy).toHaveBeenCalledTimes(2);
+
+    // Return to tab -> refetches immediately on focus/visibility.
+    act(() => {
+      setDocumentVisibility("visible");
+    });
+    await advancePollTimers(0);
+    expect(getBookingsSpy).toHaveBeenCalledTimes(3);
+    expect(getClosuresSpy).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("Kierros 3")).toBeInTheDocument();
   });
 });

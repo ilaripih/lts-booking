@@ -2,8 +2,9 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
+import { createQueryClient } from "../api/queryClient";
 import { renderWithProviders } from "../test/renderWithProviders";
-import type { Court, StatisticsResponse } from "../types/api";
+import type { Court, StatisticsQuery, StatisticsResponse } from "../types/api";
 import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 import { StatisticsPage } from "./StatisticsPage";
 
@@ -165,6 +166,26 @@ const SAMPLE_STATS: StatisticsResponse = {
   ],
 };
 
+const PADEL_STATS: StatisticsResponse = {
+  ...SAMPLE_STATS,
+  summary: {
+    ...SAMPLE_STATS.summary,
+    total_bookings: 42,
+    user_bookings: 30,
+    org_bookings: 12,
+  },
+};
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 describe("StatisticsPage", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -180,11 +201,14 @@ describe("StatisticsPage", () => {
     });
 
     await waitFor(() => {
-      expect(getStatsSpy).toHaveBeenCalledWith({
-        date_begin: expectedBegin,
-        date_end: expectedEnd,
-        court_ids: ["c1", "c2", "c3"],
-      });
+      expect(getStatsSpy).toHaveBeenCalledWith(
+        {
+          date_begin: expectedBegin,
+          date_end: expectedEnd,
+          court_ids: ["c1", "c2", "c3"],
+        },
+        expect.any(AbortSignal),
+      );
     });
 
     // Summary KPIs
@@ -230,6 +254,7 @@ describe("StatisticsPage", () => {
         expect.objectContaining({
           court_ids: ["c1", "c2"],
         }),
+        expect.any(AbortSignal),
       );
     });
 
@@ -242,6 +267,7 @@ describe("StatisticsPage", () => {
         expect.objectContaining({
           court_ids: ["c1"],
         }),
+        expect.any(AbortSignal),
       );
     });
 
@@ -264,8 +290,88 @@ describe("StatisticsPage", () => {
         expect.objectContaining({
           court_ids: ["c3"],
         }),
+        expect.any(AbortSignal),
       );
     });
+  });
+
+  it("aborts superseded in-flight requests on rapid filter changes and never renders mismatched data", async () => {
+    const requests: Array<{
+      query: StatisticsQuery;
+      signal: AbortSignal | undefined;
+      deferred: ReturnType<typeof createDeferred<StatisticsResponse>>;
+    }> = [];
+
+    vi.spyOn(api, "getStatistics").mockImplementation((query, signal) => {
+      const deferred = createDeferred<StatisticsResponse>();
+      requests.push({ query, signal, deferred });
+      return deferred.promise;
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<StatisticsPage />, {
+      appContext: { isAdmin: true, courts: COURTS, courtsLoading: false },
+    });
+
+    await waitFor(() => {
+      expect(requests).toHaveLength(1);
+    });
+    expect(requests[0].query.court_ids).toEqual(["c1", "c2", "c3"]);
+    expect(requests[0].signal?.aborted).toBe(false);
+
+    // Rapidly change category to Padel while the initial request is still in flight.
+    await user.click(screen.getByRole("combobox", { name: "Kategoria" }));
+    await user.click(await screen.findByRole("option", { name: "Padel" }));
+
+    await waitFor(() => {
+      expect(requests).toHaveLength(2);
+    });
+    expect(requests[1].query.court_ids).toEqual(["c3"]);
+    expect(requests[0].signal?.aborted).toBe(true);
+    expect(requests[1].signal?.aborted).toBe(false);
+
+    // Resolve the newer request, then resolve the stale first request out of order.
+    requests[1].deferred.resolve(PADEL_STATS);
+    expect(await screen.findByText("42")).toBeInTheDocument();
+
+    requests[0].deferred.resolve(SAMPLE_STATS);
+    await waitFor(() => {
+      expect(screen.getByText("42")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("137")).not.toBeInTheDocument();
+  });
+
+  it("caches previously viewed filter combinations so toggling filters back and forth is instant", async () => {
+    const getStatsSpy = vi.spyOn(api, "getStatistics").mockImplementation(async (query) => {
+      if (query.court_ids?.length === 1 && query.court_ids[0] === "c3") {
+        return PADEL_STATS;
+      }
+      return SAMPLE_STATS;
+    });
+
+    const queryClient = createQueryClient({ queries: { retry: false } });
+    const user = userEvent.setup();
+
+    renderWithProviders(<StatisticsPage />, {
+      appContext: { isAdmin: true, courts: COURTS, courtsLoading: false },
+      queryClient,
+    });
+
+    expect(await screen.findByText("137")).toBeInTheDocument();
+    expect(getStatsSpy).toHaveBeenCalledTimes(1);
+
+    // Switch to Padel -> fetches once and caches.
+    await user.click(screen.getByRole("combobox", { name: "Kategoria" }));
+    await user.click(await screen.findByRole("option", { name: "Padel" }));
+    expect(await screen.findByText("42")).toBeInTheDocument();
+    expect(getStatsSpy).toHaveBeenCalledTimes(2);
+
+    // Switch back to All categories -> renders immediately from cache with no new network call.
+    await user.click(screen.getByRole("combobox", { name: "Kategoria" }));
+    await user.click(await screen.findByRole("option", { name: "Kaikki kategoriat" }));
+    expect(screen.getByText("137")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar", { name: "Ladataan..." })).not.toBeInTheDocument();
+    expect(getStatsSpy).toHaveBeenCalledTimes(2);
   });
 
   it("renders error alert when statistics request fails", async () => {
