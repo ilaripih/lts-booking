@@ -20,20 +20,24 @@ import {
   Typography,
 } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import { useSettingsQuery, useUpdateSettingsMutation } from "../api/queries/core";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { translateError, type TranslationKey } from "../i18n";
 import type { CustomUserDetail } from "../types/api";
 
+const EMPTY_FIELDS: CustomUserDetail[] = [];
+
 export function RequiredUserDetailsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const settingsQuery = useSettingsQuery();
+  const updateSettingsMutation = useUpdateSettingsMutation();
 
-  const [fields, setFields] = useState<CustomUserDetail[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [draftFields, setDraftFields] = useState<CustomUserDetail[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
@@ -46,31 +50,9 @@ export function RequiredUserDetailsPage() {
   const [unique, setUnique] = useState(false);
   const [restricted, setRestricted] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError("");
-      try {
-        const settings = await api.getSettings();
-        if (active) {
-          setFields(settings.user_details);
-        }
-      } catch (err) {
-        if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const fields = draftFields ?? settingsQuery.data?.user_details ?? EMPTY_FIELDS;
+  const loading = settingsQuery.isPending;
+  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
 
   const dropdownFields = fields.filter((f) => f.type === 1);
   const selectedDepField = dropdownFields.find((f) => f.name === depFieldName) ?? null;
@@ -108,7 +90,7 @@ export function RequiredUserDetailsPage() {
         : {}),
     };
 
-    setFields((prev) => [...prev, nextField]);
+    setDraftFields([...fields, nextField]);
     setNewFieldName("");
     setNewFieldType(0);
     setNewFieldOptions("");
@@ -120,7 +102,7 @@ export function RequiredUserDetailsPage() {
   }
 
   function handleDeleteField(name: string) {
-    setFields((prev) => prev.filter((f) => f.name !== name));
+    setDraftFields(fields.filter((f) => f.name !== name));
     if (depFieldName === name) {
       setDepFieldName("");
       setDepOptionValue("");
@@ -133,7 +115,8 @@ export function RequiredUserDetailsPage() {
     setError("");
     setSuccess("");
     try {
-      await api.updateSettings({ user_details: fields });
+      await updateSettingsMutation.mutateAsync({ user_details: fields });
+      setDraftFields(null);
       setSuccess("user.requiredUserDetailsUpdated");
     } catch (err) {
       setError(getErrorCode(err));
@@ -227,9 +210,9 @@ export function RequiredUserDetailsPage() {
           {t("user.requiredUserDetails")}
         </Typography>
 
-        {error && (
+        {displayedError && (
           <Alert severity="error" sx={{ mb: 2 }}>
-            {translateError(t, error)}
+            {translateError(t, displayedError)}
           </Alert>
         )}
         {success && (

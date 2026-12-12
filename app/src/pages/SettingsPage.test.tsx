@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
+import { createQueryClient } from "../api/queryClient";
+import { queryKeys } from "../api/queryKeys";
 import { RequireAuth } from "../components/RouteGuards";
 import {
   AppContext,
@@ -178,8 +180,16 @@ describe("SettingsPage", () => {
       .mockResolvedValueOnce(undefined);
 
     const user = userEvent.setup();
+    const queryClient = createQueryClient({ queries: { retry: false, gcTime: Infinity } });
+    queryClient.setQueryData(queryKeys.bookings.all, [{ _id: "b1" }]);
+    queryClient.setQueryData(queryKeys.twoFactorStatus, {
+      enabled: false,
+      enabled_at: null,
+      recovery_codes_remaining: 0,
+    });
     renderWithProviders(<StatefulSessionHarness initialUser={MATTI_SESSION} />, {
       initialEntries: ["/settings/matti"],
+      queryClient,
     });
 
     const openButton = await screen.findByRole("button", { name: "Sulje tili" });
@@ -207,7 +217,7 @@ describe("SettingsPage", () => {
       "Ainoaa aktiivista pääkäyttäjätiliä ei voi sulkea",
     );
 
-    // Valid password closes account, clears session, and redirects to login with success notice.
+    // Valid password closes account, clears session and user-scoped cache, and redirects to login with success notice.
     await user.clear(passwordInput);
     await user.type(passwordInput, "password123");
     await user.click(confirmButton);
@@ -217,6 +227,10 @@ describe("SettingsPage", () => {
     });
     expect(await screen.findByRole("heading", { level: 1, name: "Kirjaudu sisään" })).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("Käyttäjätilisi on suljettu.");
+    expect(queryClient.getQueryData(queryKeys.session)).toBeNull();
+    expect(queryClient.getQueryData(queryKeys.bookings.all)).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.twoFactorStatus)).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.settings)).toBeDefined();
   });
 
   it("blocks admins from editing an owner's settings", async () => {

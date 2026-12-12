@@ -13,10 +13,11 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate } from "react-router";
 import { api, getErrorCode, getLogoUrl } from "../api/client";
+import { useSettingsQuery } from "../api/queries/core";
 import { useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
 import { isValidEmail } from "../utils/password";
@@ -24,38 +25,19 @@ import { isValidEmail } from "../utils/password";
 export function SignUpPage() {
   const { user, sessionLoading, customization } = useApp();
   const { t, i18n } = useTranslation();
+  const settingsQuery = useSettingsQuery();
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
-  const [openRegistration, setOpenRegistration] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [submittedEmail, setSubmittedEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const openRegistration = settingsQuery.data?.open_registration ?? false;
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
 
-  useEffect(() => {
-    let active = true;
-    async function loadSettings() {
-      try {
-        const settings = await api.getSettings();
-        if (active) {
-          setOpenRegistration(settings.open_registration);
-        }
-      } catch {
-        if (active) {
-          setOpenRegistration(false);
-        }
-      }
-    }
-    void loadSettings();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (sessionLoading || openRegistration === null) {
+  if (sessionLoading || settingsQuery.isPending) {
     return (
       <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 8 }}>
         <CircularProgress aria-label={t("common.loading")} />

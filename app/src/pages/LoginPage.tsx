@@ -15,10 +15,12 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useLocation } from "react-router";
 import { api, getErrorCode, getLogoUrl, isTwoFactorChallenge } from "../api/client";
+import { clearUserScopedQueries, useSettingsQuery } from "../api/queries/core";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { SessionUser } from "../types/api";
@@ -103,6 +105,8 @@ export function LoginPage() {
   const { user, sessionLoading, setUser, customization } = useApp();
   const { t } = useTranslation();
   const location = useLocation();
+  const queryClient = useQueryClient();
+  const settingsQuery = useSettingsQuery();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -110,7 +114,6 @@ export function LoginPage() {
     loadStoredTwoFactorChallenge,
   );
   const [twoFactorCode, setTwoFactorCode] = useState("");
-  const [openRegistration, setOpenRegistration] = useState(false);
   const [error, setError] = useState("");
   const [dismissedNotice, setDismissedNotice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -118,6 +121,7 @@ export function LoginPage() {
     null,
   );
 
+  const openRegistration = settingsQuery.data?.open_registration ?? false;
   const accountClosedNotice =
     !dismissedNotice &&
     typeof location.state === "object" &&
@@ -128,29 +132,18 @@ export function LoginPage() {
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
 
+  useLayoutEffect(() => {
+    if (accountClosedNotice && user) {
+      clearUserScopedQueries(queryClient);
+      setUser(null);
+    }
+  }, [accountClosedNotice, queryClient, setUser, user]);
+
   useEffect(() => {
     if (user) {
       clearStoredTwoFactorChallenge();
     }
   }, [user]);
-
-  useEffect(() => {
-    let active = true;
-    async function loadSettings() {
-      try {
-        const settings = await api.getSettings();
-        if (active) {
-          setOpenRegistration(settings.open_registration);
-        }
-      } catch {
-        // Keep default false if settings fail to load.
-      }
-    }
-    void loadSettings();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   if (sessionLoading) {
     return (
@@ -160,7 +153,7 @@ export function LoginPage() {
     );
   }
 
-  if (user) {
+  if (user && !accountClosedNotice) {
     const target = postLoginTarget ?? {
       path: isUserDetailsMissing(user) ? `/settings/${user.username}` : "/calendar",
     };

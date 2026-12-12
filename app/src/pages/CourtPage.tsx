@@ -23,9 +23,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { api, getErrorCode } from "../api/client";
+import { useSaveCourtMutation, useSettingsQuery } from "../api/queries/core";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import { intToTime, parseTimeStr } from "../utils/dateTime";
+
+const EMPTY_GROUPS: string[] = [];
 
 interface CourtFormState {
   name: string;
@@ -70,59 +73,59 @@ function parseNonNegativeInt(raw: string): number | null {
 }
 
 export function CourtPage() {
-  const { courts, refreshCourts } = useApp();
-  const { t } = useTranslation();
-  const navigate = useNavigate();
   const params = useParams<{ courtId: string }>();
   const courtId = params.courtId ?? "new";
+  return <CourtForm key={courtId} courtId={courtId} />;
+}
+
+function CourtForm({ courtId }: { courtId: string }) {
+  const { courts } = useApp();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
   const isNew = courtId === "new";
+  const settingsQuery = useSettingsQuery();
+  const saveCourtMutation = useSaveCourtMutation();
 
   const [form, setForm] = useState<CourtFormState>(DEFAULT_COURT_FORM);
-  const [groups, setGroups] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingCourt, setLoadingCourt] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (isNew) {
+      return undefined;
+    }
+
     let active = true;
     async function load() {
-      setLoading(true);
-      setError("");
       try {
-        const settingsPromise = api.getSettings();
-        const courtPromise = isNew ? Promise.resolve(null) : api.getCourt(courtId);
-        const [settings, court] = await Promise.all([settingsPromise, courtPromise]);
+        const court = await api.getCourt(courtId);
         if (!active) {
           return;
         }
-        setGroups(settings.groups);
-        if (court) {
-          setForm({
-            name: court.name,
-            group: court.group ?? "",
-            targets: court.targets,
-            hour_precision: court.hour_precision,
-            booking_text: court.booking_text ?? "",
-            max_booking_length: String(court.max_booking_length),
-            max_bookings: String(court.max_bookings),
-            cancellation_period: String(court.cancellation_period),
-            week_days_open: intToTime(court.week_days_open),
-            week_days_close: intToTime(court.week_days_close),
-            saturday_open: intToTime(court.saturday_open),
-            saturday_close: intToTime(court.saturday_close),
-            sunday_open: intToTime(court.sunday_open),
-            sunday_close: intToTime(court.sunday_close),
-          });
-        } else {
-          setForm(DEFAULT_COURT_FORM);
-        }
+        setForm({
+          name: court.name,
+          group: court.group ?? "",
+          targets: court.targets,
+          hour_precision: court.hour_precision,
+          booking_text: court.booking_text ?? "",
+          max_booking_length: String(court.max_booking_length),
+          max_bookings: String(court.max_bookings),
+          cancellation_period: String(court.cancellation_period),
+          week_days_open: intToTime(court.week_days_open),
+          week_days_close: intToTime(court.week_days_close),
+          saturday_open: intToTime(court.saturday_open),
+          saturday_close: intToTime(court.saturday_close),
+          sunday_open: intToTime(court.sunday_open),
+          sunday_close: intToTime(court.sunday_close),
+        });
       } catch (err) {
         if (active) {
           setError(getErrorCode(err));
         }
       } finally {
         if (active) {
-          setLoading(false);
+          setLoadingCourt(false);
         }
       }
     }
@@ -133,6 +136,9 @@ export function CourtPage() {
     };
   }, [courtId, isNew]);
 
+  const groups = settingsQuery.data?.groups ?? EMPTY_GROUPS;
+  const loading = loadingCourt || settingsQuery.isPending;
+  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
   const otherCourts = courts.filter((c) => c._id !== courtId);
 
   function setField<K extends keyof CourtFormState>(key: K, value: CourtFormState[K]) {
@@ -178,7 +184,7 @@ export function CourtPage() {
 
     setSaving(true);
     try {
-      await api.saveCourt({
+      await saveCourtMutation.mutateAsync({
         _id: courtId,
         name,
         group: form.group,
@@ -195,7 +201,6 @@ export function CourtPage() {
         sunday_open: sundayOpen,
         sunday_close: sundayClose,
       });
-      await refreshCourts();
       void navigate("/courts");
     } catch (err) {
       setError(getErrorCode(err));
@@ -235,9 +240,9 @@ export function CourtPage() {
           {isNew ? t("court.newCourt") : t("court.editCourt")}
         </Typography>
 
-        {error && (
+        {displayedError && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, error)}
+            {translateError(t, displayedError)}
           </Alert>
         )}
 

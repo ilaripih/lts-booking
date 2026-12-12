@@ -1,16 +1,20 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, getLogoUrl } from "../api/client";
+import {
+  clearUserScopedQueries,
+  patchSettingsCache,
+  sessionQueryOptions,
+  useCourtsQuery,
+  useSessionQuery,
+  useSettingsQuery,
+} from "../api/queries/core";
+import { queryKeys } from "../api/queryKeys";
 import { DEFAULT_PRIMARY_COLOR, HEX_COLOR_PATTERN } from "../theme";
 import type { Court, SessionUser, SystemCustomization } from "../types/api";
+
+const EMPTY_COURTS: Court[] = [];
 
 export const DEFAULT_CUSTOMIZATION: SystemCustomization = {
   system_name: "",
@@ -74,79 +78,90 @@ function syncDocumentMetadata(customization: SystemCustomization, defaultTitle: 
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [user, setUserState] = useState<SessionUser | null>(null);
-  const [sessionLoading, setSessionLoading] = useState(true);
-  const [settingsLoading, setSettingsLoading] = useState(true);
-  const [publicCalendar, setPublicCalendarState] = useState(false);
-  const [courts, setCourts] = useState<Court[]>([]);
-  const [courtsLoading, setCourtsLoading] = useState(true);
-  const [customization, setCustomization] = useState<SystemCustomization>(DEFAULT_CUSTOMIZATION);
+  const queryClient = useQueryClient();
   const logoutPromiseRef = useRef<Promise<void> | null>(null);
 
+  const sessionQuery = useSessionQuery();
+  const settingsQuery = useSettingsQuery();
+
+  const user = sessionQuery.data ?? null;
+  const sessionLoading = sessionQuery.isPending;
+  const settingsLoading = settingsQuery.isPending;
+  const publicCalendar = settingsQuery.data?.public_calendar ?? false;
+  const customization: SystemCustomization = settingsQuery.data
+    ? {
+        system_name: settingsQuery.data.system_name,
+        primary_color: settingsQuery.data.primary_color,
+        secondary_color: settingsQuery.data.secondary_color,
+        logo_version: settingsQuery.data.logo_version,
+      }
+    : DEFAULT_CUSTOMIZATION;
+
   const canAccessCalendar = Boolean(user || publicCalendar);
+  const courtsQuery = useCourtsQuery(canAccessCalendar);
+  const courts = canAccessCalendar ? (courtsQuery.data ?? EMPTY_COURTS) : EMPTY_COURTS;
+  const courtsLoading = canAccessCalendar ? courtsQuery.isPending : false;
 
   const setUser = useCallback(
     (nextUser: SessionUser | null) => {
-      if (nextUser && !user && !publicCalendar) {
-        setCourtsLoading(true);
-      } else if (!nextUser && !publicCalendar) {
-        setCourts([]);
-        setCourtsLoading(false);
+      if (!nextUser) {
+        clearUserScopedQueries(queryClient);
+        return;
       }
-      setUserState(nextUser);
+      const prevUser = queryClient.getQueryData<SessionUser | null>(queryKeys.session);
+      if (prevUser && prevUser.username !== nextUser.username) {
+        clearUserScopedQueries(queryClient);
+      } else {
+        void queryClient.cancelQueries({ queryKey: queryKeys.session }, { revert: false });
+      }
+      queryClient.setQueryData<SessionUser | null>(queryKeys.session, nextUser);
     },
-    [user, publicCalendar],
+    [queryClient],
+  );
+
+  const setCustomization = useCallback(
+    (nextCustomization: SystemCustomization) => {
+      patchSettingsCache(queryClient, {
+        system_name: nextCustomization.system_name,
+        primary_color: nextCustomization.primary_color,
+        secondary_color: nextCustomization.secondary_color,
+        logo_version: nextCustomization.logo_version,
+      });
+    },
+    [queryClient],
   );
 
   const setPublicCalendar = useCallback(
     (nextPublicCalendar: boolean) => {
-      if (nextPublicCalendar && !user && !publicCalendar) {
-        setCourtsLoading(true);
-      } else if (!nextPublicCalendar && !user) {
-        setCourts([]);
-        setCourtsLoading(false);
+      patchSettingsCache(queryClient, { public_calendar: nextPublicCalendar });
+      if (!nextPublicCalendar && !queryClient.getQueryData<SessionUser | null>(queryKeys.session)) {
+        queryClient.removeQueries({ queryKey: queryKeys.courts });
       }
-      setPublicCalendarState(nextPublicCalendar);
     },
-    [user, publicCalendar],
+    [queryClient],
   );
 
-  async function refreshSession() {
+  const refreshSession = useCallback(async () => {
     try {
-      const sessionUser = await api.getSession();
-      setUser(sessionUser);
-    } catch {
-      setUser(null);
-    } finally {
-      setSessionLoading(false);
-    }
-  }
-
-  async function refreshCourts() {
-    try {
-      const list = await api.getCourts();
-      setCourts(list);
-    } catch {
-      // Keep previous courts state if fetch fails temporarily.
-    } finally {
-      setCourtsLoading(false);
-    }
-  }
-
-  async function refreshCustomization() {
-    try {
-      const settings = await api.getSettings();
-      setPublicCalendar(settings.public_calendar);
-      setCustomization({
-        system_name: settings.system_name,
-        primary_color: settings.primary_color,
-        secondary_color: settings.secondary_color,
-        logo_version: settings.logo_version,
+      const sessionUser = await queryClient.fetchQuery({
+        ...sessionQueryOptions(),
+        staleTime: 0,
       });
+      if (!sessionUser) {
+        clearUserScopedQueries(queryClient);
+      }
     } catch {
-      // Keep previous customization state if fetch fails temporarily.
+      clearUserScopedQueries(queryClient);
     }
-  }
+  }, [queryClient]);
+
+  const refreshCourts = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.courts });
+  }, [queryClient]);
+
+  const refreshCustomization = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+  }, [queryClient]);
 
   const logout = useCallback(async () => {
     if (logoutPromiseRef.current) {
@@ -156,92 +171,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         await api.logout();
       } finally {
-        setUserState(null);
+        clearUserScopedQueries(queryClient);
         logoutPromiseRef.current = null;
       }
     })();
     logoutPromiseRef.current = pending;
     return pending;
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadInitial() {
-      const [sessionResult, settingsResult] = await Promise.allSettled([
-        api.getSession(),
-        api.getSettings(),
-      ]);
-
-      if (!active) {
-        return;
-      }
-
-      const nextUser = sessionResult.status === "fulfilled" ? sessionResult.value : null;
-      setUserState(nextUser);
-      setSessionLoading(false);
-
-      let nextPublicCalendar = false;
-      if (settingsResult.status === "fulfilled") {
-        nextPublicCalendar = settingsResult.value.public_calendar;
-        setPublicCalendarState(nextPublicCalendar);
-        setCustomization({
-          system_name: settingsResult.value.system_name,
-          primary_color: settingsResult.value.primary_color,
-          secondary_color: settingsResult.value.secondary_color,
-          logo_version: settingsResult.value.logo_version,
-        });
-      }
-      setSettingsLoading(false);
-
-      if (!nextUser && !nextPublicCalendar) {
-        setCourts([]);
-        setCourtsLoading(false);
-      }
-    }
-
-    void loadInitial();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (sessionLoading || settingsLoading || !canAccessCalendar) {
-      return undefined;
-    }
-
-    let active = true;
-
-    async function loadCourts() {
-      try {
-        const list = await api.getCourts();
-        if (active) {
-          setCourts(list);
-        }
-      } catch {
-        // Keep previous courts state if fetch fails temporarily.
-      } finally {
-        if (active) {
-          setCourtsLoading(false);
-        }
-      }
-    }
-
-    void loadCourts();
-
-    return () => {
-      active = false;
-    };
-  }, [canAccessCalendar, sessionLoading, settingsLoading]);
+  }, [queryClient]);
 
   const { t } = useTranslation();
   const defaultTitle = t("nav.appTitle");
 
   useEffect(() => {
-    syncDocumentMetadata(customization, defaultTitle);
-  }, [customization, defaultTitle]);
+    syncDocumentMetadata(
+      {
+        system_name: customization.system_name,
+        primary_color: customization.primary_color,
+        secondary_color: customization.secondary_color,
+        logo_version: customization.logo_version,
+      },
+      defaultTitle,
+    );
+  }, [
+    customization.system_name,
+    customization.primary_color,
+    customization.secondary_color,
+    customization.logo_version,
+    defaultTitle,
+  ]);
 
   const isAdmin = isAdminLevel(user?.level);
   const isOwner = isOwnerLevel(user?.level);
@@ -255,8 +212,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         sessionLoading,
         settingsLoading,
         publicCalendar,
-        courts: canAccessCalendar ? courts : [],
-        courtsLoading: canAccessCalendar ? courtsLoading : false,
+        courts,
+        courtsLoading,
         customization,
         setUser,
         setCustomization,

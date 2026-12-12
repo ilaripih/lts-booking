@@ -10,45 +10,26 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import { useSettingsQuery, useUpdateSettingsMutation } from "../api/queries/core";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
 
 export function HelpPage() {
   const { isAdmin } = useApp();
   const { t } = useTranslation();
-  const [helpText, setHelpText] = useState("");
-  const [loading, setLoading] = useState(true);
+  const settingsQuery = useSettingsQuery();
+  const updateSettingsMutation = useUpdateSettingsMutation();
+  const [draftHelpText, setDraftHelpText] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      try {
-        const settings = await api.getSettings();
-        if (active) {
-          setHelpText(settings.help_text);
-        }
-      } catch (err) {
-        if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const helpText = draftHelpText ?? settingsQuery.data?.help_text ?? "";
+  const loading = settingsQuery.isPending;
+  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,7 +37,8 @@ export function HelpPage() {
     setSuccess("");
     setSaving(true);
     try {
-      await api.updateSettings({ help_text: helpText });
+      await updateSettingsMutation.mutateAsync({ help_text: helpText });
+      setDraftHelpText(null);
       setSuccess("help.helpTextUpdated");
     } catch (err) {
       setError(getErrorCode(err));
@@ -72,9 +54,9 @@ export function HelpPage() {
           {t("help.title")}
         </Typography>
 
-        {error && (
+        {displayedError && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, error)}
+            {translateError(t, displayedError)}
           </Alert>
         )}
         {success && (
@@ -93,7 +75,7 @@ export function HelpPage() {
               <TextField
                 label={t("help.helpText")}
                 value={helpText}
-                onChange={(e) => setHelpText(e.target.value)}
+                onChange={(e) => setDraftHelpText(e.target.value)}
                 multiline
                 minRows={8}
                 fullWidth

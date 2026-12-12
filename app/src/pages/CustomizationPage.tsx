@@ -19,9 +19,15 @@ import {
   Typography,
   useTheme,
 } from "@mui/material";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, getErrorCode, getLogoUrl } from "../api/client";
+import { getErrorCode, getLogoUrl } from "../api/client";
+import {
+  useDeleteLogoMutation,
+  useSettingsQuery,
+  useUpdateSettingsMutation,
+  useUploadLogoMutation,
+} from "../api/queries/core";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
@@ -40,14 +46,16 @@ export function CustomizationPage() {
   const { t } = useTranslation();
   const outerTheme = useTheme();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const settingsQuery = useSettingsQuery();
+  const updateSettingsMutation = useUpdateSettingsMutation();
+  const uploadLogoMutation = useUploadLogoMutation();
+  const deleteLogoMutation = useDeleteLogoMutation();
 
-  const [systemName, setSystemName] = useState("");
-  const [primaryColor, setPrimaryColor] = useState(DEFAULT_PRIMARY_COLOR);
-  const [secondaryColor, setSecondaryColor] = useState(DEFAULT_SECONDARY_COLOR);
-  const [logoVersion, setLogoVersion] = useState("");
-  const [publicCalendarEnabled, setPublicCalendarEnabled] = useState(false);
+  const [draftSystemName, setDraftSystemName] = useState<string | null>(null);
+  const [draftPrimaryColor, setDraftPrimaryColor] = useState<string | null>(null);
+  const [draftSecondaryColor, setDraftSecondaryColor] = useState<string | null>(null);
+  const [optimisticPublicCalendar, setOptimisticPublicCalendar] = useState<boolean | null>(null);
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [publicCalendarBusy, setPublicCalendarBusy] = useState(false);
@@ -55,36 +63,16 @@ export function CustomizationPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError("");
-      try {
-        const settings = await api.getSettings();
-        if (!active) {
-          return;
-        }
-        setSystemName(settings.system_name);
-        setPrimaryColor(settings.primary_color || DEFAULT_PRIMARY_COLOR);
-        setSecondaryColor(settings.secondary_color || DEFAULT_SECONDARY_COLOR);
-        setLogoVersion(settings.logo_version);
-        setPublicCalendarEnabled(settings.public_calendar);
-      } catch (err) {
-        if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const systemName = draftSystemName ?? settingsQuery.data?.system_name ?? "";
+  const primaryColor =
+    draftPrimaryColor ?? (settingsQuery.data?.primary_color || DEFAULT_PRIMARY_COLOR);
+  const secondaryColor =
+    draftSecondaryColor ?? (settingsQuery.data?.secondary_color || DEFAULT_SECONDARY_COLOR);
+  const logoVersion = settingsQuery.data?.logo_version ?? "";
+  const publicCalendarEnabled =
+    optimisticPublicCalendar ?? settingsQuery.data?.public_calendar ?? false;
+  const loading = settingsQuery.isPending;
+  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
 
   const previewPrimary = HEX_COLOR_PATTERN.test(primaryColor.trim())
     ? primaryColor.trim().toLowerCase()
@@ -127,14 +115,14 @@ export function CustomizationPage() {
 
     setSaving(true);
     try {
-      await api.updateSettings({
+      await updateSettingsMutation.mutateAsync({
         system_name: trimmedName,
         primary_color: storedPrimary,
         secondary_color: storedSecondary,
       });
-      setSystemName(trimmedName);
-      setPrimaryColor(storedPrimary || DEFAULT_PRIMARY_COLOR);
-      setSecondaryColor(storedSecondary || DEFAULT_SECONDARY_COLOR);
+      setDraftSystemName(null);
+      setDraftPrimaryColor(null);
+      setDraftSecondaryColor(null);
       setCustomization({
         ...customization,
         system_name: trimmedName,
@@ -151,8 +139,8 @@ export function CustomizationPage() {
   }
 
   function handleResetColors() {
-    setPrimaryColor(DEFAULT_PRIMARY_COLOR);
-    setSecondaryColor(DEFAULT_SECONDARY_COLOR);
+    setDraftPrimaryColor(DEFAULT_PRIMARY_COLOR);
+    setDraftSecondaryColor(DEFAULT_SECONDARY_COLOR);
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -173,8 +161,7 @@ export function CustomizationPage() {
 
     setLogoBusy(true);
     try {
-      const result = await api.uploadLogo(file);
-      setLogoVersion(result.logo_version);
+      const result = await uploadLogoMutation.mutateAsync(file);
       setCustomization({
         ...customization,
         logo_version: result.logo_version,
@@ -193,8 +180,7 @@ export function CustomizationPage() {
     setSuccess("");
     setLogoBusy(true);
     try {
-      await api.deleteLogo();
-      setLogoVersion("");
+      await deleteLogoMutation.mutateAsync();
       setCustomization({
         ...customization,
         logo_version: "",
@@ -213,17 +199,16 @@ export function CustomizationPage() {
     }
     setError("");
     setSuccess("");
-    const prev = publicCalendarEnabled;
-    setPublicCalendarEnabled(checked);
+    setOptimisticPublicCalendar(checked);
     setPublicCalendarBusy(true);
     try {
-      await api.updateSettings({ public_calendar: checked });
+      await updateSettingsMutation.mutateAsync({ public_calendar: checked });
       setPublicCalendar(checked);
       setSuccess("customization.publicCalendarUpdated");
     } catch (err) {
-      setPublicCalendarEnabled(prev);
       setError(getErrorCode(err));
     } finally {
+      setOptimisticPublicCalendar(null);
       setPublicCalendarBusy(false);
     }
   }
@@ -235,9 +220,9 @@ export function CustomizationPage() {
           {t("customization.title")}
         </Typography>
 
-        {error && (
+        {displayedError && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, error)}
+            {translateError(t, displayedError)}
           </Alert>
         )}
         {success && (
@@ -260,7 +245,7 @@ export function CustomizationPage() {
                   placeholder={t("nav.appTitle")}
                   helperText={t("customization.systemNameHelp")}
                   value={systemName}
-                  onChange={(e) => setSystemName(e.target.value)}
+                  onChange={(e) => setDraftSystemName(e.target.value)}
                   fullWidth
                   disabled={saving}
                   slotProps={{ htmlInput: { maxLength: MAX_SYSTEM_NAME_LENGTH } }}
@@ -297,7 +282,7 @@ export function CustomizationPage() {
                         aria-label={`${t("customization.primaryColor")} (${t("customization.colorPreview")})`}
                         value={previewPrimary}
                         onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                          setPrimaryColor(e.target.value)
+                          setDraftPrimaryColor(e.target.value)
                         }
                         disabled={saving}
                         sx={{
@@ -316,7 +301,7 @@ export function CustomizationPage() {
                         id="primary_color"
                         label={t("customization.primaryColor")}
                         value={primaryColor}
-                        onChange={(e) => setPrimaryColor(e.target.value)}
+                        onChange={(e) => setDraftPrimaryColor(e.target.value)}
                         placeholder={DEFAULT_PRIMARY_COLOR}
                         fullWidth
                         disabled={saving}
@@ -334,7 +319,7 @@ export function CustomizationPage() {
                         aria-label={`${t("customization.secondaryColor")} (${t("customization.colorPreview")})`}
                         value={previewSecondary}
                         onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                          setSecondaryColor(e.target.value)
+                          setDraftSecondaryColor(e.target.value)
                         }
                         disabled={saving}
                         sx={{
@@ -353,7 +338,7 @@ export function CustomizationPage() {
                         id="secondary_color"
                         label={t("customization.secondaryColor")}
                         value={secondaryColor}
-                        onChange={(e) => setSecondaryColor(e.target.value)}
+                        onChange={(e) => setDraftSecondaryColor(e.target.value)}
                         placeholder={DEFAULT_SECONDARY_COLOR}
                         fullWidth
                         disabled={saving}
