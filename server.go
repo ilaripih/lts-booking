@@ -301,10 +301,28 @@ func (s *Server) apiHandler(fn apiHandlerFunc, auth authLevel, required ...strin
 		status, err := fn(w, r, m, sess)
 		if err != nil {
 			slog.Warn("API handler error", "path", sanitizeLogValue(r.URL.Path), "remote", r.RemoteAddr, "status", status, "err", err)
+			var fe *fieldError
+			if errors.As(err, &fe) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				if encErr := json.NewEncoder(w).Encode(fe); encErr != nil {
+					slog.Error("failed to encode field error response", "path", sanitizeLogValue(r.URL.Path), "err", encErr)
+				}
+				return
+			}
 			http.Error(w, err.Error(), status)
 			return
 		}
 	}
+}
+
+type fieldError struct {
+	Code   string   `json:"error"`
+	Fields []string `json:"fields"`
+}
+
+func (e *fieldError) Error() string {
+	return e.Code
 }
 
 func sanitizeLogValue(s string) string {

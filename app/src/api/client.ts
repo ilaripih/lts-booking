@@ -35,13 +35,15 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly retryAfter?: number;
+  readonly fields?: string[];
 
-  constructor(status: number, code: string, retryAfter?: number) {
+  constructor(status: number, code: string, retryAfter?: number, fields?: string[]) {
     super(code);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.retryAfter = retryAfter;
+    this.fields = fields;
   }
 }
 
@@ -64,6 +66,43 @@ function extractErrorCode(response: Response, text: string): string {
   return trimmed || `HTTP ${response.status}`;
 }
 
+function parseErrorBody(response: Response, text: string): { code: string; fields?: string[] } {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed === "object" && parsed !== null) {
+        const errorVal = "error" in parsed ? parsed.error : undefined;
+        if (typeof errorVal === "string" && errorVal.length > 0) {
+          const fieldsVal = "fields" in parsed ? parsed.fields : undefined;
+          const fields = Array.isArray(fieldsVal)
+            ? fieldsVal.filter(
+                (item): item is string => typeof item === "string" && item.length > 0,
+              )
+            : [];
+          return {
+            code: errorVal,
+            ...(fields.length > 0 ? { fields } : {}),
+          };
+        }
+      }
+    } catch {
+      // Fall through to plain-text error code extraction.
+    }
+  }
+  return { code: extractErrorCode(response, text) };
+}
+
+function createApiError(response: Response, text: string): ApiError {
+  const { code, fields } = parseErrorBody(response, text);
+  return new ApiError(
+    response.status,
+    code,
+    parseRetryAfterSeconds(response.headers.get("Retry-After")),
+    fields,
+  );
+}
+
 export function getErrorCode(err: unknown): string {
   if (err instanceof ApiError) {
     return err.code;
@@ -72,6 +111,13 @@ export function getErrorCode(err: unknown): string {
     return err.message;
   }
   return "database_error";
+}
+
+export function getErrorFields(err: unknown): string[] {
+  if (err instanceof ApiError && err.fields) {
+    return err.fields;
+  }
+  return [];
 }
 
 async function apiPostRaw(path: string, body?: object, signal?: AbortSignal): Promise<string> {
@@ -86,11 +132,7 @@ async function apiPostRaw(path: string, body?: object, signal?: AbortSignal): Pr
 
   const text = await response.text();
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      extractErrorCode(response, text),
-      parseRetryAfterSeconds(response.headers.get("Retry-After")),
-    );
+    throw createApiError(response, text);
   }
   return text;
 }
@@ -114,11 +156,7 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      extractErrorCode(response, text),
-      parseRetryAfterSeconds(response.headers.get("Retry-After")),
-    );
+    throw createApiError(response, text);
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Single JSON boundary for typed API responses.
   return JSON.parse(text) as T;
@@ -450,11 +488,7 @@ export const api = {
 
     const text = await response.text();
     if (!response.ok) {
-      throw new ApiError(
-        response.status,
-        extractErrorCode(response, text),
-        parseRetryAfterSeconds(response.headers.get("Retry-After")),
-      );
+      throw createApiError(response, text);
     }
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Single JSON boundary for typed API responses.
     return JSON.parse(text) as { logo_version: string };

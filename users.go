@@ -40,40 +40,51 @@ func (s *Server) countOtherActiveUsersWithLevels(ctx context.Context, excludeUse
 	})
 }
 
-func (s *Server) checkUniqueField(ctx context.Context, username, key, value string) error {
+func (s *Server) checkUniqueFields(ctx context.Context, username string, customFields []CustomField) error {
 	settings, err := s.getSettings(ctx, true)
 	if err != nil || len(settings.UserDetails) == 0 {
 		return nil
 	}
-	isUnique := false
+	uniqueFields := make(map[string]bool, len(settings.UserDetails))
 	for _, field := range settings.UserDetails {
-		if field.Name == key {
-			isUnique = field.Unique
-			break
+		if field.Unique {
+			uniqueFields[field.Name] = true
 		}
 	}
-	if !isUnique {
+	if len(uniqueFields) == 0 {
 		return nil
 	}
 
 	c := s.db.Collection("users")
-	var user User
-	err = c.FindOne(ctx, bson.M{
-		"username": bson.M{"$ne": username},
-		"custom": bson.M{
-			"$elemMatch": bson.M{
-				"name":  key,
-				"value": value,
-			},
-		},
-	}).Decode(&user)
-	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
-			return nil
+	var duplicates []string
+	seen := make(map[string]bool)
+	for _, field := range customFields {
+		if field.Value == "" || !uniqueFields[field.Name] || seen[field.Name] {
+			continue
 		}
-		return err
+		var user User
+		err = c.FindOne(ctx, bson.M{
+			"username": bson.M{"$ne": username},
+			"custom": bson.M{
+				"$elemMatch": bson.M{
+					"name":  field.Name,
+					"value": field.Value,
+				},
+			},
+		}).Decode(&user)
+		if err != nil {
+			if errors.Is(err, mongo.ErrNoDocuments) {
+				continue
+			}
+			return err
+		}
+		seen[field.Name] = true
+		duplicates = append(duplicates, field.Name)
 	}
-	return errors.New("value_not_unique")
+	if len(duplicates) > 0 {
+		return &fieldError{Code: "value_not_unique", Fields: duplicates}
+	}
+	return nil
 }
 
 func (s *Server) getRestrictedFields(ctx context.Context) (map[string]bool, error) {
@@ -255,12 +266,14 @@ func (s *Server) updateUserHandler(_ http.ResponseWriter, r *http.Request, m map
 				})
 				return http.StatusForbidden, fmt.Errorf("only admin can set %q", objName)
 			}
-			if objVal != "" {
-				if err := s.checkUniqueField(ctx, reqUsername, objName, objVal); err != nil {
-					return http.StatusBadRequest, err
-				}
-			}
 			customFields = append(customFields, CustomField{Name: objName, Value: objVal})
+		}
+		if err := s.checkUniqueFields(ctx, reqUsername, customFields); err != nil {
+			var fe *fieldError
+			if errors.As(err, &fe) {
+				return http.StatusBadRequest, err
+			}
+			return http.StatusInternalServerError, err
 		}
 		if !isAdmin {
 			customFields, err = addRestrictedFields(ctx, customFields, restrictedFields, c, reqUsername)

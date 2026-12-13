@@ -334,4 +334,44 @@ describe("SettingsPage", () => {
       );
     });
   });
+
+  it("highlights offending custom field and names it in the alert when server returns value_not_unique", async () => {
+    vi.spyOn(api, "getUserDetails").mockResolvedValue(MATTI_USER);
+    vi.spyOn(api, "getSettings").mockResolvedValue(SETTINGS_WITH_DEPENDENCY);
+    vi.spyOn(api, "getTwoFactorStatus").mockResolvedValue({
+      enabled: false,
+      enabled_at: null,
+      recovery_codes_remaining: 0,
+    });
+    vi.spyOn(api, "updateUserData")
+      .mockRejectedValueOnce(new ApiError(400, "value_not_unique", undefined, ["Jäsennumero"]))
+      .mockResolvedValueOnce(undefined);
+
+    const user = userEvent.setup();
+    renderWithRoutes([{ path: "/settings/$username", element: <SettingsPage /> }], {
+      initialEntries: ["/settings/matti"],
+      appContext: { user: MATTI_SESSION, isAdmin: false },
+    });
+
+    const memberNumberInput = await screen.findByLabelText(/Jäsennumero/i);
+    await user.clear(memberNumberInput);
+    await user.type(memberNumberInput, "LTS-102");
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(memberNumberInput).toBeInvalid();
+    });
+    expect(memberNumberInput).toHaveAccessibleDescription("Arvo ei ole uniikki");
+    expect(screen.getByText("Arvo ei ole uniikki: Jäsennumero")).toBeInTheDocument();
+
+    // Editing the offending field clears its server error automatically and lets retry succeed.
+    await user.clear(memberNumberInput);
+    await user.type(memberNumberInput, "LTS-999");
+    await waitFor(() => {
+      expect(memberNumberInput).toBeValid();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+    expect(await screen.findByText("Tiedot tallennettiin onnistuneesti")).toBeInTheDocument();
+  });
 });

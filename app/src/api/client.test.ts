@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, getAuditLogsCsvUrl, getErrorCode, getLogoUrl } from "./client";
+import {
+  api,
+  ApiError,
+  getAuditLogsCsvUrl,
+  getErrorCode,
+  getErrorFields,
+  getLogoUrl,
+} from "./client";
 
 describe("api client", () => {
   afterEach(() => {
@@ -167,6 +174,31 @@ describe("api client", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(ApiError);
       expect(getErrorCode(err)).toBe("request_too_large");
+    }
+  });
+
+  it("parses structured JSON field error responses into ApiError.fields", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "value_not_unique", fields: ["Jäsennumero"] }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    try {
+      await api.updateUserData({
+        name: "Matti",
+        email: "matti@example.fi",
+        street_address: "Tie 1",
+        postal_code: "53100",
+        phone_number: "0401111111",
+        custom: [{ name: "Jäsennumero", value: "LTS-102" }],
+      });
+      expect.unreachable("expected ApiError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      expect(getErrorCode(err)).toBe("value_not_unique");
+      expect(getErrorFields(err)).toEqual(["Jäsennumero"]);
     }
   });
 

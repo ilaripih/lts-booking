@@ -77,7 +77,7 @@ func TestUserProfileUpdateAndUniqueRestrictedFields(t *testing.T) {
 		t.Fatalf("non-admin setting restricted field = (%d, %s), want 403", resp.StatusCode, body)
 	}
 
-	// Duplicate unique field rejected AND session must NOT be overwritten on failure.
+	// Duplicate unique field rejected with offending field name AND session must NOT be overwritten on failure.
 	resp, body = matti.postJSON("/api/update_user_data", map[string]any{
 		"name":           "ShouldNotPersistInSession",
 		"email":          "matti@example.fi",
@@ -88,8 +88,13 @@ func TestUserProfileUpdateAndUniqueRestrictedFields(t *testing.T) {
 			{"name": "Jäsennumero", "value": "LTS-102"},
 		},
 	})
-	if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "value_not_unique" {
-		t.Fatalf("duplicate unique field = (%d, %q), want (400, value_not_unique)", resp.StatusCode, body)
+	var fieldErr struct {
+		Error  string   `json:"error"`
+		Fields []string `json:"fields"`
+	}
+	if resp.StatusCode != http.StatusBadRequest || json.Unmarshal([]byte(body), &fieldErr) != nil ||
+		fieldErr.Error != "value_not_unique" || len(fieldErr.Fields) != 1 || fieldErr.Fields[0] != "Jäsennumero" {
+		t.Fatalf("duplicate unique field = (%d, %q), want (400, {error:value_not_unique, fields:[Jäsennumero]})", resp.StatusCode, body)
 	}
 	resp, body = matti.postJSON("/api/session", map[string]any{})
 	var sess map[string]any
@@ -151,6 +156,29 @@ func TestUserProfileUpdateAndUniqueRestrictedFields(t *testing.T) {
 	_ = json.Unmarshal([]byte(body), &sess)
 	if sess["name"] != "Admin" {
 		t.Fatalf("admin session name overwritten: got %v, want Admin", sess["name"])
+	}
+
+	// Multiple colliding unique fields are all reported in the structured error response.
+	resp, body = admin.postJSON("/api/update_user_data", map[string]any{
+		"username":       "liisa",
+		"name":           "Liisa",
+		"email":          "liisa@example.fi",
+		"street_address": "Tie 2",
+		"postal_code":    "53100",
+		"phone_number":   "0402222222",
+		"custom": []map[string]any{
+			{"name": "Jäsennumero", "value": "LTS-101"},
+			{"name": "Avainkortti", "value": "KEY-101"},
+		},
+	})
+	fieldErr = struct {
+		Error  string   `json:"error"`
+		Fields []string `json:"fields"`
+	}{}
+	if resp.StatusCode != http.StatusBadRequest || json.Unmarshal([]byte(body), &fieldErr) != nil ||
+		fieldErr.Error != "value_not_unique" ||
+		len(fieldErr.Fields) != 2 || fieldErr.Fields[0] != "Jäsennumero" || fieldErr.Fields[1] != "Avainkortti" {
+		t.Fatalf("multiple duplicate unique fields = (%d, %q), want (400, {error:value_not_unique, fields:[Jäsennumero Avainkortti]})", resp.StatusCode, body)
 	}
 
 	// Updating non-existent user returns 404.

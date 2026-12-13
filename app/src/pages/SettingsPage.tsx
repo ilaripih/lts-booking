@@ -24,7 +24,7 @@ import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { getErrorCode } from "../api/client";
+import { getErrorCode, getErrorFields } from "../api/client";
 import { useSettingsQuery } from "../api/queries/core";
 import {
   useCloseAccountMutation,
@@ -161,6 +161,7 @@ function SettingsPageContent({ targetUsername }: { targetUsername: string }) {
   const closeAccountMutation = useCloseAccountMutation();
 
   const [error, setError] = useState("");
+  const [errorFields, setErrorFields] = useState<string[]>([]);
   const [success, setSuccess] = useState<TranslationKey | "">("");
 
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
@@ -177,6 +178,10 @@ function SettingsPageContent({ targetUsername }: { targetUsername: string }) {
     error ||
     (userDetailsQuery.error ? getErrorCode(userDetailsQuery.error) : "") ||
     (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
+  const displayedErrorText = (() => {
+    const base = translateError(t, displayedError || "unauthorized");
+    return error && errorFields.length > 0 ? `${base}: ${errorFields.join(", ")}` : base;
+  })();
   const targetLevel = userDetails?.level ?? "";
   const cannotEditOwner = !isOwnProfile && isOwnerLevel(targetLevel) && !isOwner;
 
@@ -189,9 +194,10 @@ function SettingsPageContent({ targetUsername }: { targetUsername: string }) {
     custom: userDetails ? buildInitialCustomValues(fields, userDetails.custom) : [],
   };
 
-  async function handleSaveProfile(values: ProfileFormValues): Promise<ProfileFormValues | null> {
+  async function handleSaveProfile(values: ProfileFormValues): Promise<SaveProfileResult> {
     setSuccess("");
     setError("");
+    setErrorFields([]);
 
     const trimmedStandard = {
       name: values.name.trim(),
@@ -225,12 +231,18 @@ function SettingsPageContent({ targetUsername }: { targetUsername: string }) {
       }
       setSuccess("user.userDataUpdated");
       return {
-        ...trimmedStandard,
-        custom: normalizedCustom,
+        ok: true,
+        values: {
+          ...trimmedStandard,
+          custom: normalizedCustom,
+        },
       };
     } catch (err) {
-      setError(getErrorCode(err));
-      return null;
+      const code = getErrorCode(err);
+      const errFields = getErrorFields(err);
+      setError(code);
+      setErrorFields(errFields);
+      return { ok: false, code, fields: errFields };
     }
   }
 
@@ -299,7 +311,7 @@ function SettingsPageContent({ targetUsername }: { targetUsername: string }) {
 
         {(displayedError || cannotEditOwner) && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, displayedError || "unauthorized")}
+            {displayedErrorText}
           </Alert>
         )}
         {success && (
@@ -394,13 +406,17 @@ function SettingsPageContent({ targetUsername }: { targetUsername: string }) {
   );
 }
 
+type SaveProfileResult =
+  | { ok: true; values: ProfileFormValues }
+  | { ok: false; code: string; fields: string[] };
+
 interface ProfileEditorFormProps {
   serverValues: ProfileFormValues;
   fields: CustomUserDetail[];
   isAdmin: boolean;
   saving: boolean;
   closing: boolean;
-  onSave: (values: ProfileFormValues) => Promise<ProfileFormValues | null>;
+  onSave: (values: ProfileFormValues) => Promise<SaveProfileResult>;
 }
 
 function ProfileEditorForm({
@@ -421,9 +437,38 @@ function ProfileEditorForm({
       onDynamic: profileSchema,
     },
     onSubmit: async ({ value }) => {
-      const saved = await onSave(value);
-      if (saved) {
-        form.reset(saved);
+      fields.forEach((_fieldDef, index) => {
+        const fieldPath = `custom[${index}].value` as const;
+        if (form.getFieldMeta(fieldPath)?.errorMap.onServer) {
+          form.setFieldMeta(fieldPath, (prev) => ({
+            ...prev,
+            errorMap: {
+              ...prev.errorMap,
+              onServer: undefined,
+            },
+          }));
+        }
+      });
+
+      const result = await onSave(value);
+      if (result.ok) {
+        form.reset(result.values);
+        return;
+      }
+      if (result.fields.length > 0) {
+        const duplicateSet = new Set(result.fields);
+        fields.forEach((fieldDef, index) => {
+          if (duplicateSet.has(fieldDef.name)) {
+            form.setFieldMeta(`custom[${index}].value`, (prev) => ({
+              ...prev,
+              isTouched: true,
+              errorMap: {
+                ...prev.errorMap,
+                onServer: result.code,
+              },
+            }));
+          }
+        });
       }
     },
   });
@@ -460,6 +505,19 @@ function ProfileEditorForm({
       }
     },
   });
+
+  function clearCustomServerError(index: number) {
+    const fieldPath = `custom[${index}].value` as const;
+    if (form.getFieldMeta(fieldPath)?.errorMap.onServer) {
+      form.setFieldMeta(fieldPath, (prev) => ({
+        ...prev,
+        errorMap: {
+          ...prev.errorMap,
+          onServer: undefined,
+        },
+      }));
+    }
+  }
 
   return (
     <Box
@@ -550,7 +608,13 @@ function ProfileEditorForm({
                 const fieldDisabled = saving || (fieldDef.restricted && !isAdmin);
 
                 return fieldDef.type === 1 ? (
-                  <form.AppField key={fieldDef.name} name={`custom[${index}].value`}>
+                  <form.AppField
+                    key={fieldDef.name}
+                    name={`custom[${index}].value`}
+                    listeners={{
+                      onChange: () => clearCustomServerError(index),
+                    }}
+                  >
                     {(field) => (
                       <field.Select
                         label={fieldDef.name}
@@ -570,7 +634,13 @@ function ProfileEditorForm({
                     )}
                   </form.AppField>
                 ) : (
-                  <form.AppField key={fieldDef.name} name={`custom[${index}].value`}>
+                  <form.AppField
+                    key={fieldDef.name}
+                    name={`custom[${index}].value`}
+                    listeners={{
+                      onChange: () => clearCustomServerError(index),
+                    }}
+                  >
                     {(field) => (
                       <field.TextField
                         label={fieldDef.name}
