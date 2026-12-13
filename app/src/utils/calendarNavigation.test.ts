@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCalendarUrl, getReturnTo, parseValidDateParam } from "./calendarNavigation";
+import { buildCalendarUrl, parseValidDateParam } from "./calendarNavigation";
 
 describe("calendarNavigation", () => {
   describe("parseValidDateParam", () => {
@@ -36,19 +36,6 @@ describe("calendarNavigation", () => {
       expect(buildCalendarUrl({ date: "invalid", group: "Padel", todayStr: "2026-11-29" })).toBe(
         "/calendar?group=Padel",
       );
-    });
-  });
-
-  describe("getReturnTo", () => {
-    it("returns safe internal returnTo paths and rejects unsafe values", () => {
-      expect(getReturnTo({ returnTo: "/calendar?date=2026-12-05&group=Padel" })).toBe(
-        "/calendar?date=2026-12-05&group=Padel",
-      );
-      expect(getReturnTo({ returnTo: "//evil.example/path" })).toBeNull();
-      expect(getReturnTo({ returnTo: "https://evil.example" })).toBeNull();
-      expect(getReturnTo({ returnTo: 123 })).toBeNull();
-      expect(getReturnTo(null)).toBeNull();
-      expect(getReturnTo({})).toBeNull();
     });
   });
 });

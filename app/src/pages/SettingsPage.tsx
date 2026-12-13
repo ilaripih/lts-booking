@@ -22,9 +22,9 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, Navigate, useNavigate, useParams } from "react-router";
 import { getErrorCode } from "../api/client";
 import { useSettingsQuery } from "../api/queries/core";
 import {
@@ -32,6 +32,7 @@ import {
   useUpdateUserDataMutation,
   useUserDetailsQuery,
 } from "../api/queries/users";
+import { RouterButton } from "../components/RouterLinks";
 import { TwoFactorSection } from "../components/TwoFactorSection";
 import { isOwnerLevel, useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
@@ -95,13 +96,13 @@ function isFieldVisible(
 
 export function SettingsPage() {
   const { user, isAdmin } = useApp();
-  const params = useParams<{ username?: string }>();
+  const params = useParams({ from: "/settings/$username", shouldThrow: false });
 
-  if (user && !isAdmin && params.username && params.username !== user.username) {
-    return <Navigate to={`/settings/${user.username}`} replace />;
+  if (user && !isAdmin && params?.username && params.username !== user.username) {
+    return <Navigate to="/settings/$username" params={{ username: user.username }} replace />;
   }
 
-  const targetUsername = params.username ?? user?.username ?? "";
+  const targetUsername = params?.username ?? user?.username ?? "";
   return <SettingsForm key={targetUsername} targetUsername={targetUsername} />;
 }
 
@@ -259,9 +260,9 @@ function SettingsForm({ targetUsername }: { targetUsername: string }) {
       await closeAccountMutation.mutateAsync(closePassword);
       setCloseDialogOpen(false);
       // Navigate before clearing session so RequireAuth does not preempt the
-      // transition and overwrite location.state.accountClosed. LoginPage clears
+      // transition and overwrite the accountClosed search param. LoginPage clears
       // the session and user-scoped query cache synchronously on arrival.
-      void navigate("/login", { replace: true, state: { accountClosed: true } });
+      void navigate({ to: "/login", search: { accountClosed: true }, replace: true });
     } catch (err) {
       setCloseError(getErrorCode(err));
     }
@@ -283,15 +284,14 @@ function SettingsForm({ targetUsername }: { targetUsername: string }) {
             {isOwnProfile ? t("user.mySettings") : targetUsername}
           </Typography>
           {isOwnProfile && (
-            <Button
-              component={RouterLink}
+            <RouterButton
               to="/change-password"
               variant="outlined"
               size="small"
               startIcon={<LockResetIcon />}
             >
               {t("auth.changePassword")}
-            </Button>
+            </RouterButton>
           )}
         </Stack>
 

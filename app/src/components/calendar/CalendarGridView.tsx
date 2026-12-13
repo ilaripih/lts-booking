@@ -5,7 +5,6 @@ import {
   Box,
   ButtonBase,
   Chip,
-  Link as MuiLink,
   Stack,
   Table,
   TableBody,
@@ -19,11 +18,11 @@ import {
 import { alpha, type Theme } from "@mui/material/styles";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
 import { useApp } from "../../context/AppContext";
 import type { Booking, Court } from "../../types/api";
 import type { CalendarSchedule } from "../../utils/calendarSchedule";
 import { getHelsinkiMinutes, intToTime, isRecurringBooking } from "../../utils/dateTime";
+import { RouterMuiLink } from "../RouterLinks";
 
 const TIME_COL_WIDTH_MOBILE = 52;
 const TIME_COL_WIDTH_DESKTOP = 62;
@@ -708,17 +707,17 @@ export function CalendarGridView({
                           })}
                         >
                           {booking.username ? (
-                            <MuiLink
-                              component={RouterLink}
-                              to={`/edit-booking/${booking._id}`}
-                              state={{ returnTo }}
+                            <RouterMuiLink
+                              to="/edit-booking/$bookingId"
+                              params={{ bookingId: booking._id }}
+                              search={returnTo !== "/calendar" ? { returnTo } : {}}
                               underline="none"
                               title={`${bookingText} (${timeRange})`}
                               aria-label={bookingText}
                               sx={blockCardSx}
                             >
                               {innerContent}
-                            </MuiLink>
+                            </RouterMuiLink>
                           ) : (
                             <Box title={`${bookingText} (${timeRange})`} sx={blockCardSx}>
                               {innerContent}

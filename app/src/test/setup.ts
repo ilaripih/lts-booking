@@ -23,6 +23,13 @@ if (typeof window !== "undefined" && !window.matchMedia) {
   });
 }
 
+if (typeof window !== "undefined") {
+  Object.defineProperty(window, "scrollTo", {
+    writable: true,
+    value: () => {},
+  });
+}
+
 afterEach(async () => {
   cleanup();
   if (typeof window !== "undefined") {

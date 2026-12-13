@@ -23,7 +23,7 @@ describe("MobileCollapsiblePanel", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders children directly without a toggle button on desktop viewports", () => {
+  it("renders children directly without a toggle button on desktop viewports", async () => {
     mockMatchMedia(false);
 
     renderWithProviders(
@@ -37,7 +37,7 @@ describe("MobileCollapsiblePanel", () => {
       </MobileCollapsiblePanel>,
     );
 
-    expect(screen.getByText("Filter controls")).toBeVisible();
+    expect(await screen.findByText("Filter controls")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Suodattimet/ })).not.toBeInTheDocument();
     expect(screen.queryByText("01.11.2026 – 01.12.2026")).not.toBeInTheDocument();
   });
@@ -57,7 +57,7 @@ describe("MobileCollapsiblePanel", () => {
       </MobileCollapsiblePanel>,
     );
 
-    const toggle = screen.getByRole("button", { name: "Suodattimet (2)" });
+    const toggle = await screen.findByRole("button", { name: "Suodattimet (2)" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(toggle).toHaveAttribute("aria-controls");
     expect(screen.getByRole("button", { name: "Vie CSV" })).toBeVisible();
@@ -73,7 +73,7 @@ describe("MobileCollapsiblePanel", () => {
     expect(screen.getByText("01.11.2026 – 01.12.2026")).toBeVisible();
   });
 
-  it("forces the panel open on mobile when forceExpanded is true", () => {
+  it("forces the panel open on mobile when forceExpanded is true", async () => {
     mockMatchMedia(true);
 
     renderWithProviders(
@@ -82,7 +82,7 @@ describe("MobileCollapsiblePanel", () => {
       </MobileCollapsiblePanel>,
     );
 
-    const toggle = screen.getByRole("button", { name: "Suodattimet" });
+    const toggle = await screen.findByRole("button", { name: "Suodattimet" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Filter controls")).toBeVisible();
   });

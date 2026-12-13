@@ -8,16 +8,16 @@ import {
   CardContent,
   CircularProgress,
   Divider,
-  Link as MuiLink,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
+import { Navigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, Navigate } from "react-router";
 import { getErrorCode, getLogoUrl } from "../api/client";
 import { useForgotPasswordMutation } from "../api/queries/auth";
+import { RouterButton, RouterMuiLink } from "../components/RouterLinks";
 import { useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
 import { isValidEmail } from "../utils/password";
@@ -100,14 +100,13 @@ export function ForgotPasswordPage() {
           <Stack spacing={2.5}>
             <Alert severity="success">{t("auth.forgotPasswordSent")}</Alert>
             <Box>
-              <Button
-                component={RouterLink}
+              <RouterButton
                 to="/login"
                 variant="contained"
                 startIcon={<ArrowBackIcon aria-hidden="true" />}
               >
                 {t("auth.backToLogin")}
-              </Button>
+              </RouterButton>
             </Box>
           </Stack>
         ) : (
@@ -151,9 +150,9 @@ export function ForgotPasswordPage() {
 
             <Divider sx={{ my: 2.5 }} />
 
-            <MuiLink component={RouterLink} to="/login" variant="body2" underline="hover">
+            <RouterMuiLink to="/login" variant="body2" underline="hover">
               {t("auth.backToLogin")}
-            </MuiLink>
+            </RouterMuiLink>
           </>
         )}
       </CardContent>

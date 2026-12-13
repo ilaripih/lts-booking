@@ -16,9 +16,9 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useParams } from "react-router";
 import { getErrorCode } from "../api/client";
 import {
   useDeleteUserMutation,
@@ -31,6 +31,7 @@ import { AdminResetTwoFactorDialog } from "../components/AdminResetTwoFactorDial
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { BookingsDataGrid } from "../components/BookingsDataGrid";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { RouterButton } from "../components/RouterLinks";
 import { isAdminLevel, isOwnerLevel, useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
 import { generateRandomPassword } from "../utils/password";
@@ -44,8 +45,7 @@ type UserPageSuccess =
   | null;
 
 export function UserPage() {
-  const params = useParams<{ username: string }>();
-  const username = params.username ?? "";
+  const { username } = useParams({ from: "/user/$username" });
   return <UserPageContent key={username} username={username} />;
 }
 
@@ -296,15 +296,15 @@ function UserPageContent({ username }: { username: string }) {
 
               {!deleted && canManageUser && (
                 <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap" }}>
-                  <Button
-                    component={RouterLink}
-                    to={`/settings/${user.username}`}
+                  <RouterButton
+                    to="/settings/$username"
+                    params={{ username: user.username }}
                     variant="contained"
                     startIcon={<EditIcon aria-hidden="true" />}
                     disabled={busy}
                   >
                     {t("user.editUserDetails")}
-                  </Button>
+                  </RouterButton>
                   {canChangeLevel && (
                     <Button
                       variant="outlined"

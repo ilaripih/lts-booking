@@ -22,7 +22,6 @@ import {
   IconButton,
   List,
   ListItem,
-  ListItemButton,
   ListItemIcon,
   ListItemText,
   Menu,
@@ -31,12 +30,13 @@ import {
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
+import { linkOptions, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useLocation } from "react-router";
 import { getLogoUrl } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { LANGUAGE_LABELS, normalizeLanguage, setAppLanguage, SUPPORTED_LANGUAGES } from "../i18n";
+import { RouterListItemButton } from "./RouterLinks";
 
 const DRAWER_WIDTH = 250;
 
@@ -68,9 +68,30 @@ export const RESPONSIVE_DATAGRID_CONTAINER_SX = {
   flexDirection: "column",
 } as const;
 
+type NavLinkTarget =
+  | {
+      to:
+        | "/calendar"
+        | "/courts"
+        | "/users"
+        | "/my-bookings"
+        | "/all-bookings"
+        | "/statistics"
+        | "/customization"
+        | "/audit-log"
+        | "/help"
+        | "/logout"
+        | "/login";
+    }
+  | {
+      to: "/settings/$username";
+      params: { username: string };
+    };
+
 interface NavItem {
+  key: string;
   label: string;
-  to: string;
+  link: NavLinkTarget;
   icon: ReactNode;
   matchPrefix: string;
 }
@@ -100,8 +121,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(canViewCalendar
       ? [
           {
+            key: "/calendar",
             label: t("nav.calendar"),
-            to: "/calendar",
+            link: linkOptions({ to: "/calendar" }),
             icon: <CalendarMonthIcon aria-hidden="true" />,
             matchPrefix: "/calendar",
           },
@@ -110,14 +132,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(isAdmin
       ? [
           {
+            key: "/courts",
             label: t("nav.courts"),
-            to: "/courts",
+            link: linkOptions({ to: "/courts" }),
             icon: <SportsTennisIcon aria-hidden="true" />,
             matchPrefix: "/court",
           },
           {
+            key: "/users",
             label: t("nav.users"),
-            to: "/users",
+            link: linkOptions({ to: "/users" }),
             icon: <PeopleIcon aria-hidden="true" />,
             matchPrefix: "/user",
           },
@@ -126,14 +150,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(user
       ? [
           {
+            key: "/settings",
             label: t("nav.mySettings"),
-            to: `/settings/${user.username}`,
+            link: linkOptions({
+              to: "/settings/$username",
+              params: { username: user.username },
+            }),
             icon: <ManageAccountsIcon aria-hidden="true" />,
             matchPrefix: "/settings",
           },
           {
+            key: "/my-bookings",
             label: t("nav.myBookings"),
-            to: "/my-bookings",
+            link: linkOptions({ to: "/my-bookings" }),
             icon: <EventNoteIcon aria-hidden="true" />,
             matchPrefix: "/my-bookings",
           },
@@ -142,34 +171,39 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(isAdmin
       ? [
           {
+            key: "/all-bookings",
             label: t("nav.allBookings"),
-            to: "/all-bookings",
+            link: linkOptions({ to: "/all-bookings" }),
             icon: <ListAltIcon aria-hidden="true" />,
             matchPrefix: "/all-bookings",
           },
           {
+            key: "/statistics",
             label: t("nav.statistics"),
-            to: "/statistics",
+            link: linkOptions({ to: "/statistics" }),
             icon: <BarChartIcon aria-hidden="true" />,
             matchPrefix: "/statistics",
           },
           {
+            key: "/customization",
             label: t("nav.customization"),
-            to: "/customization",
+            link: linkOptions({ to: "/customization" }),
             icon: <PaletteIcon aria-hidden="true" />,
             matchPrefix: "/customization",
           },
           {
+            key: "/audit-log",
             label: t("nav.auditLog"),
-            to: "/audit-log",
+            link: linkOptions({ to: "/audit-log" }),
             icon: <HistoryIcon aria-hidden="true" />,
             matchPrefix: "/audit-log",
           },
         ]
       : []),
     {
+      key: "/help",
       label: t("nav.help"),
-      to: "/help",
+      link: linkOptions({ to: "/help" }),
       icon: <HelpCenterOutlinedIcon aria-hidden="true" />,
       matchPrefix: "/help",
     },
@@ -177,14 +211,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const authItem: NavItem = user
     ? {
+        key: "/logout",
         label: t("nav.logout"),
-        to: "/logout",
+        link: linkOptions({ to: "/logout" }),
         icon: <LogoutIcon aria-hidden="true" />,
         matchPrefix: "/logout",
       }
     : {
+        key: "/login",
         label: t("nav.login"),
-        to: "/login",
+        link: linkOptions({ to: "/login" }),
         icon: <LoginIcon aria-hidden="true" />,
         matchPrefix: "/login",
       };
@@ -254,10 +290,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         {navItems.map((item) => {
           const selected = isSelected(item);
           return (
-            <ListItem key={item.to} disablePadding sx={{ mb: 0.5 }}>
-              <ListItemButton
-                component={RouterLink}
-                to={item.to}
+            <ListItem key={item.key} disablePadding sx={{ mb: 0.5 }}>
+              <RouterListItemButton
+                {...item.link}
                 selected={selected}
                 aria-current={selected ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
@@ -297,7 +332,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     },
                   }}
                 />
-              </ListItemButton>
+              </RouterListItemButton>
             </ListItem>
           );
         })}
@@ -305,9 +340,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Divider />
       <List sx={{ px: 1.5, py: 1 }}>
         <ListItem disablePadding>
-          <ListItemButton
-            component={RouterLink}
-            to={authItem.to}
+          <RouterListItemButton
+            {...authItem.link}
             selected={isSelected(authItem)}
             aria-current={isSelected(authItem) ? "page" : undefined}
             onClick={() => setMobileOpen(false)}
@@ -320,7 +354,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 primary: { sx: { fontWeight: 500, fontSize: "0.95rem" } },
               }}
             />
-          </ListItemButton>
+          </RouterListItemButton>
         </ListItem>
       </List>
     </Box>

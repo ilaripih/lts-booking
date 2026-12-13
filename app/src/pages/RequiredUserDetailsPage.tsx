@@ -22,7 +22,7 @@ import {
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { getErrorCode } from "../api/client";
 import { useSettingsQuery, useUpdateSettingsMutation } from "../api/queries/core";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
@@ -367,7 +367,7 @@ export function RequiredUserDetailsPage() {
                 variant="text"
                 color="inherit"
                 disabled={saving}
-                onClick={() => void navigate("/users")}
+                onClick={() => void navigate({ to: "/users" })}
               >
                 {t("common.cancel")}
               </Button>

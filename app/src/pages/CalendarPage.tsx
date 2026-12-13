@@ -33,10 +33,10 @@ import {
 import { alpha, useTheme } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { Dayjs } from "dayjs";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
 import { getErrorCode } from "../api/client";
 import {
   prefetchCalendarDay,
@@ -55,7 +55,7 @@ import { CalendarSlotFinderView } from "../components/calendar/CalendarSlotFinde
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { Booking, Court, CourtClosure } from "../types/api";
-import { buildCalendarUrl, parseValidDateParam } from "../utils/calendarNavigation";
+import { buildCalendarUrl } from "../utils/calendarNavigation";
 import {
   ALL_GROUPS_VALUE,
   buildCalendarSchedule,
@@ -107,10 +107,11 @@ export function CalendarPage() {
   const isPhonePortrait = useMediaQuery("(max-width: 599.95px)");
   const isPhoneLandscape = useMediaQuery("(max-height: 500px) and (orientation: landscape)");
 
-  const [searchParams, setSearchParams] = useSearchParams();
+  const search = useSearch({ from: "/calendar" });
+  const navigate = useNavigate({ from: "/calendar" });
   const todayStr = getHelsinkiTodayStr();
-  const dateStr = parseValidDateParam(searchParams.get("date")) ?? todayStr;
-  const urlGroup = searchParams.get("group");
+  const dateStr = search.date ?? todayStr;
+  const urlGroup = search.group ?? null;
 
   const [storedGroup, setStoredGroupState] = useState<string | null>(() =>
     getStoredCalendarGroup(),
@@ -220,27 +221,15 @@ export function CalendarPage() {
     todayStr,
   });
 
-  const latestParamsRef = useRef<URLSearchParams>(new URLSearchParams(searchParams));
-
-  useEffect(() => {
-    latestParamsRef.current = new URLSearchParams(searchParams);
-  }, [searchParams]);
-
-  function updateSearchParams(mutate: (params: URLSearchParams) => void) {
-    const next = new URLSearchParams(latestParamsRef.current);
-    mutate(next);
-    latestParamsRef.current = next;
-    setSearchParams(next, { replace: true });
-  }
-
   function setDateParam(nextDate: string) {
     setSelectedHour(null);
-    updateSearchParams((next) => {
-      if (nextDate !== getHelsinkiTodayStr()) {
-        next.set("date", nextDate);
-      } else {
-        next.delete("date");
-      }
+    const today = getHelsinkiTodayStr();
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        date: nextDate !== today ? nextDate : undefined,
+      }),
+      replace: true,
     });
   }
 
@@ -249,26 +238,28 @@ export function CalendarPage() {
     setStoredCalendarGroup(resolved);
     setStoredGroupState(resolved);
     setSelectedHour(null);
-    updateSearchParams((next) => {
-      if (resolved !== ALL_GROUPS_VALUE) {
-        next.set("group", resolved);
-      } else {
-        next.delete("group");
-      }
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        group: resolved !== ALL_GROUPS_VALUE ? resolved : undefined,
+      }),
+      replace: true,
     });
   }
 
   function shiftDays(delta: number) {
     setSelectedHour(null);
-    updateSearchParams((next) => {
-      const today = getHelsinkiTodayStr();
-      const baseDate = parseValidDateParam(next.get("date")) ?? today;
-      const nextDate = formatDateStr(parseDateStr(baseDate).add(delta, "day"));
-      if (nextDate !== today) {
-        next.set("date", nextDate);
-      } else {
-        next.delete("date");
-      }
+    void navigate({
+      search: (prev) => {
+        const today = getHelsinkiTodayStr();
+        const baseDate = prev.date ?? today;
+        const nextDate = formatDateStr(parseDateStr(baseDate).add(delta, "day"));
+        return {
+          ...prev,
+          date: nextDate !== today ? nextDate : undefined,
+        };
+      },
+      replace: true,
     });
   }
 
@@ -290,22 +281,26 @@ export function CalendarPage() {
     }
   }
 
-  const urlBookCourtId = searchParams.get("bookCourt");
-  const urlBookTimeRaw = searchParams.get("bookTime");
-  const urlBookTime = urlBookTimeRaw !== null ? Number(urlBookTimeRaw) : Number.NaN;
   const urlBookCourt =
-    user && urlBookCourtId && Number.isFinite(urlBookTime) && urlBookTime >= 0 && urlBookTime < 1440
-      ? (courtsById.get(urlBookCourtId) ?? null)
+    user && search.bookCourt && search.bookTime !== undefined
+      ? (courtsById.get(search.bookCourt) ?? null)
       : null;
 
   const activeBookTarget: BookTarget | null =
-    bookTarget ?? (urlBookCourt ? { court: urlBookCourt, timeBegin: urlBookTime } : null);
+    bookTarget ??
+    (urlBookCourt && search.bookTime !== undefined
+      ? { court: urlBookCourt, timeBegin: search.bookTime }
+      : null);
 
   function clearPendingBookParams() {
-    if (latestParamsRef.current.has("bookCourt") || latestParamsRef.current.has("bookTime")) {
-      updateSearchParams((next) => {
-        next.delete("bookCourt");
-        next.delete("bookTime");
+    if (search.bookCourt !== undefined || search.bookTime !== undefined) {
+      void navigate({
+        search: (prev) => ({
+          ...prev,
+          bookCourt: undefined,
+          bookTime: undefined,
+        }),
+        replace: true,
       });
     }
   }

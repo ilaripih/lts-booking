@@ -1,8 +1,9 @@
 import { Box, CircularProgress } from "@mui/material";
+import { Navigate, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useLocation } from "react-router";
 import { useApp } from "../context/AppContext";
+import { isSafeLoginRedirect } from "../router/searchSchemas";
 
 function CenteredLoader() {
   const { t } = useTranslation();
@@ -11,6 +12,14 @@ function CenteredLoader() {
       <CircularProgress aria-label={t("common.loading")} />
     </Box>
   );
+}
+
+function buildLoginRedirectSearch(pathname: string, searchStr: string): { from?: string } {
+  const fullPath = `${pathname}${searchStr}`;
+  if (fullPath === "/calendar" || !isSafeLoginRedirect(fullPath)) {
+    return {};
+  }
+  return { from: fullPath };
 }
 
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -24,7 +33,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return (
       <Navigate
         to="/login"
-        state={{ from: `${location.pathname}${location.search}`, fromState: location.state }}
+        search={buildLoginRedirectSearch(location.pathname, location.searchStr)}
         replace
       />
     );
@@ -52,7 +61,7 @@ export function RequireCalendarAccess({ children }: { children: ReactNode }) {
     return (
       <Navigate
         to="/login"
-        state={{ from: `${location.pathname}${location.search}`, fromState: location.state }}
+        search={buildLoginRedirectSearch(location.pathname, location.searchStr)}
         replace
       />
     );
@@ -71,7 +80,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
     return (
       <Navigate
         to="/login"
-        state={{ from: `${location.pathname}${location.search}`, fromState: location.state }}
+        search={buildLoginRedirectSearch(location.pathname, location.searchStr)}
         replace
       />
     );

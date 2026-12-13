@@ -1,20 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
-import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import { createQueryClient } from "../api/queryClient";
 import { queryKeys } from "../api/queryKeys";
 import { RequireAuth } from "../components/RouteGuards";
-import {
-  AppContext,
-  DEFAULT_CUSTOMIZATION,
-  isAdminLevel,
-  isOwnerLevel,
-  type AppContextValue,
-} from "../context/AppContext";
-import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
+import { makeSettings, renderWithRoutes } from "../test/renderWithProviders";
 import type { SessionUser, Settings, User } from "../types/api";
 import { LoginPage } from "./LoginPage";
 import { SettingsPage } from "./SettingsPage";
@@ -79,39 +70,6 @@ const ADMIN_SESSION: SessionUser = {
   level: "admin",
 };
 
-function StatefulSessionHarness({ initialUser }: { initialUser: SessionUser }) {
-  const [user, setUser] = useState<SessionUser | null>(initialUser);
-  const ctx: AppContextValue = {
-    user,
-    isAdmin: isAdminLevel(user?.level),
-    isOwner: isOwnerLevel(user?.level),
-    sessionLoading: false,
-    settingsLoading: false,
-    publicCalendar: false,
-    courts: [],
-    courtsLoading: false,
-    customization: DEFAULT_CUSTOMIZATION,
-    setUser,
-    logout: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
-  };
-
-  return (
-    <AppContext value={ctx}>
-      <Routes>
-        <Route
-          path="/settings/:username"
-          element={
-            <RequireAuth>
-              <SettingsPage />
-            </RequireAuth>
-          }
-        />
-        <Route path="/login" element={<LoginPage />} />
-      </Routes>
-    </AppContext>
-  );
-}
-
 describe("SettingsPage", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -123,10 +81,8 @@ describe("SettingsPage", () => {
     const updateSpy = vi.spyOn(api, "updateUserData").mockResolvedValue(undefined);
 
     const user = userEvent.setup();
-    const { appContext } = renderWithProviders(
-      <Routes>
-        <Route path="/settings/:username" element={<SettingsPage />} />
-      </Routes>,
+    const { appContext } = renderWithRoutes(
+      [{ path: "/settings/$username", element: <SettingsPage /> }],
       {
         initialEntries: ["/settings/matti"],
         appContext: { user: ADMIN_SESSION, isAdmin: true },
@@ -182,10 +138,24 @@ describe("SettingsPage", () => {
       enabled_at: null,
       recovery_codes_remaining: 0,
     });
-    renderWithProviders(<StatefulSessionHarness initialUser={MATTI_SESSION} />, {
-      initialEntries: ["/settings/matti"],
-      queryClient,
-    });
+    renderWithRoutes(
+      [
+        {
+          path: "/settings/$username",
+          element: (
+            <RequireAuth>
+              <SettingsPage />
+            </RequireAuth>
+          ),
+        },
+        { path: "/login", element: <LoginPage /> },
+      ],
+      {
+        initialEntries: ["/settings/matti"],
+        appContext: { user: MATTI_SESSION },
+        queryClient,
+      },
+    );
 
     const openButton = await screen.findByRole("button", { name: "Sulje tili" });
     await user.click(openButton);
@@ -237,15 +207,10 @@ describe("SettingsPage", () => {
     });
     vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/settings/:username" element={<SettingsPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/settings/owner"],
-        appContext: { user: ADMIN_SESSION, isAdmin: true, isOwner: false },
-      },
-    );
+    renderWithRoutes([{ path: "/settings/$username", element: <SettingsPage /> }], {
+      initialEntries: ["/settings/owner"],
+      appContext: { user: ADMIN_SESSION, isAdmin: true, isOwner: false },
+    });
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Ei riittäviä oikeuksia");
     expect(screen.queryByRole("button", { name: "Tallenna" })).not.toBeInTheDocument();
@@ -262,10 +227,8 @@ describe("SettingsPage", () => {
     vi.spyOn(api, "getSettings").mockResolvedValue(SETTINGS_WITH_DEPENDENCY);
 
     const user = userEvent.setup();
-    const { queryClient } = renderWithProviders(
-      <Routes>
-        <Route path="/settings/:username" element={<SettingsPage />} />
-      </Routes>,
+    const { queryClient } = renderWithRoutes(
+      [{ path: "/settings/$username", element: <SettingsPage /> }],
       {
         initialEntries: ["/settings/matti"],
         appContext: { user: ADMIN_SESSION, isAdmin: true },

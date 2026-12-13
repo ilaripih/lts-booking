@@ -2,7 +2,7 @@ import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from "@mui/material";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { getErrorCode } from "../api/client";
 import { useSignupMutation } from "../api/queries/users";
 import { normalizeLanguage, translateError } from "../i18n";
@@ -111,7 +111,7 @@ export function CreateUserPage() {
                 variant="text"
                 color="inherit"
                 disabled={saving}
-                onClick={() => void navigate("/users")}
+                onClick={() => void navigate({ to: "/users" })}
               >
                 {t("common.cancel")}
               </Button>

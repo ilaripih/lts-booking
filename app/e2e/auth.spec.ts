@@ -39,7 +39,7 @@ test.describe("Authentication & Profile", () => {
     const errors = attachErrorCollectors(page);
 
     await page.goto("/my-bookings");
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/login\?from=%2Fmy-bookings$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Kirjaudu sisään");
 
     errors.expectClean();
@@ -214,7 +214,7 @@ test.describe("Authentication & Profile", () => {
     await dialog.getByLabel("Nykyinen salasana").fill(password);
     await dialog.getByRole("button", { name: "Sulje tili" }).click();
 
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/login\?accountClosed=true$/);
     await expect(page.getByRole("alert")).toContainText("Käyttäjätilisi on suljettu.");
 
     // Closed account can no longer log in.

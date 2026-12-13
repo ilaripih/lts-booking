@@ -6,7 +6,6 @@ import {
   Divider,
   FormControlLabel,
   IconButton,
-  Link as MuiLink,
   Stack,
   Switch,
   Typography,
@@ -14,7 +13,6 @@ import {
 import { alpha } from "@mui/material/styles";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
 import { useApp } from "../../context/AppContext";
 import { normalizeLanguage } from "../../i18n";
 import type { Booking, Court } from "../../types/api";
@@ -26,6 +24,7 @@ import {
   intToTime,
   parseDateStr,
 } from "../../utils/dateTime";
+import { RouterMuiLink } from "../RouterLinks";
 import { DurationSetter, FILTER_DURATION_OPTIONS } from "./DurationSetter";
 
 export interface CategorySummary {
@@ -430,11 +429,11 @@ export function CalendarDesktopRail({
               const endMin = getHelsinkiMinutes(booking.end);
               const endStr = intToTime(endMin === 0 ? 1440 : endMin);
               return (
-                <MuiLink
+                <RouterMuiLink
                   key={booking._id}
-                  component={RouterLink}
-                  to={`/edit-booking/${booking._id}`}
-                  state={{ returnTo }}
+                  to="/edit-booking/$bookingId"
+                  params={{ bookingId: booking._id }}
+                  search={returnTo !== "/calendar" ? { returnTo } : {}}
                   underline="hover"
                   sx={(theme) => ({
                     display: "flex",
@@ -458,7 +457,7 @@ export function CalendarDesktopRail({
                   <Box component="span" sx={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
                     {startStr}–{endStr}
                   </Box>
-                </MuiLink>
+                </RouterMuiLink>
               );
             })}
           </Stack>

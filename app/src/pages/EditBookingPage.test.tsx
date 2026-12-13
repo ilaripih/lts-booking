@@ -1,11 +1,11 @@
+import { useLocation } from "@tanstack/react-router";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import { createQueryClient } from "../api/queryClient";
 import { queryKeys } from "../api/queryKeys";
-import { renderWithProviders } from "../test/renderWithProviders";
+import { renderWithRoutes } from "../test/renderWithProviders";
 import type { Booking, Court } from "../types/api";
 import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 import { EditBookingPage } from "./EditBookingPage";
@@ -43,7 +43,7 @@ const SAMPLE_BOOKING: Booking = {
 
 function LocationDisplay() {
   const location = useLocation();
-  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+  return <div data-testid="location">{`${location.pathname}${location.searchStr}`}</div>;
 }
 
 describe("EditBookingPage", () => {
@@ -51,22 +51,18 @@ describe("EditBookingPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("closes back to the calendar view stored in returnTo state", async () => {
+  it("closes back to the calendar view stored in returnTo search param", async () => {
     vi.spyOn(api, "getBooking").mockResolvedValue(SAMPLE_BOOKING);
 
+    const returnTo = "/calendar?date=2026-12-05&group=Padel";
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<LocationDisplay />} />
-        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
-      </Routes>,
+    renderWithRoutes(
+      [
+        { path: "/calendar", element: <LocationDisplay /> },
+        { path: "/edit-booking/$bookingId", element: <EditBookingPage /> },
+      ],
       {
-        initialEntries: [
-          {
-            pathname: "/edit-booking/b1",
-            state: { returnTo: "/calendar?date=2026-12-05&group=Padel" },
-          },
-        ],
+        initialEntries: [`/edit-booking/b1?returnTo=${encodeURIComponent(returnTo)}`],
         appContext: { courts: [COURT_1] },
       },
     );
@@ -79,15 +75,15 @@ describe("EditBookingPage", () => {
     );
   });
 
-  it("returns to previous page when opened from another page without returnTo state", async () => {
+  it("returns to previous page when opened from another page without returnTo search param", async () => {
     vi.spyOn(api, "getBooking").mockResolvedValue(SAMPLE_BOOKING);
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/my-bookings" element={<LocationDisplay />} />
-        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
-      </Routes>,
+    renderWithRoutes(
+      [
+        { path: "/my-bookings", element: <LocationDisplay /> },
+        { path: "/edit-booking/$bookingId", element: <EditBookingPage /> },
+      ],
       {
         initialEntries: ["/my-bookings", "/edit-booking/b1"],
         appContext: { courts: [COURT_1] },
@@ -109,11 +105,11 @@ describe("EditBookingPage", () => {
     });
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<LocationDisplay />} />
-        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
-      </Routes>,
+    renderWithRoutes(
+      [
+        { path: "/calendar", element: <LocationDisplay /> },
+        { path: "/edit-booking/$bookingId", element: <EditBookingPage /> },
+      ],
       {
         initialEntries: ["/edit-booking/b1"],
         appContext: { courts: [COURT_1] },
@@ -131,19 +127,15 @@ describe("EditBookingPage", () => {
   it("shows Sulje button and returns to returnTo when booking is not found", async () => {
     vi.spyOn(api, "getBooking").mockRejectedValue(new ApiError(404, "not_found"));
 
+    const returnTo = "/calendar?date=2026-12-05&group=Padel";
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<LocationDisplay />} />
-        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
-      </Routes>,
+    renderWithRoutes(
+      [
+        { path: "/calendar", element: <LocationDisplay /> },
+        { path: "/edit-booking/$bookingId", element: <EditBookingPage /> },
+      ],
       {
-        initialEntries: [
-          {
-            pathname: "/edit-booking/missing",
-            state: { returnTo: "/calendar?date=2026-12-05&group=Padel" },
-          },
-        ],
+        initialEntries: [`/edit-booking/missing?returnTo=${encodeURIComponent(returnTo)}`],
         appContext: { courts: [COURT_1] },
       },
     );
@@ -159,10 +151,8 @@ describe("EditBookingPage", () => {
       .mockResolvedValueOnce(SAMPLE_BOOKING)
       .mockResolvedValueOnce({ ...SAMPLE_BOOKING, user_deleted: true });
 
-    const { unmount } = renderWithProviders(
-      <Routes>
-        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
-      </Routes>,
+    const { unmount } = renderWithRoutes(
+      [{ path: "/edit-booking/$bookingId", element: <EditBookingPage /> }],
       {
         initialEntries: ["/edit-booking/b1"],
         appContext: { courts: [COURT_1], isAdmin: true },
@@ -174,15 +164,10 @@ describe("EditBookingPage", () => {
     expect(screen.getByText(/varauksen teki/i)).toBeInTheDocument();
     unmount();
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/edit-booking/b1"],
-        appContext: { courts: [COURT_1], isAdmin: true },
-      },
-    );
+    renderWithRoutes([{ path: "/edit-booking/$bookingId", element: <EditBookingPage /> }], {
+      initialEntries: ["/edit-booking/b1"],
+      appContext: { courts: [COURT_1], isAdmin: true },
+    });
 
     expect(
       await screen.findByText("Matti Meikäläinen (varauksen teki poistettu käyttäjä matti)"),
@@ -209,16 +194,11 @@ describe("EditBookingPage", () => {
     queryClient.setQueryData(queryKeys.bookingsPage.all, { items: [SAMPLE_BOOKING] });
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/edit-booking/b1"],
-        appContext: { courts: [COURT_1], isAdmin: true },
-        queryClient,
-      },
-    );
+    renderWithRoutes([{ path: "/edit-booking/$bookingId", element: <EditBookingPage /> }], {
+      initialEntries: ["/edit-booking/b1"],
+      appContext: { courts: [COURT_1], isAdmin: true },
+      queryClient,
+    });
 
     const cashRadio = await screen.findByRole("radio", { name: "käteinen" });
     await user.click(cashRadio);

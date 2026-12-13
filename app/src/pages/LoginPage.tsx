@@ -10,18 +10,18 @@ import {
   CardContent,
   CircularProgress,
   Divider,
-  Link as MuiLink,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
+import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, Navigate, useLocation } from "react-router";
 import { getErrorCode, getLogoUrl, isTwoFactorChallenge } from "../api/client";
 import { useLoginMutation, useLoginTwoFactorMutation } from "../api/queries/auth";
 import { clearUserScopedQueries, useSettingsQuery } from "../api/queries/core";
+import { RouterButton, RouterMuiLink } from "../components/RouterLinks";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { SessionUser } from "../types/api";
@@ -102,10 +102,23 @@ function isUserDetailsMissing(user: SessionUser): boolean {
   );
 }
 
+function NavigateToHref({ href, replace }: { href: string; replace?: boolean }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate({ href, replace });
+  }, [href, navigate, replace]);
+  return null;
+}
+
+type PostLoginTarget =
+  | { kind: "calendar" }
+  | { kind: "settings"; username: string }
+  | { kind: "href"; href: string };
+
 export function LoginPage() {
   const { user, sessionLoading, setUser, customization } = useApp();
   const { t } = useTranslation();
-  const location = useLocation();
+  const search = useSearch({ from: "/login" });
   const queryClient = useQueryClient();
   const settingsQuery = useSettingsQuery();
   const loginMutation = useLoginMutation();
@@ -119,18 +132,11 @@ export function LoginPage() {
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [error, setError] = useState("");
   const [dismissedNotice, setDismissedNotice] = useState(false);
-  const [postLoginTarget, setPostLoginTarget] = useState<{ path: string; state?: unknown } | null>(
-    null,
-  );
+  const [postLoginTarget, setPostLoginTarget] = useState<PostLoginTarget | null>(null);
 
   const submitting = loginMutation.isPending || loginTwoFactorMutation.isPending;
   const openRegistration = settingsQuery.data?.open_registration ?? false;
-  const accountClosedNotice =
-    !dismissedNotice &&
-    typeof location.state === "object" &&
-    location.state !== null &&
-    "accountClosed" in location.state &&
-    location.state.accountClosed === true;
+  const accountClosedNotice = !dismissedNotice && search.accountClosed === true;
 
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
@@ -157,10 +163,18 @@ export function LoginPage() {
   }
 
   if (user && !accountClosedNotice) {
-    const target = postLoginTarget ?? {
-      path: isUserDetailsMissing(user) ? `/settings/${user.username}` : "/calendar",
-    };
-    return <Navigate to={target.path} state={target.state} replace />;
+    const target: PostLoginTarget =
+      postLoginTarget ??
+      (isUserDetailsMissing(user)
+        ? { kind: "settings", username: user.username }
+        : { kind: "calendar" });
+    if (target.kind === "settings") {
+      return <Navigate to="/settings/$username" params={{ username: target.username }} replace />;
+    }
+    if (target.kind === "href") {
+      return <NavigateToHref href={target.href} replace />;
+    }
+    return <Navigate to="/calendar" replace />;
   }
 
   function handleSuccess(loggedInUser: SessionUser) {
@@ -169,28 +183,11 @@ export function LoginPage() {
     setTwoFactorCode("");
     setError("");
     if (isUserDetailsMissing(loggedInUser)) {
-      setPostLoginTarget({ path: `/settings/${loggedInUser.username}` });
+      setPostLoginTarget({ kind: "settings", username: loggedInUser.username });
+    } else if (search.from) {
+      setPostLoginTarget({ kind: "href", href: search.from });
     } else {
-      const fromState = location.state;
-      const redirectPath =
-        typeof fromState === "object" &&
-        fromState !== null &&
-        "from" in fromState &&
-        typeof fromState.from === "string" &&
-        fromState.from.startsWith("/") &&
-        !fromState.from.startsWith("//") &&
-        fromState.from !== "/login" &&
-        fromState.from !== "/logout"
-          ? fromState.from
-          : "/calendar";
-      const redirectState =
-        redirectPath !== "/calendar" &&
-        typeof fromState === "object" &&
-        fromState !== null &&
-        "fromState" in fromState
-          ? fromState.fromState
-          : undefined;
-      setPostLoginTarget({ path: redirectPath, state: redirectState });
+      setPostLoginTarget({ kind: "calendar" });
     }
     setUser(loggedInUser);
   }
@@ -438,14 +435,9 @@ export function LoginPage() {
                 >
                   {t("nav.login")}
                 </Button>
-                <MuiLink
-                  component={RouterLink}
-                  to="/forgot-password"
-                  variant="body2"
-                  underline="hover"
-                >
+                <RouterMuiLink to="/forgot-password" variant="body2" underline="hover">
                   {t("auth.forgotPassword")}
-                </MuiLink>
+                </RouterMuiLink>
               </Stack>
             </Stack>
           </Box>
@@ -463,15 +455,14 @@ export function LoginPage() {
               <Typography variant="body2" color="text.secondary">
                 {t("auth.loginRegisterHelp")}
               </Typography>
-              <Button
-                component={RouterLink}
+              <RouterButton
                 to="/signup"
                 variant="outlined"
                 size="small"
                 startIcon={<PersonAddIcon aria-hidden="true" />}
               >
                 {t("auth.signUp")}
-              </Button>
+              </RouterButton>
             </Stack>
           </>
         )}

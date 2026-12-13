@@ -1,7 +1,5 @@
-import { Link as MuiLink } from "@mui/material";
 import type { GridColDef, GridSortDirection, GridSortModel } from "@mui/x-data-grid";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
 import { api } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import { useApp } from "../context/AppContext";
@@ -9,6 +7,7 @@ import { translatePaymentType } from "../i18n";
 import type { Booking, BookingsPageQuery, BookingsPageResponse, CursorPage } from "../types/api";
 import { formatBookingTimes, formatDateFi, formatDateTimeFi } from "../utils/dateTime";
 import { CursorPaginatedDataGrid } from "./CursorPaginatedDataGrid";
+import { RouterMuiLink } from "./RouterLinks";
 
 const BOOKING_SORTING_ORDER: GridSortDirection[] = ["desc", "asc"];
 const DEFAULT_BOOKING_SORT_DESC: GridSortModel = [{ field: "beginSort", sort: "desc" }];
@@ -102,9 +101,13 @@ export function BookingsDataGrid({
       minWidth: 190,
       sortable: true,
       renderCell: (params) => (
-        <MuiLink component={RouterLink} to={`/edit-booking/${params.row.id}`} underline="hover">
+        <RouterMuiLink
+          to="/edit-booking/$bookingId"
+          params={{ bookingId: params.row.id }}
+          underline="hover"
+        >
           {params.row.timeDisplay}
-        </MuiLink>
+        </RouterMuiLink>
       ),
     },
     ...(showDuration

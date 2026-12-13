@@ -1,8 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import { verifyTokenQueryOptions } from "../api/queries/auth";
@@ -11,8 +11,10 @@ import { queryKeys } from "../api/queryKeys";
 import { AppProvider } from "../context/AppContext";
 import {
   createTestQueryClient,
+  createTestRouter,
   makeSettings,
   renderWithProviders,
+  renderWithRoutes,
 } from "../test/renderWithProviders";
 import type { User } from "../types/api";
 import { ActivateAccountPage } from "./ActivateAccountPage";
@@ -87,12 +89,9 @@ describe("ActivateAccountPage", () => {
       .mockResolvedValue(makeUser({ pending_activation: false }));
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/activate" element={<ActivateAccountPage />} />
-      </Routes>,
-      { initialEntries: ["/activate?token=tok123"] },
-    );
+    renderWithRoutes([{ path: "/activate", element: <ActivateAccountPage /> }], {
+      initialEntries: ["/activate?token=tok123"],
+    });
 
     expect(await screen.findByText(/käyttäjätilille uusi/i)).toBeInTheDocument();
     expect(verifySpy).toHaveBeenCalledWith("tok123", "activation", expect.any(AbortSignal));
@@ -135,15 +134,10 @@ describe("ActivateAccountPage", () => {
       .spyOn(api, "verifyToken")
       .mockRejectedValue(new ApiError(500, "invalid_or_expired_token"));
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/activate" element={<ActivateAccountPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/activate?token=expired"],
-        queryClient: createQueryClient({ queries: { gcTime: 0 } }),
-      },
-    );
+    renderWithRoutes([{ path: "/activate", element: <ActivateAccountPage /> }], {
+      initialEntries: ["/activate?token=expired"],
+      queryClient: createQueryClient({ queries: { gcTime: 0 } }),
+    });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Linkki on virheellinen tai vanhentunut.",
@@ -163,7 +157,7 @@ describe("ForgotPasswordPage & ResetPasswordPage", () => {
     const user = userEvent.setup();
     renderWithProviders(<ForgotPasswordPage />, { initialEntries: ["/forgot-password"] });
 
-    await user.type(screen.getByLabelText(/Sähköposti/i), "matti@example.fi");
+    await user.type(await screen.findByLabelText(/Sähköposti/i), "matti@example.fi");
     await user.click(screen.getByRole("button", { name: "Lähetä" }));
 
     await waitFor(() => {
@@ -179,12 +173,9 @@ describe("ForgotPasswordPage & ResetPasswordPage", () => {
     const resetSpy = vi.spyOn(api, "resetPassword").mockResolvedValue(undefined);
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-      </Routes>,
-      { initialEntries: ["/reset-password?token=reset123"] },
-    );
+    renderWithRoutes([{ path: "/reset-password", element: <ResetPasswordPage /> }], {
+      initialEntries: ["/reset-password?token=reset123"],
+    });
 
     expect(await screen.findByText(/matti/i)).toBeInTheDocument();
 
@@ -223,7 +214,7 @@ describe("ChangePasswordPage & CreateUserPage", () => {
       },
     });
 
-    await user.type(screen.getByLabelText(/Nykyinen salasana/i), "short6");
+    await user.type(await screen.findByLabelText(/Nykyinen salasana/i), "short6");
     await user.type(screen.getByLabelText(/Uusi salasana/i), "too-short11");
     await user.type(screen.getByLabelText(/Vahvista salasana/i), "too-short11");
     await user.click(screen.getByRole("button", { name: "Tallenna" }));
@@ -257,7 +248,7 @@ describe("ChangePasswordPage & CreateUserPage", () => {
       appContext: { isAdmin: true },
     });
 
-    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "uusi");
+    await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "uusi");
     await user.type(screen.getByLabelText(/Sähköposti/i), "uusi@example.fi");
     await user.click(screen.getByRole("button", { name: "Tallenna" }));
 
@@ -296,16 +287,19 @@ describe("LogoutPage", () => {
     });
     queryClient.setQueryData(queryKeys.userDetails.detail("matti"), makeUser());
 
+    const router = createTestRouter(
+      [
+        { path: "/logout", element: <LogoutPage /> },
+        { path: "/login", element: <div>Login destination</div> },
+      ],
+      ["/logout"],
+    );
+
     render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
           <AppProvider>
-            <MemoryRouter initialEntries={["/logout"]}>
-              <Routes>
-                <Route path="/logout" element={<LogoutPage />} />
-                <Route path="/login" element={<div>Login destination</div>} />
-              </Routes>
-            </MemoryRouter>
+            <RouterProvider router={router} />
           </AppProvider>
         </QueryClientProvider>
       </StrictMode>,

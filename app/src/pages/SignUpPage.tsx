@@ -8,17 +8,17 @@ import {
   CardContent,
   CircularProgress,
   Divider,
-  Link as MuiLink,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
+import { Navigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, Navigate } from "react-router";
 import { getErrorCode, getLogoUrl } from "../api/client";
 import { useSettingsQuery } from "../api/queries/core";
 import { useSignupMutation } from "../api/queries/users";
+import { RouterButton, RouterMuiLink } from "../components/RouterLinks";
 import { useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
 import { isValidEmail } from "../utils/password";
@@ -110,28 +110,26 @@ export function SignUpPage() {
           <Stack spacing={2.5}>
             <Alert severity="success">{t("auth.signUpSuccess", { email: submittedEmail })}</Alert>
             <Box>
-              <Button
-                component={RouterLink}
+              <RouterButton
                 to="/login"
                 variant="contained"
                 startIcon={<ArrowBackIcon aria-hidden="true" />}
               >
                 {t("auth.backToLogin")}
-              </Button>
+              </RouterButton>
             </Box>
           </Stack>
         ) : !openRegistration ? (
           <Stack spacing={2.5}>
             <Alert severity="info">{t("errors.open_registration_disallowed")}</Alert>
             <Box>
-              <Button
-                component={RouterLink}
+              <RouterButton
                 to="/login"
                 variant="outlined"
                 startIcon={<ArrowBackIcon aria-hidden="true" />}
               >
                 {t("auth.backToLogin")}
-              </Button>
+              </RouterButton>
             </Box>
           </Stack>
         ) : (
@@ -187,9 +185,9 @@ export function SignUpPage() {
 
             <Typography variant="body2" color="text.secondary">
               {t("auth.alreadyHaveAccount")}{" "}
-              <MuiLink component={RouterLink} to="/login" underline="hover">
+              <RouterMuiLink to="/login" underline="hover">
                 {t("nav.login")}
-              </MuiLink>
+              </RouterMuiLink>
             </Typography>
           </>
         )}

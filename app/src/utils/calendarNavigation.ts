@@ -32,14 +32,3 @@ export function buildCalendarUrl(options?: {
   const query = params.toString();
   return query ? `/calendar?${query}` : "/calendar";
 }
-
-export function getReturnTo(state: unknown): string | null {
-  if (typeof state !== "object" || state === null || !("returnTo" in state)) {
-    return null;
-  }
-  const { returnTo } = state;
-  if (typeof returnTo !== "string" || !returnTo.startsWith("/") || returnTo.startsWith("//")) {
-    return null;
-  }
-  return returnTo;
-}
