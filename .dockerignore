@@ -4,8 +4,6 @@
 .env.*
 mock-data
 lts-booking
-FRONTEND_REWRITE_PLAN.md
-BACKEND_MODERNIZATION_PLAN.md
 README.md
 *_test.go
 coverage.out
@@ -15,7 +13,3 @@ app/dist
 app/e2e
 app/test-results
 app/playwright-report
-app/images
-app/images_default
-app/images_lts
-app/images_stts
