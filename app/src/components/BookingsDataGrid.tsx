@@ -3,6 +3,7 @@ import type { GridColDef, GridSortDirection, GridSortModel } from "@mui/x-data-g
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api } from "../api/client";
+import { queryKeys } from "../api/queryKeys";
 import { useApp } from "../context/AppContext";
 import { translatePaymentType } from "../i18n";
 import type { Booking, BookingsPageQuery, BookingsPageResponse, CursorPage } from "../types/api";
@@ -30,7 +31,6 @@ export type BookingsGridQuery = Omit<BookingsPageQuery, "limit" | "sort_desc" | 
 export interface BookingsDataGridProps {
   query: BookingsGridQuery;
   disabled?: boolean;
-  reloadToken?: number;
   defaultSortDesc?: boolean;
   showDuration?: boolean;
   showCustomer?: boolean;
@@ -54,8 +54,11 @@ function toCursorPage(resp: BookingsPageResponse): CursorPage<Booking> {
   };
 }
 
-async function fetchBookingsPageLink(link: string): Promise<CursorPage<Booking>> {
-  const data = await api.getBookingsPageLink(link);
+async function fetchBookingsPageLink(
+  link: string,
+  signal?: AbortSignal,
+): Promise<CursorPage<Booking>> {
+  const data = await api.getBookingsPageLink(link, signal);
   return toCursorPage(data);
 }
 
@@ -75,7 +78,6 @@ function serializeBookingsQuery(query: BookingsGridQuery): string {
 export function BookingsDataGrid({
   query,
   disabled = false,
-  reloadToken = 0,
   defaultSortDesc = true,
   showDuration = false,
   showCustomer = false,
@@ -153,13 +155,16 @@ export function BookingsDataGrid({
     ...extraColumns,
   ];
 
-  async function fetchFirstPage(limit: number, sortModel: GridSortModel) {
+  async function fetchFirstPage(limit: number, sortModel: GridSortModel, signal?: AbortSignal) {
     const sortDesc = sortModel[0]?.sort !== "asc";
-    const data = await api.getBookingsPage({
-      ...query,
-      sort_desc: sortDesc,
-      limit,
-    });
+    const data = await api.getBookingsPage(
+      {
+        ...query,
+        sort_desc: sortDesc,
+        limit,
+      },
+      signal,
+    );
     return toCursorPage(data);
   }
 
@@ -191,13 +196,13 @@ export function BookingsDataGrid({
     <CursorPaginatedDataGrid<Booking, BookingGridRow>
       columns={columns}
       queryKey={queryKey}
+      getQueryKey={queryKeys.bookingsPage.page}
       fetchFirstPage={fetchFirstPage}
       fetchPageLink={fetchBookingsPageLink}
       mapRows={mapRows}
       defaultSortModel={defaultSortDesc ? DEFAULT_BOOKING_SORT_DESC : DEFAULT_BOOKING_SORT_ASC}
       sortingOrder={BOOKING_SORTING_ORDER}
       disabled={disabled}
-      reloadToken={reloadToken}
       noRowsLabel={t("booking.noBookings")}
       ariaLabel={ariaLabel}
       onError={onError}

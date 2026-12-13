@@ -106,11 +106,14 @@ describe("CourtsPage court closures", () => {
     await user.click(within(dialog).getByRole("button", { name: "Ulkokentät" }));
 
     await waitFor(() => {
-      expect(getConflictsSpy).toHaveBeenCalledWith({
-        court_ids: ["c1", "c2"],
-        start_date: todayStr,
-        end_date: null,
-      });
+      expect(getConflictsSpy).toHaveBeenCalledWith(
+        {
+          court_ids: ["c1", "c2"],
+          start_date: todayStr,
+          end_date: null,
+        },
+        expect.any(AbortSignal),
+      );
     });
 
     // Conflicting bookings appear in DataGrid, with NO rows checked by default.
@@ -136,7 +139,9 @@ describe("CourtsPage court closures", () => {
         cancel_booking_ids: ["b1"],
       });
     });
-    expect(getClosuresSpy).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(getClosuresSpy).toHaveBeenCalledTimes(2);
+    });
     expect(
       await screen.findByText("Kohteen sulkeminen tallennettiin onnistuneesti"),
     ).toBeInTheDocument();

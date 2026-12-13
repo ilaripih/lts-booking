@@ -30,9 +30,14 @@ import {
 import { enUS as dataGridEnUS, fiFI as dataGridFiFI } from "@mui/x-data-grid/locales";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import {
+  useCourtClosureConflictsQuery,
+  useDeleteCourtClosureMutation,
+  useSaveCourtClosureMutation,
+} from "../api/queries/courts";
 import { normalizeLanguage, translateError, translatePaymentType } from "../i18n";
 import type { Booking, Court, CourtClosure } from "../types/api";
 import {
@@ -50,6 +55,8 @@ const EMPTY_SELECTION: GridRowSelectionModel = {
   type: "include",
   ids: new Set<GridRowId>(),
 };
+
+const EMPTY_CONFLICTS: Booking[] = [];
 
 interface ConflictRow {
   id: string;
@@ -113,68 +120,37 @@ function CourtClosureDialogContent({
   );
   const [endDateStr, setEndDateStr] = useState<string>(() => closure?.end_date ?? "");
   const [formError, setFormError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  const [conflictsState, setConflictsState] = useState<{
-    key: string;
-    bookings: Booking[];
-    error: string;
-  } | null>(null);
   const [selectionState, setSelectionState] = useState<{
     key: string;
     model: GridRowSelectionModel;
   }>({ key: "", model: EMPTY_SELECTION });
 
+  const saveClosureMutation = useSaveCourtClosureMutation();
+  const deleteClosureMutation = useDeleteCourtClosureMutation();
+
   const isDateRangeValid =
     startDateStr.length === 10 && (endDateStr.length === 0 || endDateStr >= startDateStr);
-  const selectedCourtIdsKey = selectedCourtIds.join(",");
+  const selectedCourtIdsKey = selectedCourtIds.toSorted().join(",");
   const shouldFetchConflicts = selectedCourtIds.length > 0 && isDateRangeValid;
   const conflictsQueryKey = `${selectedCourtIdsKey}|${startDateStr}|${endDateStr}`;
 
-  useEffect(() => {
-    if (!shouldFetchConflicts) {
-      return undefined;
-    }
+  const conflictsQuery = useCourtClosureConflictsQuery(
+    {
+      court_ids: selectedCourtIds,
+      start_date: startDateStr,
+      end_date: endDateStr || null,
+    },
+    shouldFetchConflicts,
+  );
 
-    const courtIds = selectedCourtIdsKey.split(",");
-    let active = true;
-
-    async function loadConflicts() {
-      try {
-        const data = await api.getCourtClosureConflicts({
-          court_ids: courtIds,
-          start_date: startDateStr,
-          end_date: endDateStr || null,
-        });
-        if (active) {
-          setConflictsState({ key: conflictsQueryKey, bookings: data, error: "" });
-        }
-      } catch (err) {
-        if (active) {
-          setConflictsState({
-            key: conflictsQueryKey,
-            bookings: [],
-            error: getErrorCode(err),
-          });
-        }
-      }
-    }
-
-    void loadConflicts();
-    return () => {
-      active = false;
-    };
-  }, [shouldFetchConflicts, selectedCourtIdsKey, startDateStr, endDateStr, conflictsQueryKey]);
-
-  const loadingConflicts = shouldFetchConflicts && conflictsState?.key !== conflictsQueryKey;
-  const conflicts =
-    shouldFetchConflicts && conflictsState?.key === conflictsQueryKey
-      ? conflictsState.bookings
-      : [];
+  const loadingConflicts = shouldFetchConflicts && conflictsQuery.isPending;
+  const conflicts = shouldFetchConflicts
+    ? (conflictsQuery.data ?? EMPTY_CONFLICTS)
+    : EMPTY_CONFLICTS;
   const conflictsError =
-    shouldFetchConflicts && conflictsState?.key === conflictsQueryKey ? conflictsState.error : "";
+    shouldFetchConflicts && conflictsQuery.error ? getErrorCode(conflictsQuery.error) : "";
 
   const activeSelectionModel =
     selectionState.key === conflictsQueryKey ? selectionState.model : EMPTY_SELECTION;
@@ -255,9 +231,8 @@ function CourtClosureDialogContent({
       return;
     }
 
-    setSaving(true);
     try {
-      await api.saveCourtClosure({
+      await saveClosureMutation.mutateAsync({
         ...(closure ? { _id: closure._id } : {}),
         court_ids: selectedCourtIds,
         start_date: startDateStr,
@@ -267,8 +242,6 @@ function CourtClosureDialogContent({
       onSaved();
     } catch (err) {
       setFormError(translateError(t, getErrorCode(err)));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -276,17 +249,14 @@ function CourtClosureDialogContent({
     if (!closure) {
       return;
     }
-    setDeleting(true);
     setFormError("");
     try {
-      await api.deleteCourtClosure(closure._id);
+      await deleteClosureMutation.mutateAsync(closure._id);
       setConfirmDeleteOpen(false);
       onDeleted?.();
     } catch (err) {
       setFormError(translateError(t, getErrorCode(err)));
       setConfirmDeleteOpen(false);
-    } finally {
-      setDeleting(false);
     }
   }
 
@@ -340,6 +310,8 @@ function CourtClosureDialogContent({
       ? dataGridEnUS.components.MuiDataGrid.defaultProps.localeText
       : dataGridFiFI.components.MuiDataGrid.defaultProps.localeText;
 
+  const saving = saveClosureMutation.isPending;
+  const deleting = deleteClosureMutation.isPending;
   const busy = saving || deleting;
 
   return (

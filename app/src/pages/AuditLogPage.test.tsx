@@ -94,6 +94,7 @@ describe("AuditLogPage", () => {
           limit: 25,
           sort_desc: true,
         }),
+        expect.any(AbortSignal),
       );
     });
 
@@ -108,7 +109,7 @@ describe("AuditLogPage", () => {
     // Navigate forward via server cursor link.
     await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(1, NEXT_LINK);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(1, NEXT_LINK, expect.any(AbortSignal));
     });
     expect(await screen.findByText('Cancelled booking on court "Kenttä 1"')).toBeInTheDocument();
     expect(screen.getByText("26–26 / 26")).toBeInTheDocument();
@@ -116,7 +117,7 @@ describe("AuditLogPage", () => {
     // Navigate back via server cursor link.
     await user.click(screen.getByRole("button", { name: "Mene edelliselle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(2, PREV_LINK);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(2, PREV_LINK, expect.any(AbortSignal));
     });
     expect(await screen.findByText("Updated help text")).toBeInTheDocument();
   });
@@ -142,6 +143,7 @@ describe("AuditLogPage", () => {
           limit: 25,
           sort_desc: true,
         }),
+        expect.any(AbortSignal),
       );
     });
 
@@ -155,6 +157,7 @@ describe("AuditLogPage", () => {
           user_id: "matti",
           category: "user",
         }),
+        expect.any(AbortSignal),
       );
     });
 
@@ -169,6 +172,7 @@ describe("AuditLogPage", () => {
           category: "user",
           status: "denied",
         }),
+        expect.any(AbortSignal),
       );
     });
 

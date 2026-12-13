@@ -11,10 +11,11 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router";
-import { api, getErrorCode, getLogoUrl } from "../api/client";
+import { getErrorCode, getLogoUrl } from "../api/client";
+import { useResetPasswordMutation, useVerifyTokenQuery } from "../api/queries/auth";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import {
@@ -24,54 +25,33 @@ import {
 } from "../utils/password";
 
 export function ResetPasswordPage() {
-  const { customization } = useApp();
-  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token") ?? "";
+  return <ResetPasswordContent key={token} token={token} />;
+}
 
-  const [verifiedToken, setVerifiedToken] = useState("");
-  const [username, setUsername] = useState("");
-  const [tokenError, setTokenError] = useState("");
+function ResetPasswordContent({ token }: { token: string }) {
+  const { customization } = useApp();
+  const { t } = useTranslation();
 
+  const verifyTokenQuery = useVerifyTokenQuery(token, "password_reset");
+  const resetPasswordMutation = useResetPasswordMutation();
+
+  const [submitTokenError, setSubmitTokenError] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [formError, setFormError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [resetDone, setResetDone] = useState(false);
 
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
 
-  useEffect(() => {
-    if (!token) {
-      return undefined;
-    }
-
-    let active = true;
-    async function verify() {
-      try {
-        const result = await api.verifyToken(token, "password_reset");
-        if (active) {
-          setUsername(result.username);
-          setTokenError("");
-          setVerifiedToken(token);
-        }
-      } catch (err) {
-        if (active) {
-          setTokenError(getErrorCode(err));
-          setVerifiedToken(token);
-        }
-      }
-    }
-
-    void verify();
-    return () => {
-      active = false;
-    };
-  }, [token]);
-
-  const checking = Boolean(token) && verifiedToken !== token;
-  const effectiveTokenError = token ? tokenError : "invalid_or_expired_token";
+  const checking = Boolean(token) && verifyTokenQuery.isPending;
+  const submitting = resetPasswordMutation.isPending;
+  const username = verifyTokenQuery.data?.username ?? "";
+  const effectiveTokenError = token
+    ? submitTokenError || (verifyTokenQuery.error ? getErrorCode(verifyTokenQuery.error) : "")
+    : "invalid_or_expired_token";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,19 +71,16 @@ export function ResetPasswordPage() {
       return;
     }
 
-    setSubmitting(true);
     try {
-      await api.resetPassword(token, password);
+      await resetPasswordMutation.mutateAsync({ token, password });
       setResetDone(true);
     } catch (err) {
       const code = getErrorCode(err);
       if (code === "invalid_or_expired_token" || code === "account_disabled") {
-        setTokenError(code);
+        setSubmitTokenError(code);
       } else {
         setFormError(code);
       }
-    } finally {
-      setSubmitting(false);
     }
   }
 

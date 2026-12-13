@@ -103,6 +103,12 @@ export function patchSettingsCache(queryClient: QueryClient, patch: Partial<Sett
     });
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
   }
+  if (
+    patch.public_calendar === false &&
+    !queryClient.getQueryData<SessionUser | null>(queryKeys.session)
+  ) {
+    queryClient.removeQueries({ queryKey: queryKeys.courts });
+  }
 }
 
 /**
@@ -172,7 +178,13 @@ export function useDeleteCourtMutation() {
     mutationFn: (id: string) => api.deleteCourt(id),
     onSuccess: async (_data, id) => {
       queryClient.removeQueries({ queryKey: queryKeys.court.detail(id) });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.courts });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.courts }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.courtClosures.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.bookingsPage.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all }),
+      ]);
     },
   });
 }

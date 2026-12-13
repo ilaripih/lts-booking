@@ -21,12 +21,19 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import {
+  useBeginTwoFactorSetupMutation,
+  useConfirmTwoFactorSetupMutation,
+  useDisableTwoFactorMutation,
+  useRegenerateRecoveryCodesMutation,
+  useTwoFactorStatusQuery,
+} from "../api/queries/auth";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
-import type { TwoFactorSetupBeginResponse, TwoFactorStatus } from "../types/api";
+import type { TwoFactorSetupBeginResponse } from "../types/api";
 import { QrCodeSvg } from "./QrCodeSvg";
 
 type EnableStep = "password" | "verify" | "codes";
@@ -134,9 +141,12 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
   const regenTitleId = useId();
   const regenDescId = useId();
 
-  const [status, setStatus] = useState<TwoFactorStatus | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const statusQuery = useTwoFactorStatusQuery();
+  const beginSetupMutation = useBeginTwoFactorSetupMutation();
+  const confirmSetupMutation = useConfirmTwoFactorSetupMutation();
+  const disableMutation = useDisableTwoFactorMutation();
+  const regenerateMutation = useRegenerateRecoveryCodesMutation();
+
   const [sectionSuccess, setSectionSuccess] = useState<TranslationKey | "">("");
 
   // Enable dialog state
@@ -148,13 +158,11 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
   const [enableRecoveryCodes, setEnableRecoveryCodes] = useState<string[]>([]);
   const [secretCopied, setSecretCopied] = useState(false);
   const [enableError, setEnableError] = useState("");
-  const [enableBusy, setEnableBusy] = useState(false);
 
   // Disable dialog state
   const [disableOpen, setDisableOpen] = useState(false);
   const [disablePassword, setDisablePassword] = useState("");
   const [disableError, setDisableError] = useState("");
-  const [disableBusy, setDisableBusy] = useState(false);
 
   // Regenerate recovery codes dialog state
   const [regenOpen, setRegenOpen] = useState(false);
@@ -162,35 +170,15 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
   const [regenPassword, setRegenPassword] = useState("");
   const [regenCodes, setRegenCodes] = useState<string[]>([]);
   const [regenError, setRegenError] = useState("");
-  const [regenBusy, setRegenBusy] = useState(false);
+
+  const status = statusQuery.data ?? null;
+  const loading = statusQuery.isPending;
+  const loadError = statusQuery.error ? getErrorCode(statusQuery.error) : "";
+  const enableBusy = beginSetupMutation.isPending || confirmSetupMutation.isPending;
+  const disableBusy = disableMutation.isPending;
+  const regenBusy = regenerateMutation.isPending;
 
   const appTitle = customization.system_name || t("nav.appTitle");
-
-  useEffect(() => {
-    let active = true;
-    async function loadStatus() {
-      setLoading(true);
-      setLoadError("");
-      try {
-        const data = await api.getTwoFactorStatus();
-        if (active) {
-          setStatus(data);
-        }
-      } catch (err) {
-        if (active) {
-          setLoadError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-    void loadStatus();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   function openEnableDialog() {
     setSectionSuccess("");
@@ -224,17 +212,14 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
       return;
     }
 
-    setEnableBusy(true);
     try {
-      const data = await api.beginTwoFactorSetup(enablePassword);
+      const data = await beginSetupMutation.mutateAsync(enablePassword);
       setEnablePassword("");
       setSetupData(data);
       setVerifyCode("");
       setEnableStep("verify");
     } catch (err) {
       setEnableError(getErrorCode(err));
-    } finally {
-      setEnableBusy(false);
     }
   }
 
@@ -250,15 +235,12 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
       return;
     }
 
-    setEnableBusy(true);
     try {
-      const resp = await api.confirmTwoFactorSetup(setupData.setup_token, trimmedCode);
-      setEnableRecoveryCodes(resp.recovery_codes);
-      setStatus({
-        enabled: true,
-        enabled_at: new Date().toISOString(),
-        recovery_codes_remaining: resp.recovery_codes.length,
+      const resp = await confirmSetupMutation.mutateAsync({
+        setupToken: setupData.setup_token,
+        code: trimmedCode,
       });
+      setEnableRecoveryCodes(resp.recovery_codes);
       if (user) {
         setUser({ ...user, two_factor_enabled: true });
       }
@@ -272,8 +254,6 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
         setVerifyCode("");
         setEnableStep("password");
       }
-    } finally {
-      setEnableBusy(false);
     }
   }
 
@@ -313,10 +293,8 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
       return;
     }
 
-    setDisableBusy(true);
     try {
-      await api.disableTwoFactor(disablePassword);
-      setStatus({ enabled: false, enabled_at: null, recovery_codes_remaining: 0 });
+      await disableMutation.mutateAsync(disablePassword);
       if (user) {
         setUser({ ...user, two_factor_enabled: false });
       }
@@ -325,8 +303,6 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
       setSectionSuccess("twoFactor.disabledSuccess");
     } catch (err) {
       setDisableError(getErrorCode(err));
-    } finally {
-      setDisableBusy(false);
     }
   }
 
@@ -357,22 +333,14 @@ export function TwoFactorSection({ disabled = false }: { disabled?: boolean }) {
       return;
     }
 
-    setRegenBusy(true);
     try {
-      const resp = await api.regenerateRecoveryCodes(regenPassword);
+      const resp = await regenerateMutation.mutateAsync(regenPassword);
       setRegenPassword("");
       setRegenCodes(resp.recovery_codes);
-      setStatus((prev) => ({
-        enabled: true,
-        enabled_at: prev?.enabled_at ?? null,
-        recovery_codes_remaining: resp.recovery_codes.length,
-      }));
       setSectionSuccess("twoFactor.regeneratedSuccess");
       setRegenStep("codes");
     } catch (err) {
       setRegenError(getErrorCode(err));
-    } finally {
-      setRegenBusy(false);
     }
   }
 

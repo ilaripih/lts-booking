@@ -1,8 +1,10 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
+import { createQueryClient } from "../api/queryClient";
+import { queryKeys } from "../api/queryKeys";
 import { renderWithProviders } from "../test/renderWithProviders";
 import type { Booking, Court } from "../types/api";
 import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
@@ -186,5 +188,75 @@ describe("EditBookingPage", () => {
       await screen.findByText("Matti Meikäläinen (varauksen teki poistettu käyttäjä matti)"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "matti" })).not.toBeInTheDocument();
+  });
+
+  it("preserves unsaved payment edits across background refetches, invalidates booking caches on save, and cancels without 404 refetch", async () => {
+    let currentBooking: Booking = { ...SAMPLE_BOOKING };
+    const getBookingSpy = vi
+      .spyOn(api, "getBooking")
+      .mockImplementation(async () => ({ ...currentBooking }));
+    const setPaymentSpy = vi.spyOn(api, "setBookingPayment").mockImplementation(async (payload) => {
+      currentBooking = {
+        ...currentBooking,
+        payment_type: payload.payment_type,
+        paid_at: "2026-12-05T08:30:00Z",
+      };
+    });
+    const cancelSpy = vi.spyOn(api, "cancelBooking").mockResolvedValue(undefined);
+
+    const queryClient = createQueryClient({ queries: { retry: false, gcTime: Infinity } });
+    queryClient.setQueryData(queryKeys.bookings.all, [SAMPLE_BOOKING]);
+    queryClient.setQueryData(queryKeys.bookingsPage.all, { items: [SAMPLE_BOOKING] });
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/edit-booking/b1"],
+        appContext: { courts: [COURT_1], isAdmin: true },
+        queryClient,
+      },
+    );
+
+    const cashRadio = await screen.findByRole("radio", { name: "käteinen" });
+    await user.click(cashRadio);
+    expect(cashRadio).toBeChecked();
+
+    // Background refetch must NOT clobber the unsaved payment selection.
+    currentBooking = { ...currentBooking, extra_info: "Updated from server" };
+    await queryClient.invalidateQueries({ queryKey: queryKeys.booking.detail("b1") });
+    expect(await screen.findByText("Updated from server")).toBeInTheDocument();
+    expect(cashRadio).toBeChecked();
+
+    // Save payment -> invalidates booking, bookings, and bookingsPage caches.
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+    await waitFor(() => {
+      expect(setPaymentSpy).toHaveBeenCalledWith({
+        _id: "b1",
+        payment_type: "cash",
+        expires_at: "",
+      });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Varauksen tiedot päivitettiin onnistuneesti",
+    );
+    expect(queryClient.getQueryState(queryKeys.bookings.all)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(queryKeys.bookingsPage.all)?.isInvalidated).toBe(true);
+
+    const callsBeforeDelete = getBookingSpy.mock.calls.length;
+
+    // Delete booking -> stays visible with confirmation and does not refetch the deleted booking.
+    await user.click(screen.getByRole("button", { name: "Poista varaus" }));
+    const dialog = await screen.findByRole("dialog", { name: "Poista varaus" });
+    await user.click(within(dialog).getByRole("button", { name: "Poista varaus" }));
+
+    await waitFor(() => {
+      expect(cancelSpy).toHaveBeenCalledWith("b1", undefined);
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Varaus poistettiin onnistuneesti");
+    expect(getBookingSpy).toHaveBeenCalledTimes(callsBeforeDelete);
+    expect(queryClient.getQueryState(queryKeys.booking.detail("b1"))?.isInvalidated).toBe(true);
   });
 });

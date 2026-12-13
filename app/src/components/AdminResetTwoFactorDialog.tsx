@@ -11,7 +11,8 @@ import {
 } from "@mui/material";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import { useAdminResetTwoFactorMutation } from "../api/queries/users";
 import { normalizeLanguage, translateError } from "../i18n";
 
 interface AdminResetTwoFactorDialogProps {
@@ -28,12 +29,13 @@ export function AdminResetTwoFactorDialog({
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const descId = useId();
+  const adminResetMutation = useAdminResetTwoFactorMutation();
 
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
 
   const open = Boolean(username);
+  const submitting = adminResetMutation.isPending;
 
   function handleClose() {
     if (submitting) {
@@ -56,17 +58,18 @@ export function AdminResetTwoFactorDialog({
       return;
     }
 
-    setSubmitting(true);
     try {
-      await api.adminResetTwoFactor(username, password, normalizeLanguage(i18n.language));
       const target = username;
+      await adminResetMutation.mutateAsync({
+        username: target,
+        currentPassword: password,
+        language: normalizeLanguage(i18n.language),
+      });
       setPassword("");
       setError("");
       onSuccess(target);
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSubmitting(false);
     }
   }
 

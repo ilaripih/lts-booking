@@ -3,18 +3,21 @@ import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } f
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import { useSignupMutation } from "../api/queries/users";
 import { normalizeLanguage, translateError } from "../i18n";
 import { isValidEmail } from "../utils/password";
 
 export function CreateUserPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const signupMutation = useSignupMutation();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [created, setCreated] = useState<{ username: string; email: string } | null>(null);
-  const [saving, setSaving] = useState(false);
+
+  const saving = signupMutation.isPending;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,16 +39,17 @@ export function CreateUserPage() {
       return;
     }
 
-    setSaving(true);
     try {
-      await api.signup(trimmedUsername, trimmedEmail, normalizeLanguage(i18n.language));
+      await signupMutation.mutateAsync({
+        username: trimmedUsername,
+        email: trimmedEmail,
+        language: normalizeLanguage(i18n.language),
+      });
       setCreated({ username: trimmedUsername, email: trimmedEmail });
       setUsername("");
       setEmail("");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
     }
   }
 

@@ -16,7 +16,8 @@ import {
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate } from "react-router";
-import { api, getErrorCode, getLogoUrl } from "../api/client";
+import { getErrorCode, getLogoUrl } from "../api/client";
+import { useForgotPasswordMutation } from "../api/queries/auth";
 import { useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
 import { isValidEmail } from "../utils/password";
@@ -24,12 +25,13 @@ import { isValidEmail } from "../utils/password";
 export function ForgotPasswordPage() {
   const { user, sessionLoading, customization } = useApp();
   const { t, i18n } = useTranslation();
+  const forgotPasswordMutation = useForgotPasswordMutation();
 
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
+  const submitting = forgotPasswordMutation.isPending;
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
 
@@ -59,14 +61,14 @@ export function ForgotPasswordPage() {
       return;
     }
 
-    setSubmitting(true);
     try {
-      await api.forgotPassword(trimmedEmail, normalizeLanguage(i18n.language));
+      await forgotPasswordMutation.mutateAsync({
+        email: trimmedEmail,
+        language: normalizeLanguage(i18n.language),
+      });
       setSent(true);
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSubmitting(false);
     }
   }
 

@@ -23,27 +23,24 @@ export function HelpPage() {
   const settingsQuery = useSettingsQuery();
   const updateSettingsMutation = useUpdateSettingsMutation();
   const [draftHelpText, setDraftHelpText] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
 
   const helpText = draftHelpText ?? settingsQuery.data?.help_text ?? "";
   const loading = settingsQuery.isPending;
+  const saving = updateSettingsMutation.isPending;
   const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setSuccess("");
-    setSaving(true);
     try {
       await updateSettingsMutation.mutateAsync({ help_text: helpText });
       setDraftHelpText(null);
       setSuccess("help.helpTextUpdated");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
     }
   }
 

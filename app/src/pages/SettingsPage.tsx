@@ -22,15 +22,20 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useNavigate, useParams } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
 import { useSettingsQuery } from "../api/queries/core";
+import {
+  useCloseAccountMutation,
+  useUpdateUserDataMutation,
+  useUserDetailsQuery,
+} from "../api/queries/users";
 import { TwoFactorSection } from "../components/TwoFactorSection";
 import { isOwnerLevel, useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
-import type { CustomField, CustomUserDetail, User } from "../types/api";
+import type { CustomField, CustomUserDetail } from "../types/api";
 
 interface StandardFormState {
   name: string;
@@ -89,80 +94,65 @@ function isFieldVisible(
 }
 
 export function SettingsPage() {
-  const { user, isAdmin, isOwner, setUser } = useApp();
+  const { user, isAdmin } = useApp();
+  const params = useParams<{ username?: string }>();
+
+  if (user && !isAdmin && params.username && params.username !== user.username) {
+    return <Navigate to={`/settings/${user.username}`} replace />;
+  }
+
+  const targetUsername = params.username ?? user?.username ?? "";
+  return <SettingsForm key={targetUsername} targetUsername={targetUsername} />;
+}
+
+function SettingsForm({ targetUsername }: { targetUsername: string }) {
+  const { user, isOwner, setUser } = useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const params = useParams<{ username?: string }>();
-  const targetUsername = params.username ?? user?.username ?? "";
   const isOwnProfile = Boolean(user && targetUsername === user.username);
   const closeDialogTitleId = useId();
   const closeDialogDescId = useId();
-  const settingsQuery = useSettingsQuery();
 
-  const [userDetails, setUserDetails] = useState<User | null>(null);
-  const [formData, setFormData] = useState<StandardFormState>(EMPTY_FORM);
+  const settingsQuery = useSettingsQuery();
+  const userDetailsQuery = useUserDetailsQuery(targetUsername, Boolean(targetUsername));
+  const updateUserDataMutation = useUpdateUserDataMutation();
+  const closeAccountMutation = useCloseAccountMutation();
+
+  const [standardDraft, setStandardDraft] = useState<Partial<StandardFormState>>({});
   const [customOverrides, setCustomOverrides] = useState<Record<string, string>>({});
-  const [loadingUser, setLoadingUser] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
 
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
   const [closePassword, setClosePassword] = useState("");
   const [closeError, setCloseError] = useState("");
-  const [closing, setClosing] = useState(false);
 
-  useEffect(() => {
-    if (!targetUsername) {
-      return undefined;
-    }
-
-    let active = true;
-    async function load() {
-      setLoadingUser(true);
-      setError("");
-      setSuccess("");
-      setUserDetails(null);
-      setCustomOverrides({});
-      try {
-        const details = await api.getUserDetails(targetUsername);
-        if (!active) {
-          return;
-        }
-        setUserDetails(details);
-        setFormData({
-          name: details.name ?? "",
-          email: details.email ?? "",
-          street_address: details.street_address ?? "",
-          postal_code: details.postal_code ?? "",
-          phone_number: details.phone_number ?? "",
-        });
-      } catch (err) {
-        if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoadingUser(false);
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [targetUsername]);
-
-  if (user && !isAdmin && params.username && params.username !== user.username) {
-    return <Navigate to={`/settings/${user.username}`} replace />;
-  }
-
+  const userDetails = userDetailsQuery.data ?? null;
   const fields = settingsQuery.data?.user_details ?? EMPTY_FIELDS;
-  const loading = loadingUser || settingsQuery.isPending;
-  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
+  const loading =
+    (Boolean(targetUsername) && userDetailsQuery.isPending) || settingsQuery.isPending;
+  const saving = updateUserDataMutation.isPending;
+  const closing = closeAccountMutation.isPending;
+  const displayedError =
+    error ||
+    (userDetailsQuery.error ? getErrorCode(userDetailsQuery.error) : "") ||
+    (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
   const targetLevel = userDetails?.level ?? "";
   const cannotEditOwner = !isOwnProfile && isOwnerLevel(targetLevel) && !isOwner;
+
+  const baseStandardForm: StandardFormState = userDetails
+    ? {
+        name: userDetails.name ?? "",
+        email: userDetails.email ?? "",
+        street_address: userDetails.street_address ?? "",
+        postal_code: userDetails.postal_code ?? "",
+        phone_number: userDetails.phone_number ?? "",
+      }
+    : EMPTY_FORM;
+  const formData: StandardFormState = {
+    ...baseStandardForm,
+    ...standardDraft,
+  };
 
   const initialCustomValues = userDetails
     ? buildInitialCustomValues(fields, userDetails.custom)
@@ -175,7 +165,7 @@ export function SettingsPage() {
   const visibleFields = fields.filter((field) => isFieldVisible(field, fields, customValues));
 
   function updateStandardField(key: keyof StandardFormState, value: string) {
-    setFormData((prev) => ({ ...prev, [key]: value }));
+    setStandardDraft((prev) => ({ ...prev, [key]: value }));
   }
 
   function updateCustomField(name: string, value: string) {
@@ -221,23 +211,13 @@ export function SettingsPage() {
       customPayload.push({ name: field.name, value });
     }
 
-    setSaving(true);
     try {
-      await api.updateUserData({
+      await updateUserDataMutation.mutateAsync({
         username: targetUsername,
         ...trimmed,
         ...(fields.length > 0 ? { custom: customPayload } : {}),
       });
-      setFormData(trimmed);
-      setUserDetails((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...trimmed,
-              ...(fields.length > 0 ? { custom: customPayload } : {}),
-            }
-          : prev,
-      );
+      setStandardDraft({});
       setCustomOverrides({});
       if (isOwnProfile && user) {
         setUser({
@@ -248,8 +228,6 @@ export function SettingsPage() {
       setSuccess("user.userDataUpdated");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -277,9 +255,8 @@ export function SettingsPage() {
       return;
     }
 
-    setClosing(true);
     try {
-      await api.closeAccount(closePassword);
+      await closeAccountMutation.mutateAsync(closePassword);
       setCloseDialogOpen(false);
       // Navigate before clearing session so RequireAuth does not preempt the
       // transition and overwrite location.state.accountClosed. LoginPage clears
@@ -287,8 +264,6 @@ export function SettingsPage() {
       void navigate("/login", { replace: true, state: { accountClosed: true } });
     } catch (err) {
       setCloseError(getErrorCode(err));
-    } finally {
-      setClosing(false);
     }
   }
 

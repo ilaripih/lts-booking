@@ -115,4 +115,42 @@ describe("CourtPage", () => {
     expect(queryClient.getQueryState(queryKeys.courts)?.isInvalidated).toBe(true);
     expect(await screen.findByText("Courts List")).toBeInTheDocument();
   });
+
+  it("preserves unsaved local edits when the court query refetches in the background", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(
+      makeSettings({ groups: ["Sisäkentät", "Ulkokentät"] }),
+    );
+    vi.spyOn(api, "getCourt")
+      .mockResolvedValueOnce(EXISTING_COURT)
+      .mockResolvedValueOnce({
+        ...EXISTING_COURT,
+        name: "Palvelimen Kenttä",
+        max_bookings: 9,
+      });
+
+    const user = userEvent.setup();
+    const { queryClient } = renderWithProviders(
+      <Routes>
+        <Route path="/court/:courtId" element={<CourtPage />} />
+      </Routes>,
+      {
+        initialEntries: [`/court/${EXISTING_COURT._id}`],
+        appContext: { isAdmin: true, courts: [EXISTING_COURT] },
+      },
+    );
+
+    const nameInput = await screen.findByLabelText(/Nimi/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, "Oma Kenttä");
+
+    await queryClient.invalidateQueries({ queryKey: queryKeys.court.detail(EXISTING_COURT._id) });
+
+    // Unedited field reflects refreshed server value; unsaved draft field stays intact.
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("Voimassaolevien varausten maksimimäärä per käyttäjä"),
+      ).toHaveValue(9);
+    });
+    expect(nameInput).toHaveValue("Oma Kenttä");
+  });
 });

@@ -27,15 +27,16 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
 import {
   useDeleteCourtMutation,
   useSettingsQuery,
   useUpdateSettingsMutation,
 } from "../api/queries/core";
+import { useCourtClosuresQuery, useDeleteCourtClosureMutation } from "../api/queries/courts";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CourtClosureDialog } from "../components/CourtClosureDialog";
 import { useApp } from "../context/AppContext";
@@ -45,6 +46,7 @@ import { formatClosureDateRange, getClosedCourtIdsForDate } from "../utils/court
 import { getHelsinkiTodayStr } from "../utils/dateTime";
 
 const EMPTY_GROUPS: string[] = [];
+const EMPTY_CLOSURES: CourtClosure[] = [];
 
 export function CourtsPage() {
   const { courts, courtsLoading } = useApp();
@@ -52,14 +54,16 @@ export function CourtsPage() {
   const navigate = useNavigate();
   const addGroupTitleId = useId();
   const settingsQuery = useSettingsQuery();
+  const closuresQuery = useCourtClosuresQuery();
   const updateSettingsMutation = useUpdateSettingsMutation();
   const deleteCourtMutation = useDeleteCourtMutation();
+  const deleteCourtClosureMutation = useDeleteCourtClosureMutation();
 
   const groups = settingsQuery.data?.groups ?? EMPTY_GROUPS;
   const loadingGroups = settingsQuery.isPending;
+  const closures = closuresQuery.data ?? EMPTY_CLOSURES;
+  const loadingClosures = closuresQuery.isPending;
 
-  const [closures, setClosures] = useState<CourtClosure[]>([]);
-  const [loadingClosures, setLoadingClosures] = useState(true);
   const [showPastClosures, setShowPastClosures] = useState(false);
 
   const [error, setError] = useState("");
@@ -67,7 +71,6 @@ export function CourtsPage() {
 
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
-  const [savingGroup, setSavingGroup] = useState(false);
 
   const [closureDialogOpen, setClosureDialogOpen] = useState(false);
   const [editingClosure, setEditingClosure] = useState<CourtClosure | null>(null);
@@ -75,43 +78,12 @@ export function CourtsPage() {
 
   const [groupToDelete, setGroupToDelete] = useState<string | null>(null);
   const [courtToDelete, setCourtToDelete] = useState<Court | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  async function refreshClosures() {
-    try {
-      const list = await api.getCourtClosures();
-      setClosures(list);
-    } catch (err) {
-      setError(getErrorCode(err));
-    } finally {
-      setLoadingClosures(false);
-    }
-  }
-
-  useEffect(() => {
-    let active = true;
-    async function loadInitial() {
-      setLoadingClosures(true);
-      try {
-        const closureList = await api.getCourtClosures();
-        if (active) {
-          setClosures(closureList);
-        }
-      } catch (err) {
-        if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoadingClosures(false);
-        }
-      }
-    }
-    void loadInitial();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const savingGroup = addGroupOpen && updateSettingsMutation.isPending;
+  const deleting =
+    (groupToDelete !== null && updateSettingsMutation.isPending) ||
+    deleteCourtMutation.isPending ||
+    deleteCourtClosureMutation.isPending;
 
   async function handleAddGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -125,7 +97,6 @@ export function CourtsPage() {
       return;
     }
 
-    setSavingGroup(true);
     setError("");
     setSuccess("");
     const nextGroups = [...groups, trimmed];
@@ -135,8 +106,6 @@ export function CourtsPage() {
       setAddGroupOpen(false);
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSavingGroup(false);
     }
   }
 
@@ -144,7 +113,6 @@ export function CourtsPage() {
     if (groupToDelete === null) {
       return;
     }
-    setDeleting(true);
     setError("");
     setSuccess("");
     const nextGroups = groups.filter((g) => g !== groupToDelete);
@@ -154,8 +122,6 @@ export function CourtsPage() {
     } catch (err) {
       setError(getErrorCode(err));
       setGroupToDelete(null);
-    } finally {
-      setDeleting(false);
     }
   }
 
@@ -163,19 +129,15 @@ export function CourtsPage() {
     if (!courtToDelete) {
       return;
     }
-    setDeleting(true);
     setError("");
     setSuccess("");
     try {
       await deleteCourtMutation.mutateAsync(courtToDelete._id);
-      await refreshClosures();
       setCourtToDelete(null);
       setSuccess("court.courtDeleted");
     } catch (err) {
       setError(getErrorCode(err));
       setCourtToDelete(null);
-    } finally {
-      setDeleting(false);
     }
   }
 
@@ -183,19 +145,15 @@ export function CourtsPage() {
     if (!closureToDelete) {
       return;
     }
-    setDeleting(true);
     setError("");
     setSuccess("");
     try {
-      await api.deleteCourtClosure(closureToDelete._id);
-      await refreshClosures();
+      await deleteCourtClosureMutation.mutateAsync(closureToDelete._id);
       setClosureToDelete(null);
       setSuccess("court.closureDeleted");
     } catch (err) {
       setError(getErrorCode(err));
       setClosureToDelete(null);
-    } finally {
-      setDeleting(false);
     }
   }
 
@@ -213,19 +171,17 @@ export function CourtsPage() {
     setClosureDialogOpen(true);
   }
 
-  async function handleClosureSaved() {
+  function handleClosureSaved() {
     setClosureDialogOpen(false);
     setEditingClosure(null);
     setError("");
-    await refreshClosures();
     setSuccess("court.closureSaved");
   }
 
-  async function handleClosureDeletedFromDialog() {
+  function handleClosureDeletedFromDialog() {
     setClosureDialogOpen(false);
     setEditingClosure(null);
     setError("");
-    await refreshClosures();
     setSuccess("court.closureDeleted");
   }
 
@@ -240,7 +196,10 @@ export function CourtsPage() {
     ? closures
     : closures.filter((c) => c.end_date === null || c.end_date >= todayStr);
 
-  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
+  const displayedError =
+    error ||
+    (closuresQuery.error ? getErrorCode(closuresQuery.error) : "") ||
+    (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
 
   return (
     <Card sx={{ maxWidth: 800, mx: "auto" }}>
@@ -546,8 +505,8 @@ export function CourtsPage() {
             setClosureDialogOpen(false);
             setEditingClosure(null);
           }}
-          onSaved={() => void handleClosureSaved()}
-          onDeleted={() => void handleClosureDeletedFromDialog()}
+          onSaved={handleClosureSaved}
+          onDeleted={handleClosureDeletedFromDialog}
         />
 
         <Dialog

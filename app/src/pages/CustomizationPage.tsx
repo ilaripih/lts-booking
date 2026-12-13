@@ -42,12 +42,13 @@ const MAX_LOGO_BYTES = 512 * 1024;
 const MAX_SYSTEM_NAME_LENGTH = 100;
 
 export function CustomizationPage() {
-  const { isOwner, customization, setCustomization, setPublicCalendar } = useApp();
+  const { isOwner } = useApp();
   const { t } = useTranslation();
   const outerTheme = useTheme();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const settingsQuery = useSettingsQuery();
-  const updateSettingsMutation = useUpdateSettingsMutation();
+  const saveSettingsMutation = useUpdateSettingsMutation();
+  const togglePublicCalendarMutation = useUpdateSettingsMutation();
   const uploadLogoMutation = useUploadLogoMutation();
   const deleteLogoMutation = useDeleteLogoMutation();
 
@@ -56,12 +57,13 @@ export function CustomizationPage() {
   const [draftSecondaryColor, setDraftSecondaryColor] = useState<string | null>(null);
   const [optimisticPublicCalendar, setOptimisticPublicCalendar] = useState<boolean | null>(null);
 
-  const [saving, setSaving] = useState(false);
-  const [logoBusy, setLogoBusy] = useState(false);
-  const [publicCalendarBusy, setPublicCalendarBusy] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
+
+  const saving = saveSettingsMutation.isPending;
+  const logoBusy = uploadLogoMutation.isPending || deleteLogoMutation.isPending;
+  const publicCalendarBusy = togglePublicCalendarMutation.isPending;
 
   const systemName = draftSystemName ?? settingsQuery.data?.system_name ?? "";
   const primaryColor =
@@ -113,9 +115,8 @@ export function CustomizationPage() {
     const storedPrimary = trimmedPrimary === DEFAULT_PRIMARY_COLOR ? "" : trimmedPrimary;
     const storedSecondary = trimmedSecondary === DEFAULT_SECONDARY_COLOR ? "" : trimmedSecondary;
 
-    setSaving(true);
     try {
-      await updateSettingsMutation.mutateAsync({
+      await saveSettingsMutation.mutateAsync({
         system_name: trimmedName,
         primary_color: storedPrimary,
         secondary_color: storedSecondary,
@@ -123,18 +124,9 @@ export function CustomizationPage() {
       setDraftSystemName(null);
       setDraftPrimaryColor(null);
       setDraftSecondaryColor(null);
-      setCustomization({
-        ...customization,
-        system_name: trimmedName,
-        primary_color: storedPrimary,
-        secondary_color: storedSecondary,
-        logo_version: logoVersion,
-      });
       setSuccess("customization.updated");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -159,18 +151,11 @@ export function CustomizationPage() {
       return;
     }
 
-    setLogoBusy(true);
     try {
-      const result = await uploadLogoMutation.mutateAsync(file);
-      setCustomization({
-        ...customization,
-        logo_version: result.logo_version,
-      });
+      await uploadLogoMutation.mutateAsync(file);
       setSuccess("customization.logoUploaded");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setLogoBusy(false);
     }
   }
 
@@ -178,18 +163,11 @@ export function CustomizationPage() {
     setConfirmDeleteOpen(false);
     setError("");
     setSuccess("");
-    setLogoBusy(true);
     try {
       await deleteLogoMutation.mutateAsync();
-      setCustomization({
-        ...customization,
-        logo_version: "",
-      });
       setSuccess("customization.logoDeleted");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setLogoBusy(false);
     }
   }
 
@@ -200,16 +178,13 @@ export function CustomizationPage() {
     setError("");
     setSuccess("");
     setOptimisticPublicCalendar(checked);
-    setPublicCalendarBusy(true);
     try {
-      await updateSettingsMutation.mutateAsync({ public_calendar: checked });
-      setPublicCalendar(checked);
+      await togglePublicCalendarMutation.mutateAsync({ public_calendar: checked });
       setSuccess("customization.publicCalendarUpdated");
     } catch (err) {
       setError(getErrorCode(err));
     } finally {
       setOptimisticPublicCalendar(null);
-      setPublicCalendarBusy(false);
     }
   }
 

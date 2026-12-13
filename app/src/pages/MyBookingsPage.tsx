@@ -3,7 +3,8 @@ import { Alert, Box, Button, Card, CardContent, Stack, Typography } from "@mui/m
 import type { GridColDef } from "@mui/x-data-grid";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import { useCancelBookingMutation } from "../api/queries/bookings";
 import {
   FULL_HEIGHT_PAGE_CARD_HEIGHT,
   RESPONSIVE_DATAGRID_CARD_HEIGHT,
@@ -23,12 +24,10 @@ interface CancelTarget {
 export function MyBookingsPage() {
   const { courts, isAdmin } = useApp();
   const { t } = useTranslation();
+  const cancelBookingMutation = useCancelBookingMutation();
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [cancelling, setCancelling] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<CancelTarget | null>(null);
-  const [weeklyReloadToken, setWeeklyReloadToken] = useState(0);
-  const [oneOffReloadToken, setOneOffReloadToken] = useState(0);
   const [actionError, setActionError] = useState("");
   const [weeklyError, setWeeklyError] = useState("");
   const [oneOffError, setOneOffError] = useState("");
@@ -53,22 +52,15 @@ export function MyBookingsPage() {
     if (!cancelTarget) {
       return;
     }
-    setCancelling(true);
     setActionError("");
     setSuccess("");
     try {
-      await api.cancelBooking(cancelTarget.booking._id);
-      if (cancelTarget.type === "weekly") {
-        setWeeklyReloadToken((prev) => prev + 1);
-      } else {
-        setOneOffReloadToken((prev) => prev + 1);
-      }
+      await cancelBookingMutation.mutateAsync({ id: cancelTarget.booking._id });
       setSuccess("booking.cancelSuccess");
     } catch (err) {
       const code = getErrorCode(err);
       setActionError(code === "not found" ? "cancel_error" : code);
     } finally {
-      setCancelling(false);
       setCancelTarget(null);
     }
   }
@@ -151,7 +143,6 @@ export function MyBookingsPage() {
                     booking_type: "weekly",
                     exclude_children: true,
                   }}
-                  reloadToken={weeklyReloadToken}
                   showCustomer
                   extraColumns={[makeCancelColumn("weekly")]}
                   ariaLabel={t("booking.myWeeklyBookings")}
@@ -191,7 +182,6 @@ export function MyBookingsPage() {
                       booking_type: "one-off",
                       exclude_children: true,
                     }}
-                    reloadToken={oneOffReloadToken}
                     showCustomer
                     extraColumns={[makeCancelColumn("oneOff")]}
                     ariaLabel={t("booking.oneOffBookings")}
@@ -210,7 +200,6 @@ export function MyBookingsPage() {
                 booking_type: "one-off",
                 exclude_children: true,
               }}
-              reloadToken={oneOffReloadToken}
               extraColumns={[makeCancelColumn("oneOff")]}
               ariaLabel={t("booking.myBookings")}
               onError={setOneOffError}
@@ -224,7 +213,7 @@ export function MyBookingsPage() {
           title={t("booking.cancelBooking")}
           message={t("booking.bookCancelConfirm")}
           confirmLabel={t("booking.cancelBooking")}
-          loading={cancelling}
+          loading={cancelBookingMutation.isPending}
           onConfirm={() => void confirmCancel()}
           onCancel={() => setCancelTarget(null)}
         />

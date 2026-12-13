@@ -16,17 +16,23 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import {
+  useDeleteUserMutation,
+  useResendActivationMutation,
+  useUpdateUserLevelMutation,
+  useUpdateUserPasswordMutation,
+  useUserQuery,
+} from "../api/queries/users";
 import { AdminResetTwoFactorDialog } from "../components/AdminResetTwoFactorDialog";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { BookingsDataGrid } from "../components/BookingsDataGrid";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { isAdminLevel, isOwnerLevel, useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
-import type { User } from "../types/api";
 import { generateRandomPassword } from "../utils/password";
 
 type UserPageSuccess =
@@ -38,79 +44,56 @@ type UserPageSuccess =
   | null;
 
 export function UserPage() {
-  const { t, i18n } = useTranslation();
-  const { user: currentUser, isOwner } = useApp();
   const params = useParams<{ username: string }>();
   const username = params.username ?? "";
+  return <UserPageContent key={username} username={username} />;
+}
 
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+function UserPageContent({ username }: { username: string }) {
+  const { t, i18n } = useTranslation();
+  const { user: currentUser, isOwner } = useApp();
+
+  const [actionError, setActionError] = useState("");
   const [bookingsError, setBookingsError] = useState("");
   const [success, setSuccess] = useState<UserPageSuccess>(null);
   const [deleted, setDeleted] = useState(false);
-  const [bookingsReloadToken, setBookingsReloadToken] = useState(0);
 
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [resetTwoFactorOpen, setResetTwoFactorOpen] = useState(false);
   const [levelConfirmOpen, setLevelConfirmOpen] = useState(false);
   const [levelConfirmTarget, setLevelConfirmTarget] = useState<"user" | "admin">("admin");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!username) {
-      return undefined;
-    }
+  const userQuery = useUserQuery(username, Boolean(username) && !deleted);
+  const updateUserPasswordMutation = useUpdateUserPasswordMutation();
+  const resendActivationMutation = useResendActivationMutation();
+  const updateUserLevelMutation = useUpdateUserLevelMutation();
+  const deleteUserMutation = useDeleteUserMutation();
 
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError("");
-      setBookingsError("");
-      setSuccess(null);
-      setDeleted(false);
-      try {
-        const userData = await api.getUser(username);
-        if (active) {
-          setUser(userData);
-        }
-      } catch (err) {
-        if (active) {
-          setUser(null);
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [username]);
+  const user = userQuery.data ?? null;
+  const loading = Boolean(username) && userQuery.isPending;
+  const busy =
+    updateUserPasswordMutation.isPending ||
+    resendActivationMutation.isPending ||
+    updateUserLevelMutation.isPending ||
+    deleteUserMutation.isPending;
 
   async function handleResetPassword() {
     if (!user) {
       return;
     }
-    setBusy(true);
-    setError("");
+    setActionError("");
     setSuccess(null);
     const newPassword = generateRandomPassword(16);
     try {
-      await api.updateUserPassword({
+      await updateUserPasswordMutation.mutateAsync({
         username: user.username,
         new_password: newPassword,
       });
       setSuccess({ kind: "passwordReset", password: newPassword });
     } catch (err) {
-      setError(getErrorCode(err));
+      setActionError(getErrorCode(err));
     } finally {
-      setBusy(false);
       setResetConfirmOpen(false);
     }
   }
@@ -119,16 +102,16 @@ export function UserPage() {
     if (!user) {
       return;
     }
-    setBusy(true);
-    setError("");
+    setActionError("");
     setSuccess(null);
     try {
-      await api.resendActivation(user.username, normalizeLanguage(i18n.language));
+      await resendActivationMutation.mutateAsync({
+        username: user.username,
+        language: normalizeLanguage(i18n.language),
+      });
       setSuccess({ kind: "activationResent", email: user.email });
     } catch (err) {
-      setError(getErrorCode(err));
-    } finally {
-      setBusy(false);
+      setActionError(getErrorCode(err));
     }
   }
 
@@ -145,17 +128,17 @@ export function UserPage() {
       return;
     }
     const nextLevel = levelConfirmTarget;
-    setBusy(true);
-    setError("");
+    setActionError("");
     setSuccess(null);
     try {
-      await api.updateUserLevel(user.username, nextLevel);
-      setUser({ ...user, level: nextLevel });
+      await updateUserLevelMutation.mutateAsync({
+        username: user.username,
+        level: nextLevel,
+      });
       setSuccess({ kind: "levelChanged", level: nextLevel });
     } catch (err) {
-      setError(getErrorCode(err));
+      setActionError(getErrorCode(err));
     } finally {
-      setBusy(false);
       setLevelConfirmOpen(false);
     }
   }
@@ -164,18 +147,15 @@ export function UserPage() {
     if (!user) {
       return;
     }
-    setBusy(true);
-    setError("");
+    setActionError("");
     setSuccess(null);
     try {
-      await api.deleteUser(user.username);
+      await deleteUserMutation.mutateAsync(user.username);
       setDeleted(true);
-      setBookingsReloadToken((prev) => prev + 1);
       setSuccess({ kind: "deleted" });
     } catch (err) {
-      setError(getErrorCode(err));
+      setActionError(getErrorCode(err));
     } finally {
-      setBusy(false);
       setDeleteConfirmOpen(false);
     }
   }
@@ -188,7 +168,8 @@ export function UserPage() {
   );
   const isTargetAdmin = user?.level === "admin";
   const isDemoteConfirm = levelConfirmTarget === "user";
-  const displayedError = error || bookingsError;
+  const queryError = userQuery.error ? getErrorCode(userQuery.error) : "";
+  const displayedError = actionError || queryError || bookingsError;
   const successMessage =
     success?.kind === "passwordReset"
       ? `${t("auth.newPassword")}: ${success.password}`
@@ -367,7 +348,7 @@ export function UserPage() {
                       startIcon={<SecurityIcon aria-hidden="true" />}
                       disabled={busy}
                       onClick={() => {
-                        setError("");
+                        setActionError("");
                         setSuccess(null);
                         setResetTwoFactorOpen(true);
                       }}
@@ -417,7 +398,6 @@ export function UserPage() {
                       username: user.username,
                       exclude_children: true,
                     }}
-                    reloadToken={bookingsReloadToken}
                     showCustomer={isAdminUser}
                     showPayment
                     paidAtFormat="dateTime"
@@ -470,9 +450,6 @@ export function UserPage() {
           onClose={() => setResetTwoFactorOpen(false)}
           onSuccess={(resetUsername) => {
             setResetTwoFactorOpen(false);
-            setUser((prev) =>
-              prev ? { ...prev, two_factor_enabled: false, two_factor_enabled_at: null } : prev,
-            );
             setSuccess({ kind: "twoFactorReset", username: resetUsername });
           }}
         />
