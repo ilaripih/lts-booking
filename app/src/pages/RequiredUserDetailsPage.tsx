@@ -38,7 +38,6 @@ export function RequiredUserDetailsPage() {
   const updateSettingsMutation = useUpdateSettingsMutation();
 
   const [draftFields, setDraftFields] = useState<CustomUserDetail[] | null>(null);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
 
@@ -52,6 +51,7 @@ export function RequiredUserDetailsPage() {
 
   const fields = draftFields ?? settingsQuery.data?.user_details ?? EMPTY_FIELDS;
   const loading = settingsQuery.isPending;
+  const saving = updateSettingsMutation.isPending;
   const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
 
   const dropdownFields = fields.filter((f) => f.type === 1);
@@ -111,7 +111,6 @@ export function RequiredUserDetailsPage() {
   }
 
   async function handleSave() {
-    setSaving(true);
     setError("");
     setSuccess("");
     try {
@@ -120,8 +119,6 @@ export function RequiredUserDetailsPage() {
       setSuccess("user.requiredUserDetailsUpdated");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
     }
   }
 

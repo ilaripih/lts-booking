@@ -61,12 +61,15 @@ describe("UsersPage", () => {
     });
 
     await waitFor(() => {
-      expect(getPageSpy).toHaveBeenCalledWith({
-        limit: 25,
-        include_disabled: true,
-        sort_by: "username",
-        sort_desc: false,
-      });
+      expect(getPageSpy).toHaveBeenCalledWith(
+        {
+          limit: 25,
+          include_disabled: true,
+          sort_by: "username",
+          sort_desc: false,
+        },
+        expect.any(AbortSignal),
+      );
     });
 
     expect(await screen.findByRole("link", { name: "matti" })).toBeInTheDocument();
@@ -75,7 +78,7 @@ describe("UsersPage", () => {
     // Navigate forward via cursor link.
     await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(1, NEXT_LINK);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(1, NEXT_LINK, expect.any(AbortSignal));
     });
     expect(await screen.findByRole("link", { name: "vanha" })).toBeInTheDocument();
     expect(screen.getByText("26–26 / 26")).toBeInTheDocument();
@@ -83,7 +86,7 @@ describe("UsersPage", () => {
     // Navigate back via cursor link.
     await user.click(screen.getByRole("button", { name: "Mene edelliselle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(2, PREV_LINK);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(2, PREV_LINK, expect.any(AbortSignal));
     });
     expect(await screen.findByRole("link", { name: "matti" })).toBeInTheDocument();
   });
@@ -102,23 +105,29 @@ describe("UsersPage", () => {
     // Toggle disabled users visibility off -> resets to first page with include_disabled=false.
     await user.click(screen.getByLabelText("Näytä myös käytöstä poistetut käyttäjät"));
     await waitFor(() => {
-      expect(getPageSpy).toHaveBeenLastCalledWith({
-        limit: 25,
-        include_disabled: false,
-        sort_by: "username",
-        sort_desc: false,
-      });
+      expect(getPageSpy).toHaveBeenLastCalledWith(
+        {
+          limit: 25,
+          include_disabled: false,
+          sort_by: "username",
+          sort_desc: false,
+        },
+        expect.any(AbortSignal),
+      );
     });
 
     // Click Name column header -> sorts server-side by name ascending.
     await user.click(screen.getByRole("columnheader", { name: /Nimi/ }));
     await waitFor(() => {
-      expect(getPageSpy).toHaveBeenLastCalledWith({
-        limit: 25,
-        include_disabled: false,
-        sort_by: "name",
-        sort_desc: false,
-      });
+      expect(getPageSpy).toHaveBeenLastCalledWith(
+        {
+          limit: 25,
+          include_disabled: false,
+          sort_by: "name",
+          sort_desc: false,
+        },
+        expect.any(AbortSignal),
+      );
     });
   });
 
@@ -194,7 +203,7 @@ describe("UsersPage", () => {
     // Navigate to page 2 first so we can verify searching resets to page 1.
     await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenCalledWith(NEXT_LINK);
+      expect(getLinkSpy).toHaveBeenCalledWith(NEXT_LINK, expect.any(AbortSignal));
     });
     expect(await screen.findByRole("link", { name: "vanha" })).toBeInTheDocument();
 
@@ -203,13 +212,16 @@ describe("UsersPage", () => {
     await user.type(searchField, "  matti  {Enter}");
 
     await waitFor(() => {
-      expect(getPageSpy).toHaveBeenLastCalledWith({
-        limit: 25,
-        include_disabled: true,
-        search: "matti",
-        sort_by: "username",
-        sort_desc: false,
-      });
+      expect(getPageSpy).toHaveBeenLastCalledWith(
+        {
+          limit: 25,
+          include_disabled: true,
+          search: "matti",
+          sort_by: "username",
+          sort_desc: false,
+        },
+        expect.any(AbortSignal),
+      );
     });
     expect(await screen.findByRole("link", { name: "matti" })).toBeInTheDocument();
 
@@ -218,13 +230,16 @@ describe("UsersPage", () => {
     await user.type(searchField, "nobody-matches");
 
     await waitFor(() => {
-      expect(getPageSpy).toHaveBeenLastCalledWith({
-        limit: 25,
-        include_disabled: true,
-        search: "nobody-matches",
-        sort_by: "username",
-        sort_desc: false,
-      });
+      expect(getPageSpy).toHaveBeenLastCalledWith(
+        {
+          limit: 25,
+          include_disabled: true,
+          search: "nobody-matches",
+          sort_by: "username",
+          sort_desc: false,
+        },
+        expect.any(AbortSignal),
+      );
     });
     expect(await screen.findByText("Ei hakua vastaavia käyttäjiä")).toBeInTheDocument();
 
@@ -232,31 +247,100 @@ describe("UsersPage", () => {
     await user.click(screen.getByRole("button", { name: "Tyhjennä haku" }));
     expect(searchField).toHaveValue("");
     await waitFor(() => {
-      expect(getPageSpy).toHaveBeenLastCalledWith({
-        limit: 25,
-        include_disabled: true,
-        sort_by: "username",
-        sort_desc: false,
-      });
+      expect(getPageSpy).toHaveBeenLastCalledWith(
+        {
+          limit: 25,
+          include_disabled: true,
+          sort_by: "username",
+          sort_desc: false,
+        },
+        expect.any(AbortSignal),
+      );
     });
     expect(await screen.findByRole("link", { name: "admin" })).toBeInTheDocument();
   });
 
+  it("optimistically updates user disabled state and rolls back on mutation failure", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
+    let mattiDisabled = false;
+    vi.spyOn(api, "getUsersPage").mockImplementation(async () => ({
+      users: [makeUser("matti", "Matti Meikäläinen", mattiDisabled)],
+      limit: 25,
+      has_next: false,
+      has_prev: false,
+      links: {},
+    }));
+
+    let resolveDisable!: () => void;
+    let rejectDisable!: (err: Error) => void;
+    const updateDisabledSpy = vi
+      .spyOn(api, "updateUserDisabled")
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((res) => {
+            resolveDisable = () => {
+              mattiDisabled = true;
+              res();
+            };
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_res, rej) => {
+            rejectDisable = rej;
+          }),
+      );
+
+    const user = userEvent.setup();
+    renderWithProviders(<UsersPage />, {
+      appContext: { isAdmin: true },
+    });
+
+    const toggle = await screen.findByRole("switch", { name: "Käytössä matti" });
+    expect(toggle).toBeChecked();
+
+    // Optimistically toggles off before API resolves.
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(toggle).not.toBeChecked();
+    });
+    expect(updateDisabledSpy).toHaveBeenNthCalledWith(1, "matti", true);
+    resolveDisable();
+
+    // Toggle back on, then fail -> rolls back to unchecked and shows error alert.
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(toggle).toBeChecked();
+    });
+    rejectDisable(new ApiError(500, "database_error"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Virhe tietokantayhteydessä");
+    await waitFor(() => {
+      expect(toggle).not.toBeChecked();
+    });
+  });
+
   it("displays 2FA status for users and lets admins reset 2FA with password confirmation", async () => {
     vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings());
-    vi.spyOn(api, "getUsersPage").mockResolvedValue({
+    let mattiTwoFactorEnabled = true;
+    vi.spyOn(api, "getUsersPage").mockImplementation(async () => ({
       users: [
         { ...makeUser("owner", "Seuran Omistaja"), level: "owner", two_factor_enabled: true },
         { ...makeUser("admin", "Ylläpitäjä"), level: "admin", two_factor_enabled: true },
-        { ...makeUser("matti", "Matti Meikäläinen"), two_factor_enabled: true },
+        {
+          ...makeUser("matti", "Matti Meikäläinen"),
+          two_factor_enabled: mattiTwoFactorEnabled,
+        },
         { ...makeUser("pekka", "Pekka Pelaaja"), two_factor_enabled: false },
       ],
       limit: 25,
       has_next: false,
       has_prev: false,
       links: {},
+    }));
+    const resetSpy = vi.spyOn(api, "adminResetTwoFactor").mockImplementation(async () => {
+      mattiTwoFactorEnabled = false;
     });
-    const resetSpy = vi.spyOn(api, "adminResetTwoFactor").mockResolvedValue(undefined);
     const user = userEvent.setup();
 
     renderWithProviders(<UsersPage />, {
@@ -303,5 +387,12 @@ describe("UsersPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Kaksivaiheinen tunnistautuminen nollattiin käyttäjältä matti.",
     );
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", {
+          name: "Nollaa kaksivaiheinen tunnistautuminen käyttäjältä matti",
+        }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

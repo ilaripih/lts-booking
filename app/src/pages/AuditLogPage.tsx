@@ -22,6 +22,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getAuditLogsCsvUrl } from "../api/client";
+import { queryKeys } from "../api/queryKeys";
 import {
   RESPONSIVE_DATAGRID_CARD_HEIGHT,
   RESPONSIVE_DATAGRID_CONTAINER_SX,
@@ -97,8 +98,11 @@ function toCursorPage(resp: AuditLogsPageResponse): CursorPage<AuditLogEntry> {
   };
 }
 
-async function fetchAuditLogsPageLink(link: string): Promise<CursorPage<AuditLogEntry>> {
-  const data = await api.getAuditLogsPageLink(link);
+async function fetchAuditLogsPageLink(
+  link: string,
+  signal?: AbortSignal,
+): Promise<CursorPage<AuditLogEntry>> {
+  const data = await api.getAuditLogsPageLink(link, signal);
   return toCursorPage(data);
 }
 
@@ -171,21 +175,21 @@ export function AuditLogPage() {
 
   const csvExportUrl = getAuditLogsCsvUrl(activeFilters);
 
-  async function fetchFirstPage(limit: number, sortModel: GridSortModel) {
+  async function fetchFirstPage(limit: number, sortModel: GridSortModel, signal?: AbortSignal) {
     const nextSortDesc = sortModel[0]?.sort !== "asc";
-    if (nextSortDesc !== sortDesc) {
-      setSortDesc(nextSortDesc);
-    }
-    const data = await api.getAuditLogsPage({
-      date_begin: dateBeginStr,
-      date_end: dateEndStr,
-      ...(usernameFilter ? { user_id: usernameFilter } : {}),
-      ...(categoryFilter ? { category: categoryFilter } : {}),
-      ...(actionFilter ? { action: actionFilter } : {}),
-      ...(statusFilter ? { status: statusFilter } : {}),
-      sort_desc: nextSortDesc,
-      limit,
-    });
+    const data = await api.getAuditLogsPage(
+      {
+        date_begin: dateBeginStr,
+        date_end: dateEndStr,
+        ...(usernameFilter ? { user_id: usernameFilter } : {}),
+        ...(categoryFilter ? { category: categoryFilter } : {}),
+        ...(actionFilter ? { action: actionFilter } : {}),
+        ...(statusFilter ? { status: statusFilter } : {}),
+        sort_desc: nextSortDesc,
+        limit,
+      },
+      signal,
+    );
     return toCursorPage(data);
   }
 
@@ -508,6 +512,7 @@ export function AuditLogPage() {
             columns={columns}
             getRowId={(row) => row._id}
             queryKey={queryKey}
+            getQueryKey={queryKeys.auditLogsPage.page}
             fetchFirstPage={fetchFirstPage}
             fetchPageLink={fetchAuditLogsPageLink}
             mapRows={identityMapRows}
@@ -517,6 +522,7 @@ export function AuditLogPage() {
             noRowsLabel={t("auditLog.noLogs")}
             ariaLabel={t("auditLog.title")}
             onError={setError}
+            onSortModelChange={(model) => setSortDesc(model[0]?.sort !== "asc")}
           />
         </Box>
       </CardContent>

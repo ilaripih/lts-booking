@@ -3,7 +3,8 @@ import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } f
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import { useUpdateUserPasswordMutation } from "../api/queries/users";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
 import {
@@ -16,13 +17,15 @@ export function ChangePasswordPage() {
   const { user } = useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const updatePasswordMutation = useUpdateUserPasswordMutation();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
-  const [saving, setSaving] = useState(false);
+
+  const saving = updatePasswordMutation.isPending;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,9 +48,8 @@ export function ChangePasswordPage() {
       return;
     }
 
-    setSaving(true);
     try {
-      await api.updateUserPassword({
+      await updatePasswordMutation.mutateAsync({
         current_password: currentPassword,
         new_password: newPassword,
       });
@@ -57,8 +59,6 @@ export function ChangePasswordPage() {
       setSuccess("auth.passwordUpdated");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
     }
   }
 

@@ -5,6 +5,8 @@ import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
+import { verifyTokenQueryOptions } from "../api/queries/auth";
+import { createQueryClient } from "../api/queryClient";
 import { queryKeys } from "../api/queryKeys";
 import { AppProvider } from "../context/AppContext";
 import {
@@ -93,7 +95,7 @@ describe("ActivateAccountPage", () => {
     );
 
     expect(await screen.findByText(/käyttäjätilille uusi/i)).toBeInTheDocument();
-    expect(verifySpy).toHaveBeenCalledWith("tok123", "activation");
+    expect(verifySpy).toHaveBeenCalledWith("tok123", "activation", expect.any(AbortSignal));
 
     // Rejects < 12 character password client-side.
     await user.type(screen.getByLabelText(/Uusi salasana/i), "short11char");
@@ -124,19 +126,29 @@ describe("ActivateAccountPage", () => {
     );
   });
 
-  it("shows error when token is invalid or expired", async () => {
-    vi.spyOn(api, "verifyToken").mockRejectedValue(new ApiError(400, "invalid_or_expired_token"));
+  it("shows error when token is invalid or expired without retrying verification", async () => {
+    const options = verifyTokenQueryOptions("expired", "activation");
+    expect(options.retry).toBe(false);
+    expect(options.staleTime).toBe(Number.POSITIVE_INFINITY);
+
+    const verifySpy = vi
+      .spyOn(api, "verifyToken")
+      .mockRejectedValue(new ApiError(500, "invalid_or_expired_token"));
 
     renderWithProviders(
       <Routes>
         <Route path="/activate" element={<ActivateAccountPage />} />
       </Routes>,
-      { initialEntries: ["/activate?token=expired"] },
+      {
+        initialEntries: ["/activate?token=expired"],
+        queryClient: createQueryClient({ queries: { gcTime: 0 } }),
+      },
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Linkki on virheellinen tai vanhentunut.",
     );
+    expect(verifySpy).toHaveBeenCalledTimes(1);
   });
 });
 

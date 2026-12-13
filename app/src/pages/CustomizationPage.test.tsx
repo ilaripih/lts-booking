@@ -2,7 +2,9 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import { queryKeys } from "../api/queryKeys";
 import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
+import type { Settings } from "../types/api";
 import { CustomizationPage } from "./CustomizationPage";
 
 describe("CustomizationPage", () => {
@@ -10,7 +12,7 @@ describe("CustomizationPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("loads customization settings, saves system name and colors, and updates AppContext", async () => {
+  it("loads customization settings, saves system name and colors, and updates settings cache", async () => {
     vi.spyOn(api, "getSettings").mockResolvedValue(
       makeSettings({
         system_name: "",
@@ -22,7 +24,7 @@ describe("CustomizationPage", () => {
     const updateSpy = vi.spyOn(api, "updateSettings").mockResolvedValue(undefined);
 
     const user = userEvent.setup();
-    const { appContext } = renderWithProviders(<CustomizationPage />, {
+    const { queryClient } = renderWithProviders(<CustomizationPage />, {
       appContext: { isAdmin: true },
     });
 
@@ -47,7 +49,7 @@ describe("CustomizationPage", () => {
       });
     });
 
-    expect(appContext.setCustomization).toHaveBeenCalledWith(
+    expect(queryClient.getQueryData<Settings>(queryKeys.settings)).toEqual(
       expect.objectContaining({
         system_name: "LTS ajanvaraus",
         primary_color: "#004488",
@@ -86,7 +88,7 @@ describe("CustomizationPage", () => {
     const deleteSpy = vi.spyOn(api, "deleteLogo").mockResolvedValue(undefined);
 
     const user = userEvent.setup();
-    const { container, appContext } = renderWithProviders(<CustomizationPage />, {
+    const { container, queryClient } = renderWithProviders(<CustomizationPage />, {
       appContext: { isAdmin: true },
     });
 
@@ -104,9 +106,7 @@ describe("CustomizationPage", () => {
     await waitFor(() => {
       expect(uploadSpy).toHaveBeenCalledWith(logoFile);
     });
-    expect(appContext.setCustomization).toHaveBeenCalledWith(
-      expect.objectContaining({ logo_version: "hash999" }),
-    );
+    expect(queryClient.getQueryData<Settings>(queryKeys.settings)?.logo_version).toBe("hash999");
     expect(screen.getByRole("img", { name: "LTS ajanvaraus" })).toHaveAttribute(
       "src",
       "/api/logo?v=hash999",
@@ -118,9 +118,7 @@ describe("CustomizationPage", () => {
     await waitFor(() => {
       expect(deleteSpy).toHaveBeenCalled();
     });
-    expect(appContext.setCustomization).toHaveBeenCalledWith(
-      expect.objectContaining({ logo_version: "" }),
-    );
+    expect(queryClient.getQueryData<Settings>(queryKeys.settings)?.logo_version).toBe("");
     expect(await screen.findByText("Ei mukautettua logoa")).toBeInTheDocument();
   });
 
@@ -144,7 +142,7 @@ describe("CustomizationPage", () => {
     unmount();
 
     const user = userEvent.setup();
-    const { appContext } = renderWithProviders(<CustomizationPage />, {
+    const { queryClient } = renderWithProviders(<CustomizationPage />, {
       appContext: { isAdmin: true, isOwner: true },
     });
 
@@ -162,7 +160,7 @@ describe("CustomizationPage", () => {
     await waitFor(() => {
       expect(updateSpy).toHaveBeenCalledWith({ public_calendar: true });
     });
-    expect(appContext.setPublicCalendar).toHaveBeenCalledWith(true);
+    expect(queryClient.getQueryData<Settings>(queryKeys.settings)?.public_calendar).toBe(true);
     expect(ownerSwitch).toBeChecked();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Kalenterin näkyvyys päivitettiin onnistuneesti",

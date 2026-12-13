@@ -15,7 +15,7 @@ import {
   type AppContextValue,
 } from "../context/AppContext";
 import { createAppTheme, theme as defaultTheme } from "../theme";
-import type { SessionUser, Settings, SystemCustomization } from "../types/api";
+import type { SessionUser, Settings } from "../types/api";
 import { FI_LOCALE_NAME } from "../utils/dateTime";
 
 export interface TestRenderOptions extends Omit<RenderOptions, "wrapper"> {
@@ -64,11 +64,6 @@ export function createMockAppContext(overrides?: Partial<AppContextValue>): AppC
     courtsLoading: false,
     customization: { ...DEFAULT_CUSTOMIZATION },
     setUser: vi.fn(),
-    setCustomization: vi.fn(),
-    setPublicCalendar: vi.fn(),
-    refreshSession: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
-    refreshCourts: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
-    refreshCustomization: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     logout: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -82,37 +77,23 @@ function StatefulTestAppProvider({
   children: ReactNode;
 }) {
   const [user, setUserState] = useState<SessionUser | null>(initial.user);
-  const [customization, setCustomizationState] = useState<SystemCustomization>(
-    initial.customization,
-  );
-  const [publicCalendar, setPublicCalendarState] = useState<boolean>(initial.publicCalendar);
 
   const value: AppContextValue = {
     ...initial,
     user,
     isAdmin: initial.isAdmin || initial.isOwner || isAdminLevel(user?.level),
     isOwner: initial.isOwner || isOwnerLevel(user?.level),
-    publicCalendar,
-    customization,
     setUser: (next) => {
       initial.setUser(next);
       setUserState(next);
     },
-    setCustomization: (next) => {
-      initial.setCustomization(next);
-      setCustomizationState(next);
-    },
-    setPublicCalendar: (next) => {
-      initial.setPublicCalendar(next);
-      setPublicCalendarState(next);
-    },
   };
 
   const dynamicTheme =
-    customization.primary_color || customization.secondary_color
+    initial.customization.primary_color || initial.customization.secondary_color
       ? createAppTheme({
-          primaryColor: customization.primary_color,
-          secondaryColor: customization.secondary_color,
+          primaryColor: initial.customization.primary_color,
+          secondaryColor: initial.customization.secondary_color,
         })
       : defaultTheme;
 

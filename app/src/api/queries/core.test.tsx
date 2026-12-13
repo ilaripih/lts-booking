@@ -26,7 +26,7 @@ import { FI_LOCALE_NAME } from "../../utils/dateTime";
 import { api } from "../client";
 import { createQueryClient } from "../queryClient";
 import { queryKeys } from "../queryKeys";
-import { SETTINGS_STALE_TIME_MS, settingsQueryOptions } from "./core";
+import { SETTINGS_STALE_TIME_MS, patchSettingsCache, settingsQueryOptions } from "./core";
 
 const ADMIN_SESSION: SessionUser = {
   username: "admin",
@@ -130,34 +130,6 @@ function AppContextHarness() {
       </button>
       <button type="button" onClick={() => ctx.setUser(null)}>
         clear-user
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          ctx.setCustomization({
-            system_name: "Uusi seura",
-            primary_color: "#112233",
-            secondary_color: "#445566",
-            logo_version: "v2",
-          })
-        }
-      >
-        update-customization
-      </button>
-      <button type="button" onClick={() => ctx.setPublicCalendar(true)}>
-        enable-public
-      </button>
-      <button type="button" onClick={() => ctx.setPublicCalendar(false)}>
-        disable-public
-      </button>
-      <button type="button" onClick={() => void ctx.refreshSession()}>
-        refresh-session
-      </button>
-      <button type="button" onClick={() => void ctx.refreshCourts()}>
-        refresh-courts
-      </button>
-      <button type="button" onClick={() => void ctx.refreshCustomization()}>
-        refresh-customization
       </button>
       <button type="button" onClick={() => void ctx.logout()}>
         do-logout
@@ -270,12 +242,8 @@ describe("core queries & AppContext migration", () => {
     expect(getSettingsSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("wires AppContext setters, refresh methods, courts gating, and logout cache cleanup to QueryClient", async () => {
-    const getSessionSpy = vi
-      .spyOn(api, "getSession")
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(ADMIN_SESSION)
-      .mockRejectedValueOnce(new Error("unauthorized"));
+  it("wires AppContext selectors, courts gating, settings cache updates, and logout cache cleanup to QueryClient", async () => {
+    vi.spyOn(api, "getSession").mockResolvedValue(null);
     const getSettingsSpy = vi
       .spyOn(api, "getSettings")
       .mockResolvedValueOnce(makeSettings({ public_calendar: false, system_name: "Alku" }))
@@ -304,43 +272,59 @@ describe("core queries & AppContext migration", () => {
     expect(getCourtsSpy).not.toHaveBeenCalled();
     expect(screen.getByTestId("courts-count")).toHaveTextContent("0");
 
-    // Enabling public calendar enables courts query.
-    await user.click(screen.getByRole("button", { name: "enable-public" }));
+    // Enabling public calendar in settings cache enables courts query.
+    act(() => {
+      patchSettingsCache(queryClient, { public_calendar: true });
+    });
     await waitFor(() => {
       expect(screen.getByTestId("courts-count")).toHaveTextContent("1");
     });
     expect(getCourtsSpy).toHaveBeenCalledTimes(1);
 
     // Disabling public calendar while unauthenticated hides and removes courts cache.
-    await user.click(screen.getByRole("button", { name: "disable-public" }));
+    act(() => {
+      patchSettingsCache(queryClient, { public_calendar: false });
+    });
     await waitFor(() => {
       expect(screen.getByTestId("courts-count")).toHaveTextContent("0");
     });
     expect(queryClient.getQueryData(queryKeys.courts)).toBeUndefined();
 
-    // Refresh session logs in admin and fetches courts.
-    await user.click(screen.getByRole("button", { name: "refresh-session" }));
+    // Logging in admin fetches courts.
+    await user.click(screen.getByRole("button", { name: "login-admin" }));
     await waitFor(() => {
       expect(screen.getByTestId("user")).toHaveTextContent("admin");
       expect(screen.getByTestId("courts-count")).toHaveTextContent("2");
     });
-    expect(getSessionSpy).toHaveBeenCalledTimes(2);
 
-    // setCustomization updates settings cache synchronously.
-    await user.click(screen.getByRole("button", { name: "update-customization" }));
-    expect(screen.getByTestId("system-name")).toHaveTextContent("Uusi seura");
+    // Patching settings cache updates AppContext selectors synchronously.
+    act(() => {
+      patchSettingsCache(queryClient, {
+        system_name: "Uusi seura",
+        primary_color: "#112233",
+        secondary_color: "#445566",
+        logo_version: "v2",
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("system-name")).toHaveTextContent("Uusi seura");
+    });
     expect(queryClient.getQueryData<Settings>(queryKeys.settings)?.system_name).toBe("Uusi seura");
 
-    // refreshCustomization invalidates and refetches settings.
-    await user.click(screen.getByRole("button", { name: "refresh-customization" }));
+    // Invalidating settings refetches and updates AppContext.
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+    });
     await waitFor(() => {
       expect(screen.getByTestId("system-name")).toHaveTextContent("Päivitetty");
     });
     expect(getSettingsSpy).toHaveBeenCalledTimes(2);
 
-    // refreshCourts invalidates and refetches courts.
+    // Invalidating courts refetches and updates AppContext.
     getCourtsSpy.mockResolvedValueOnce([SAMPLE_COURT]);
-    await user.click(screen.getByRole("button", { name: "refresh-courts" }));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.courts });
+    });
     await waitFor(() => {
       expect(screen.getByTestId("courts-count")).toHaveTextContent("1");
     });
@@ -360,7 +344,7 @@ describe("core queries & AppContext migration", () => {
     expect(queryClient.getQueryData(queryKeys.usersPage.all)).toBeUndefined();
     expect(queryClient.getQueryData<Settings>(queryKeys.settings)?.system_name).toBe("Päivitetty");
 
-    // Refresh session failure clears any user-scoped cache cleanly.
+    // Clearing user via setUser(null) also clears user-scoped caches cleanly.
     await user.click(screen.getByRole("button", { name: "login-admin" }));
     await waitFor(() => {
       expect(screen.getByTestId("user")).toHaveTextContent("admin");
@@ -370,7 +354,7 @@ describe("core queries & AppContext migration", () => {
       enabled_at: null,
       recovery_codes_remaining: 3,
     });
-    await user.click(screen.getByRole("button", { name: "refresh-session" }));
+    await user.click(screen.getByRole("button", { name: "clear-user" }));
     await waitFor(() => {
       expect(screen.getByTestId("user")).toHaveTextContent("none");
     });

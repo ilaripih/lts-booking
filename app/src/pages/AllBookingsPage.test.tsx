@@ -88,14 +88,17 @@ describe("AllBookingsPage", () => {
     });
 
     await waitFor(() => {
-      expect(getPageSpy).toHaveBeenCalledWith({
-        date_begin: expectedBegin,
-        date_end: expectedEnd,
-        my_bookings: false,
-        sort_desc: true,
-        booking_type: "one-off",
-        limit: 25,
-      });
+      expect(getPageSpy).toHaveBeenCalledWith(
+        {
+          date_begin: expectedBegin,
+          date_end: expectedEnd,
+          my_bookings: false,
+          sort_desc: true,
+          booking_type: "one-off",
+          limit: 25,
+        },
+        expect.any(AbortSignal),
+      );
     });
 
     expect(await screen.findByText("Matti Meikäläinen")).toBeInTheDocument();
@@ -111,7 +114,7 @@ describe("AllBookingsPage", () => {
     await user.click(nextButton);
 
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(1, PAGE_1_LINK_NEXT);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(1, PAGE_1_LINK_NEXT, expect.any(AbortSignal));
     });
     expect(await screen.findByText("Pekka Pelaaja")).toBeInTheDocument();
     expect(screen.queryByText("Matti Meikäläinen")).not.toBeInTheDocument();
@@ -124,7 +127,7 @@ describe("AllBookingsPage", () => {
     await user.click(prevButton);
 
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(2, PAGE_2_LINK_PREV);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(2, PAGE_2_LINK_PREV, expect.any(AbortSignal));
     });
     expect(await screen.findByText("Matti Meikäläinen")).toBeInTheDocument();
     expect(prevButton).toBeDisabled();
@@ -156,6 +159,7 @@ describe("AllBookingsPage", () => {
           limit: 50,
           sort_desc: true,
         }),
+        expect.any(AbortSignal),
       );
     });
 
@@ -168,6 +172,7 @@ describe("AllBookingsPage", () => {
           limit: 50,
           sort_desc: false,
         }),
+        expect.any(AbortSignal),
       );
     });
   });

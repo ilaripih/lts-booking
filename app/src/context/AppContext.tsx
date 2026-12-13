@@ -4,8 +4,6 @@ import { useTranslation } from "react-i18next";
 import { api, getLogoUrl } from "../api/client";
 import {
   clearUserScopedQueries,
-  patchSettingsCache,
-  sessionQueryOptions,
   useCourtsQuery,
   useSessionQuery,
   useSettingsQuery,
@@ -42,11 +40,6 @@ export interface AppContextValue {
   courtsLoading: boolean;
   customization: SystemCustomization;
   setUser: (user: SessionUser | null) => void;
-  setCustomization: (customization: SystemCustomization) => void;
-  setPublicCalendar: (publicCalendar: boolean) => void;
-  refreshSession: () => Promise<void>;
-  refreshCourts: () => Promise<void>;
-  refreshCustomization: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -119,50 +112,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
-  const setCustomization = useCallback(
-    (nextCustomization: SystemCustomization) => {
-      patchSettingsCache(queryClient, {
-        system_name: nextCustomization.system_name,
-        primary_color: nextCustomization.primary_color,
-        secondary_color: nextCustomization.secondary_color,
-        logo_version: nextCustomization.logo_version,
-      });
-    },
-    [queryClient],
-  );
-
-  const setPublicCalendar = useCallback(
-    (nextPublicCalendar: boolean) => {
-      patchSettingsCache(queryClient, { public_calendar: nextPublicCalendar });
-      if (!nextPublicCalendar && !queryClient.getQueryData<SessionUser | null>(queryKeys.session)) {
-        queryClient.removeQueries({ queryKey: queryKeys.courts });
-      }
-    },
-    [queryClient],
-  );
-
-  const refreshSession = useCallback(async () => {
-    try {
-      const sessionUser = await queryClient.fetchQuery({
-        ...sessionQueryOptions(),
-        staleTime: 0,
-      });
-      if (!sessionUser) {
-        clearUserScopedQueries(queryClient);
-      }
-    } catch {
-      clearUserScopedQueries(queryClient);
-    }
-  }, [queryClient]);
-
-  const refreshCourts = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.courts });
-  }, [queryClient]);
-
-  const refreshCustomization = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.settings });
-  }, [queryClient]);
-
   const logout = useCallback(async () => {
     if (logoutPromiseRef.current) {
       return logoutPromiseRef.current;
@@ -216,11 +165,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         courtsLoading,
         customization,
         setUser,
-        setCustomization,
-        setPublicCalendar,
-        refreshSession,
-        refreshCourts,
-        refreshCustomization,
         logout,
       }}
     >

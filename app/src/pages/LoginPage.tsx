@@ -19,7 +19,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate, useLocation } from "react-router";
-import { api, getErrorCode, getLogoUrl, isTwoFactorChallenge } from "../api/client";
+import { getErrorCode, getLogoUrl, isTwoFactorChallenge } from "../api/client";
+import { useLoginMutation, useLoginTwoFactorMutation } from "../api/queries/auth";
 import { clearUserScopedQueries, useSettingsQuery } from "../api/queries/core";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
@@ -107,6 +108,8 @@ export function LoginPage() {
   const location = useLocation();
   const queryClient = useQueryClient();
   const settingsQuery = useSettingsQuery();
+  const loginMutation = useLoginMutation();
+  const loginTwoFactorMutation = useLoginTwoFactorMutation();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -116,11 +119,11 @@ export function LoginPage() {
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [error, setError] = useState("");
   const [dismissedNotice, setDismissedNotice] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [postLoginTarget, setPostLoginTarget] = useState<{ path: string; state?: unknown } | null>(
     null,
   );
 
+  const submitting = loginMutation.isPending || loginTwoFactorMutation.isPending;
   const openRegistration = settingsQuery.data?.open_registration ?? false;
   const accountClosedNotice =
     !dismissedNotice &&
@@ -223,10 +226,9 @@ export function LoginPage() {
       return;
     }
 
-    setSubmitting(true);
     setError("");
     try {
-      const result = await api.login(trimmedUser, password);
+      const result = await loginMutation.mutateAsync({ username: trimmedUser, password });
       if (isTwoFactorChallenge(result)) {
         const challenge: StoredTwoFactorChallenge = {
           challengeToken: result.challenge_token,
@@ -242,8 +244,6 @@ export function LoginPage() {
       handleSuccess(result);
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -262,14 +262,13 @@ export function LoginPage() {
       return;
     }
 
-    setSubmitting(true);
     setError("");
     try {
-      const loggedInUser = await api.loginTwoFactor(
-        pendingChallenge.challengeToken,
-        trimmedCode,
-        pendingChallenge.useRecoveryCode,
-      );
+      const loggedInUser = await loginTwoFactorMutation.mutateAsync({
+        challengeToken: pendingChallenge.challengeToken,
+        code: trimmedCode,
+        useRecoveryCode: pendingChallenge.useRecoveryCode,
+      });
       handleSuccess(loggedInUser);
     } catch (err) {
       const code = getErrorCode(err);
@@ -278,8 +277,6 @@ export function LoginPage() {
       } else {
         setError(code);
       }
-    } finally {
-      setSubmitting(false);
     }
   }
 

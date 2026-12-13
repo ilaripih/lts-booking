@@ -88,20 +88,26 @@ describe("MyBookingsPage", () => {
     expect(await screen.findByText("Juniorivalmennus")).toBeInTheDocument();
     expect(screen.getByText("Turnaus")).toBeInTheDocument();
 
-    expect(getPageSpy).toHaveBeenCalledWith({
-      my_bookings: true,
-      booking_type: "weekly",
-      exclude_children: true,
-      sort_desc: true,
-      limit: 25,
-    });
-    expect(getPageSpy).toHaveBeenCalledWith({
-      my_bookings: true,
-      booking_type: "one-off",
-      exclude_children: true,
-      sort_desc: true,
-      limit: 25,
-    });
+    expect(getPageSpy).toHaveBeenCalledWith(
+      {
+        my_bookings: true,
+        booking_type: "weekly",
+        exclude_children: true,
+        sort_desc: true,
+        limit: 25,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(getPageSpy).toHaveBeenCalledWith(
+      {
+        my_bookings: true,
+        booking_type: "one-off",
+        exclude_children: true,
+        sort_desc: true,
+        limit: 25,
+      },
+      expect.any(AbortSignal),
+    );
 
     // Cancel the weekly booking (even though its first begin date is in the past).
     const cancelButtons = screen.getAllByRole("button", { name: "Peruuta" });
@@ -112,7 +118,7 @@ describe("MyBookingsPage", () => {
     await user.click(within(dialog).getByRole("button", { name: "Peruuta varaus" }));
 
     await waitFor(() => {
-      expect(cancelSpy).toHaveBeenCalledWith("weekly-1");
+      expect(cancelSpy).toHaveBeenCalledWith("weekly-1", undefined);
     });
     await waitFor(() => {
       expect(screen.queryByText("Juniorivalmennus")).not.toBeInTheDocument();
@@ -170,13 +176,13 @@ describe("MyBookingsPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(1, nextLink);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(1, nextLink, expect.any(AbortSignal));
     });
     expect(await screen.findByText("26–26 / 26")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Mene edelliselle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(2, prevLink);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(2, prevLink, expect.any(AbortSignal));
     });
     expect(await screen.findByText("1–25 / yli 25")).toBeInTheDocument();
   });

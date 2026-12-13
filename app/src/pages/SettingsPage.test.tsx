@@ -92,11 +92,6 @@ function StatefulSessionHarness({ initialUser }: { initialUser: SessionUser }) {
     courtsLoading: false,
     customization: DEFAULT_CUSTOMIZATION,
     setUser,
-    setCustomization: vi.fn(),
-    setPublicCalendar: vi.fn(),
-    refreshSession: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
-    refreshCourts: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
-    refreshCustomization: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     logout: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   };
 
@@ -254,5 +249,39 @@ describe("SettingsPage", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Ei riittäviä oikeuksia");
     expect(screen.queryByRole("button", { name: "Tallenna" })).not.toBeInTheDocument();
+  });
+
+  it("preserves unsaved local edits when userDetails refetches in the background", async () => {
+    vi.spyOn(api, "getUserDetails")
+      .mockResolvedValueOnce(MATTI_USER)
+      .mockResolvedValueOnce({
+        ...MATTI_USER,
+        name: "Palvelimen Nimi",
+        phone_number: "040 999 9999",
+      });
+    vi.spyOn(api, "getSettings").mockResolvedValue(SETTINGS_WITH_DEPENDENCY);
+
+    const user = userEvent.setup();
+    const { queryClient } = renderWithProviders(
+      <Routes>
+        <Route path="/settings/:username" element={<SettingsPage />} />
+      </Routes>,
+      {
+        initialEntries: ["/settings/matti"],
+        appContext: { user: ADMIN_SESSION, isAdmin: true },
+      },
+    );
+
+    const nameInput = await screen.findByLabelText(/^Nimi/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, "Oma Muokkaus");
+
+    await queryClient.invalidateQueries({ queryKey: queryKeys.userDetails.detail("matti") });
+
+    // Unedited field picks up refreshed server value; edited draft stays intact.
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Puhelinnumero/i)).toHaveValue("040 999 9999");
+    });
+    expect(nameInput).toHaveValue("Oma Muokkaus");
   });
 });

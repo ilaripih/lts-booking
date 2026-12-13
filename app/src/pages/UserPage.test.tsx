@@ -110,12 +110,15 @@ describe("UserPage", () => {
 
     expect(await screen.findByText("LTS-101")).toBeInTheDocument();
     await waitFor(() => {
-      expect(getPageSpy).toHaveBeenCalledWith({
-        username: "matti",
-        exclude_children: true,
-        sort_desc: true,
-        limit: 25,
-      });
+      expect(getPageSpy).toHaveBeenCalledWith(
+        {
+          username: "matti",
+          exclude_children: true,
+          sort_desc: true,
+          limit: 25,
+        },
+        expect.any(AbortSignal),
+      );
     });
 
     expect(await screen.findByText("MobilePay")).toBeInTheDocument();
@@ -123,14 +126,14 @@ describe("UserPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Mene seuraavalle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(1, nextLink);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(1, nextLink, expect.any(AbortSignal));
     });
     expect(await screen.findByText("käteinen")).toBeInTheDocument();
     expect(screen.getByText("26–26 / 26")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Mene edelliselle sivulle" }));
     await waitFor(() => {
-      expect(getLinkSpy).toHaveBeenNthCalledWith(2, prevLink);
+      expect(getLinkSpy).toHaveBeenNthCalledWith(2, prevLink, expect.any(AbortSignal));
     });
     expect(await screen.findByText("MobilePay")).toBeInTheDocument();
   });
@@ -236,7 +239,11 @@ describe("UserPage", () => {
   });
 
   it("allows owners to promote users to admin and demote admins back to regular users", async () => {
-    vi.spyOn(api, "getUser").mockResolvedValue(USER_MATTI);
+    let currentLevel: "user" | "admin" = "user";
+    vi.spyOn(api, "getUser").mockImplementation(async () => ({
+      ...USER_MATTI,
+      level: currentLevel,
+    }));
     vi.spyOn(api, "getBookingsPage").mockResolvedValue({
       bookings: [],
       limit: 25,
@@ -244,7 +251,11 @@ describe("UserPage", () => {
       has_prev: false,
       links: {},
     });
-    const updateLevelSpy = vi.spyOn(api, "updateUserLevel").mockResolvedValue(undefined);
+    const updateLevelSpy = vi
+      .spyOn(api, "updateUserLevel")
+      .mockImplementation(async (_u, level) => {
+        currentLevel = level;
+      });
 
     const user = userEvent.setup();
     renderWithProviders(
@@ -320,7 +331,11 @@ describe("UserPage", () => {
   });
 
   it("displays 2FA status and lets admins reset a user's 2FA after password confirmation", async () => {
-    vi.spyOn(api, "getUser").mockResolvedValue({ ...USER_MATTI, two_factor_enabled: true });
+    let twoFactorEnabled = true;
+    vi.spyOn(api, "getUser").mockImplementation(async () => ({
+      ...USER_MATTI,
+      two_factor_enabled: twoFactorEnabled,
+    }));
     vi.spyOn(api, "getBookingsPage").mockResolvedValue({
       bookings: [],
       limit: 25,
@@ -328,7 +343,9 @@ describe("UserPage", () => {
       has_prev: false,
       links: {},
     });
-    const resetSpy = vi.spyOn(api, "adminResetTwoFactor").mockResolvedValue(undefined);
+    const resetSpy = vi.spyOn(api, "adminResetTwoFactor").mockImplementation(async () => {
+      twoFactorEnabled = false;
+    });
     const user = userEvent.setup();
 
     renderWithProviders(

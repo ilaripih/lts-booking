@@ -19,13 +19,15 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
 import { useSaveCourtMutation, useSettingsQuery } from "../api/queries/core";
+import { useCourtQuery } from "../api/queries/courts";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
+import type { Court } from "../types/api";
 import { intToTime, parseTimeStr } from "../utils/dateTime";
 
 const EMPTY_GROUPS: string[] = [];
@@ -64,6 +66,25 @@ const DEFAULT_COURT_FORM: CourtFormState = {
   sunday_close: "20:00",
 };
 
+function courtToFormState(court: Court): CourtFormState {
+  return {
+    name: court.name,
+    group: court.group ?? "",
+    targets: court.targets,
+    hour_precision: court.hour_precision,
+    booking_text: court.booking_text ?? "",
+    max_booking_length: String(court.max_booking_length),
+    max_bookings: String(court.max_bookings),
+    cancellation_period: String(court.cancellation_period),
+    week_days_open: intToTime(court.week_days_open),
+    week_days_close: intToTime(court.week_days_close),
+    saturday_open: intToTime(court.saturday_open),
+    saturday_close: intToTime(court.saturday_close),
+    sunday_open: intToTime(court.sunday_open),
+    sunday_close: intToTime(court.sunday_close),
+  };
+}
+
 function parseNonNegativeInt(raw: string): number | null {
   const trimmed = raw.trim();
   if (!/^\d+$/.test(trimmed)) {
@@ -84,65 +105,27 @@ function CourtForm({ courtId }: { courtId: string }) {
   const navigate = useNavigate();
   const isNew = courtId === "new";
   const settingsQuery = useSettingsQuery();
+  const courtQuery = useCourtQuery(courtId, !isNew);
   const saveCourtMutation = useSaveCourtMutation();
 
-  const [form, setForm] = useState<CourtFormState>(DEFAULT_COURT_FORM);
-  const [loadingCourt, setLoadingCourt] = useState(!isNew);
-  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState<Partial<CourtFormState>>({});
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (isNew) {
-      return undefined;
-    }
-
-    let active = true;
-    async function load() {
-      try {
-        const court = await api.getCourt(courtId);
-        if (!active) {
-          return;
-        }
-        setForm({
-          name: court.name,
-          group: court.group ?? "",
-          targets: court.targets,
-          hour_precision: court.hour_precision,
-          booking_text: court.booking_text ?? "",
-          max_booking_length: String(court.max_booking_length),
-          max_bookings: String(court.max_bookings),
-          cancellation_period: String(court.cancellation_period),
-          week_days_open: intToTime(court.week_days_open),
-          week_days_close: intToTime(court.week_days_close),
-          saturday_open: intToTime(court.saturday_open),
-          saturday_close: intToTime(court.saturday_close),
-          sunday_open: intToTime(court.sunday_open),
-          sunday_close: intToTime(court.sunday_close),
-        });
-      } catch (err) {
-        if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoadingCourt(false);
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [courtId, isNew]);
+  const baseForm: CourtFormState =
+    !isNew && courtQuery.data ? courtToFormState(courtQuery.data) : DEFAULT_COURT_FORM;
+  const form: CourtFormState = { ...baseForm, ...draft };
 
   const groups = settingsQuery.data?.groups ?? EMPTY_GROUPS;
-  const loading = loadingCourt || settingsQuery.isPending;
-  const displayedError = error || (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
+  const loading = (!isNew && courtQuery.isPending) || settingsQuery.isPending;
+  const saving = saveCourtMutation.isPending;
+  const displayedError =
+    error ||
+    (!isNew && courtQuery.error ? getErrorCode(courtQuery.error) : "") ||
+    (settingsQuery.error ? getErrorCode(settingsQuery.error) : "");
   const otherCourts = courts.filter((c) => c._id !== courtId);
 
   function setField<K extends keyof CourtFormState>(key: K, value: CourtFormState[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setDraft((prev) => ({ ...prev, [key]: value }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -182,7 +165,6 @@ function CourtForm({ courtId }: { courtId: string }) {
       return;
     }
 
-    setSaving(true);
     try {
       await saveCourtMutation.mutateAsync({
         _id: courtId,
@@ -204,8 +186,6 @@ function CourtForm({ courtId }: { courtId: string }) {
       void navigate("/courts");
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
     }
   }
 

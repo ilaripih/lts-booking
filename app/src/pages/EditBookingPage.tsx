@@ -20,14 +20,19 @@ import {
 import { useTheme } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { Dayjs } from "dayjs";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router";
-import { api, getErrorCode } from "../api/client";
+import { getErrorCode } from "../api/client";
+import {
+  useBookingQuery,
+  useCancelBookingMutation,
+  useSetBookingPaymentMutation,
+} from "../api/queries/bookings";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
 import { translateError, translatePaymentType, type TranslationKey } from "../i18n";
-import type { Booking, PaymentType } from "../types/api";
+import type { PaymentType } from "../types/api";
 import { buildCalendarUrl, getReturnTo } from "../utils/calendarNavigation";
 import {
   formatBookingTimes,
@@ -81,62 +86,40 @@ function DetailRow({
 }
 
 export function EditBookingPage() {
+  const params = useParams<{ bookingId: string }>();
+  const bookingId = params.bookingId ?? "";
+  return <EditBookingContent key={bookingId} bookingId={bookingId} />;
+}
+
+function EditBookingContent({ bookingId }: { bookingId: string }) {
   const { courts, isAdmin } = useApp();
   const { t } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const location = useLocation();
   const navigate = useNavigate();
-  const params = useParams<{ bookingId: string }>();
-  const bookingId = params.bookingId ?? "";
 
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [paymentType, setPaymentType] = useState<string>("not_paid");
-  const [expiresAtStr, setExpiresAtStr] = useState<string>("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [nowMs] = useState<number>(() => Date.now());
+  const [draftPaymentType, setDraftPaymentType] = useState<string | null>(null);
+  const [draftExpiresAtStr, setDraftExpiresAtStr] = useState<string | null>(null);
   const [deleted, setDeleted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
 
-  useEffect(() => {
-    if (!bookingId) {
-      return undefined;
-    }
+  const bookingQuery = useBookingQuery(bookingId, Boolean(bookingId) && !deleted);
+  const setBookingPaymentMutation = useSetBookingPaymentMutation();
+  const cancelBookingMutation = useCancelBookingMutation();
 
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError("");
-      setSuccess("");
-      setDeleted(false);
-      try {
-        const data = await api.getBooking(bookingId);
-        if (active) {
-          setBooking(data);
-          setNowMs(Date.now());
-          setPaymentType(data.payment_type || "not_paid");
-          setExpiresAtStr(formatIsoToPickerDate(data.expires_at));
-        }
-      } catch (err) {
-        if (active) {
-          setError(getErrorCode(err));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [bookingId]);
+  const booking = bookingQuery.data ?? null;
+  const loading = Boolean(bookingId) && bookingQuery.isPending;
+  const saving = setBookingPaymentMutation.isPending;
+  const deleting = cancelBookingMutation.isPending;
+  const paymentType = draftPaymentType ?? (booking?.payment_type || "not_paid");
+  const expiresAtStr =
+    draftExpiresAtStr ?? (booking ? formatIsoToPickerDate(booking.expires_at) : "");
+  const displayedError =
+    actionError || (bookingQuery.error ? getErrorCode(bookingQuery.error) : "");
 
   const court = booking ? courts.find((c) => c._id === booking.court_id) : undefined;
   const courtName = court?.name ?? "?";
@@ -160,24 +143,19 @@ export function EditBookingPage() {
     if (!booking) {
       return;
     }
-    setSaving(true);
-    setError("");
+    setActionError("");
     setSuccess("");
     try {
-      await api.setBookingPayment({
+      await setBookingPaymentMutation.mutateAsync({
         _id: booking._id,
         payment_type: paymentType,
         expires_at: expiresAtStr,
       });
-      const refreshed = await api.getBooking(booking._id);
-      setBooking(refreshed);
-      setPaymentType(refreshed.payment_type || "not_paid");
-      setExpiresAtStr(formatIsoToPickerDate(refreshed.expires_at));
+      setDraftPaymentType(null);
+      setDraftExpiresAtStr(null);
       setSuccess("booking.bookingInfoSuccess");
     } catch (err) {
-      setError(getErrorCode(err));
-    } finally {
-      setSaving(false);
+      setActionError(getErrorCode(err));
     }
   }
 
@@ -185,29 +163,26 @@ export function EditBookingPage() {
     if (!booking) {
       return;
     }
-    setDeleting(true);
-    setError("");
+    setActionError("");
     setSuccess("");
     try {
-      await api.cancelBooking(booking._id);
+      await cancelBookingMutation.mutateAsync({ id: booking._id });
       setDeleted(true);
       setConfirmOpen(false);
       setSuccess("booking.bookingDeletionSuccess");
     } catch (err) {
-      setError(getErrorCode(err));
+      setActionError(getErrorCode(err));
       setConfirmOpen(false);
-    } finally {
-      setDeleting(false);
     }
   }
 
   function handleExpiresChange(value: Dayjs | null) {
     if (!value) {
-      setExpiresAtStr("");
+      setDraftExpiresAtStr("");
       return;
     }
     if (value.isValid()) {
-      setExpiresAtStr(formatDateStr(value));
+      setDraftExpiresAtStr(formatDateStr(value));
     }
   }
 
@@ -233,9 +208,9 @@ export function EditBookingPage() {
           {t("booking.bookingInfo")}
         </Typography>
 
-        {error && (
+        {displayedError && (
           <Alert severity="error" sx={{ mb: 2.5 }}>
-            {translateError(t, error)}
+            {translateError(t, displayedError)}
           </Alert>
         )}
         {success && (
@@ -331,7 +306,7 @@ export function EditBookingPage() {
                   row={!isMobile}
                   aria-labelledby="booking-payment-type-label"
                   value={paymentType}
-                  onChange={(e) => setPaymentType(e.target.value)}
+                  onChange={(e) => setDraftPaymentType(e.target.value)}
                 >
                   {PAYMENT_OPTIONS.map((opt) => (
                     <FormControlLabel

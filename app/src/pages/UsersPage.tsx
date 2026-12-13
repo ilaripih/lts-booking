@@ -30,6 +30,8 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useSettingsQuery, useUpdateSettingsMutation } from "../api/queries/core";
+import { useUpdateUserDisabledMutation } from "../api/queries/users";
+import { queryKeys } from "../api/queryKeys";
 import { AdminResetTwoFactorDialog } from "../components/AdminResetTwoFactorDialog";
 import {
   RESPONSIVE_DATAGRID_CARD_HEIGHT,
@@ -58,9 +60,13 @@ function toCursorPage(resp: UsersPageResponse): CursorPage<User> {
   };
 }
 
-async function fetchUsersPageLink(link: string): Promise<CursorPage<User>> {
-  const data = await api.getUsersPageLink(link);
+async function fetchUsersPageLink(link: string, signal?: AbortSignal): Promise<CursorPage<User>> {
+  const data = await api.getUsersPageLink(link, signal);
   return toCursorPage(data);
+}
+
+function identityMapRows(users: User[]): User[] {
+  return users;
 }
 
 function resolveUserSortField(field: string | undefined): UserSortField {
@@ -77,17 +83,15 @@ export function UsersPage() {
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const settingsQuery = useSettingsQuery();
   const updateSettingsMutation = useUpdateSettingsMutation();
+  const updateUserDisabledMutation = useUpdateUserDisabledMutation();
   const [optimisticOpenRegistration, setOptimisticOpenRegistration] = useState<boolean | null>(
     null,
   );
   const [disabledUsersVisible, setDisabledUsersVisible] = useState(true);
   const [searchInput, setSearchInput] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
-  const [disabledOverrides, setDisabledOverrides] = useState<Record<string, boolean>>({});
-  const [twoFactorOverrides, setTwoFactorOverrides] = useState<Record<string, boolean>>({});
   const [resetTwoFactorUser, setResetTwoFactorUser] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState("");
-  const [usersReloadToken, setUsersReloadToken] = useState(0);
   const [actionError, setActionError] = useState("");
   const [gridError, setGridError] = useState("");
 
@@ -123,21 +127,15 @@ export function UsersPage() {
     setActionError("");
     setActionSuccess("");
     const disabled = !enabled;
-    setDisabledOverrides((prev) => ({ ...prev, [username]: disabled }));
     try {
-      await api.updateUserDisabled(username, disabled);
-      if (!disabledUsersVisible && disabled) {
-        setUsersReloadToken((prev) => prev + 1);
-      }
+      await updateUserDisabledMutation.mutateAsync({ username, disabled });
     } catch (err) {
-      setDisabledOverrides((prev) => ({ ...prev, [username]: !disabled }));
       setActionError(getErrorCode(err));
     }
   }
 
   function handleResetTwoFactorSuccess(username: string) {
     setResetTwoFactorUser(null);
-    setTwoFactorOverrides((prev) => ({ ...prev, [username]: false }));
     setActionError("");
     setActionSuccess(t("twoFactor.adminResetSuccess", { username }));
   }
@@ -147,31 +145,19 @@ export function UsersPage() {
     setSearchFilter("");
   }
 
-  async function fetchFirstPage(limit: number, sortModel: GridSortModel) {
+  async function fetchFirstPage(limit: number, sortModel: GridSortModel, signal?: AbortSignal) {
     const primarySort = sortModel[0];
-    const data = await api.getUsersPage({
-      limit,
-      include_disabled: disabledUsersVisible,
-      ...(searchFilter ? { search: searchFilter } : {}),
-      sort_by: resolveUserSortField(primarySort?.field),
-      sort_desc: primarySort?.sort === "desc",
-    });
+    const data = await api.getUsersPage(
+      {
+        limit,
+        include_disabled: disabledUsersVisible,
+        ...(searchFilter ? { search: searchFilter } : {}),
+        sort_by: resolveUserSortField(primarySort?.field),
+        sort_desc: primarySort?.sort === "desc",
+      },
+      signal,
+    );
     return toCursorPage(data);
-  }
-
-  function mapRows(users: User[]): User[] {
-    return users.map((user) => {
-      const disabledOverride = disabledOverrides[user.username];
-      const twoFactorOverride = twoFactorOverrides[user.username];
-      if (disabledOverride === undefined && twoFactorOverride === undefined) {
-        return user;
-      }
-      return {
-        ...user,
-        ...(disabledOverride !== undefined ? { disabled: disabledOverride } : {}),
-        ...(twoFactorOverride !== undefined ? { two_factor_enabled: twoFactorOverride } : {}),
-      };
-    });
   }
 
   const columns: GridColDef<User>[] = [
@@ -442,18 +428,14 @@ export function UsersPage() {
             columns={columns}
             getRowId={(row) => row.username}
             queryKey={`${disabledUsersVisible ? "all" : "enabled"}|${searchFilter}`}
-            reloadToken={usersReloadToken}
+            getQueryKey={queryKeys.usersPage.page}
             fetchFirstPage={fetchFirstPage}
             fetchPageLink={fetchUsersPageLink}
-            mapRows={mapRows}
+            mapRows={identityMapRows}
             defaultSortModel={DEFAULT_USER_SORT_MODEL}
             sortingOrder={USER_SORTING_ORDER}
             noRowsLabel={searchFilter ? t("user.noMatchingUsers") : undefined}
             onError={setGridError}
-            onPageLoaded={() => {
-              setDisabledOverrides({});
-              setTwoFactorOverrides({});
-            }}
           />
         </Box>
 

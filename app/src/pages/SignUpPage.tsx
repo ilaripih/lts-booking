@@ -16,8 +16,9 @@ import {
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Navigate } from "react-router";
-import { api, getErrorCode, getLogoUrl } from "../api/client";
+import { getErrorCode, getLogoUrl } from "../api/client";
 import { useSettingsQuery } from "../api/queries/core";
+import { useSignupMutation } from "../api/queries/users";
 import { useApp } from "../context/AppContext";
 import { normalizeLanguage, translateError } from "../i18n";
 import { isValidEmail } from "../utils/password";
@@ -26,13 +27,14 @@ export function SignUpPage() {
   const { user, sessionLoading, customization } = useApp();
   const { t, i18n } = useTranslation();
   const settingsQuery = useSettingsQuery();
+  const signupMutation = useSignupMutation();
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [submittedEmail, setSubmittedEmail] = useState("");
-  const [submitting, setSubmitting] = useState(false);
 
+  const submitting = signupMutation.isPending;
   const openRegistration = settingsQuery.data?.open_registration ?? false;
   const logoUrl = getLogoUrl(customization.logo_version);
   const appTitle = customization.system_name || t("nav.appTitle");
@@ -68,14 +70,15 @@ export function SignUpPage() {
       return;
     }
 
-    setSubmitting(true);
     try {
-      await api.signup(trimmedUsername, trimmedEmail, normalizeLanguage(i18n.language));
+      await signupMutation.mutateAsync({
+        username: trimmedUsername,
+        email: trimmedEmail,
+        language: normalizeLanguage(i18n.language),
+      });
       setSubmittedEmail(trimmedEmail);
     } catch (err) {
       setError(getErrorCode(err));
-    } finally {
-      setSubmitting(false);
     }
   }
 
