@@ -172,4 +172,54 @@ describe("CustomizationPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Ei riittäviä oikeuksia");
     expect(ownerSwitch).toBeChecked();
   });
+
+  it("resets colors to defaults, updates live preview reactively, and preserves unsaved edits on background refetch", async () => {
+    vi.spyOn(api, "getSettings")
+      .mockResolvedValueOnce(
+        makeSettings({
+          system_name: "Vanha nimi",
+          primary_color: "#004488",
+          secondary_color: "#118844",
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeSettings({
+          system_name: "Palvelimen nimi",
+          primary_color: "#223344",
+          secondary_color: "#556677",
+        }),
+      );
+    const updateSpy = vi.spyOn(api, "updateSettings").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    const { queryClient } = renderWithProviders(<CustomizationPage />, {
+      appContext: { isAdmin: true },
+    });
+
+    const nameInput = await screen.findByLabelText("Järjestelmän nimi");
+    await user.clear(nameInput);
+    await user.type(nameInput, "Oma nimi");
+
+    // Live preview updates reactively via form.Subscribe.
+    expect(screen.getByLabelText("Esikatselu")).toHaveTextContent("Oma nimi");
+
+    // Background refetch updates untouched color fields without clobbering edited system name.
+    await queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Toissijainen väri")).toHaveValue("#556677");
+    });
+    expect(nameInput).toHaveValue("Oma nimi");
+
+    // Reset default colors populates defaults and persists empty overrides on save.
+    await user.click(screen.getByRole("button", { name: "Palauta oletusvärit" }));
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith({
+        system_name: "Oma nimi",
+        primary_color: "",
+        secondary_color: "",
+      });
+    });
+  });
 });

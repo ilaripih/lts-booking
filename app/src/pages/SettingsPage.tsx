@@ -14,17 +14,16 @@ import {
   DialogContentText,
   DialogTitle,
   Divider,
-  FormControl,
-  InputLabel,
   MenuItem,
-  Select,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
+import { revalidateLogic } from "@tanstack/react-form";
 import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { z } from "zod";
 import { getErrorCode } from "../api/client";
 import { useSettingsQuery } from "../api/queries/core";
 import {
@@ -35,45 +34,51 @@ import {
 import { RouterButton } from "../components/RouterLinks";
 import { TwoFactorSection } from "../components/TwoFactorSection";
 import { isOwnerLevel, useApp } from "../context/AppContext";
+import { syncCleanField, useAppForm, useSyncQueryForm } from "../forms";
 import { translateError, type TranslationKey } from "../i18n";
 import type { CustomField, CustomUserDetail } from "../types/api";
 
-interface StandardFormState {
+interface ProfileFormValues {
   name: string;
   email: string;
   street_address: string;
   postal_code: string;
   phone_number: string;
+  custom: CustomField[];
 }
 
-const EMPTY_FORM: StandardFormState = {
-  name: "",
-  email: "",
-  street_address: "",
-  postal_code: "",
-  phone_number: "",
-};
-
 const EMPTY_FIELDS: CustomUserDetail[] = [];
-const EMPTY_CUSTOM_VALUES: Record<string, string> = {};
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const requiredTextSchema = z
+  .string()
+  .refine((value) => value.trim().length > 0, { message: "missing_parameter" });
+
+const emailSchema = z
+  .string()
+  .refine((value) => value.trim().length > 0, { message: "missing_parameter" })
+  .refine((value) => z.email().safeParse(value.trim()).success, { message: "invalid_email" });
 
 function buildInitialCustomValues(
   fields: CustomUserDetail[],
   userCustom: CustomField[],
-): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const field of fields) {
+): CustomField[] {
+  return fields.map((field) => {
     const existing = userCustom.find((entry) => entry.name === field.name);
     if (field.type === 1) {
-      if (existing && field.options.includes(existing.value)) {
-        result[field.name] = existing.value;
-      } else {
-        result[field.name] = field.options[0] ?? "";
-      }
-    } else {
-      result[field.name] = existing?.value ?? "";
+      const value =
+        existing && field.options.includes(existing.value)
+          ? existing.value
+          : (field.options[0] ?? "");
+      return { name: field.name, value };
     }
+    return { name: field.name, value: existing?.value ?? "" };
+  });
+}
+
+function customArrayToMap(custom: readonly CustomField[]): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const entry of custom) {
+    result[entry.name] = entry.value;
   }
   return result;
 }
@@ -94,6 +99,42 @@ function isFieldVisible(
   return values[parent.name] === dep.value;
 }
 
+function createProfileFormSchema(fields: CustomUserDetail[], isAdmin: boolean) {
+  return z
+    .object({
+      name: requiredTextSchema,
+      email: emailSchema,
+      street_address: requiredTextSchema,
+      postal_code: requiredTextSchema,
+      phone_number: requiredTextSchema,
+      custom: z.array(
+        z.object({
+          name: z.string(),
+          value: z.string(),
+        }),
+      ),
+    })
+    .superRefine((data, ctx) => {
+      const customMap = customArrayToMap(data.custom);
+      fields.forEach((field, index) => {
+        if (field.restricted && !isAdmin) {
+          return;
+        }
+        if (!isFieldVisible(field, fields, customMap)) {
+          return;
+        }
+        const value = (data.custom[index]?.value ?? "").trim();
+        if (!value) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["custom", index, "value"],
+            message: "missing_parameter",
+          });
+        }
+      });
+    });
+}
+
 export function SettingsPage() {
   const { user, isAdmin } = useApp();
   const params = useParams({ from: "/settings/$username", shouldThrow: false });
@@ -103,11 +144,11 @@ export function SettingsPage() {
   }
 
   const targetUsername = params?.username ?? user?.username ?? "";
-  return <SettingsForm key={targetUsername} targetUsername={targetUsername} />;
+  return <SettingsPageContent key={targetUsername} targetUsername={targetUsername} />;
 }
 
-function SettingsForm({ targetUsername }: { targetUsername: string }) {
-  const { user, isOwner, setUser } = useApp();
+function SettingsPageContent({ targetUsername }: { targetUsername: string }) {
+  const { user, isAdmin, isOwner, setUser } = useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isOwnProfile = Boolean(user && targetUsername === user.username);
@@ -119,8 +160,6 @@ function SettingsForm({ targetUsername }: { targetUsername: string }) {
   const updateUserDataMutation = useUpdateUserDataMutation();
   const closeAccountMutation = useCloseAccountMutation();
 
-  const [standardDraft, setStandardDraft] = useState<Partial<StandardFormState>>({});
-  const [customOverrides, setCustomOverrides] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<TranslationKey | "">("");
 
@@ -141,94 +180,57 @@ function SettingsForm({ targetUsername }: { targetUsername: string }) {
   const targetLevel = userDetails?.level ?? "";
   const cannotEditOwner = !isOwnProfile && isOwnerLevel(targetLevel) && !isOwner;
 
-  const baseStandardForm: StandardFormState = userDetails
-    ? {
-        name: userDetails.name ?? "",
-        email: userDetails.email ?? "",
-        street_address: userDetails.street_address ?? "",
-        postal_code: userDetails.postal_code ?? "",
-        phone_number: userDetails.phone_number ?? "",
-      }
-    : EMPTY_FORM;
-  const formData: StandardFormState = {
-    ...baseStandardForm,
-    ...standardDraft,
+  const serverValues: ProfileFormValues = {
+    name: userDetails?.name ?? "",
+    email: userDetails?.email ?? "",
+    street_address: userDetails?.street_address ?? "",
+    postal_code: userDetails?.postal_code ?? "",
+    phone_number: userDetails?.phone_number ?? "",
+    custom: userDetails ? buildInitialCustomValues(fields, userDetails.custom) : [],
   };
 
-  const initialCustomValues = userDetails
-    ? buildInitialCustomValues(fields, userDetails.custom)
-    : EMPTY_CUSTOM_VALUES;
-  const customValues: Record<string, string> = {
-    ...initialCustomValues,
-    ...customOverrides,
-  };
-
-  const visibleFields = fields.filter((field) => isFieldVisible(field, fields, customValues));
-
-  function updateStandardField(key: keyof StandardFormState, value: string) {
-    setStandardDraft((prev) => ({ ...prev, [key]: value }));
-  }
-
-  function updateCustomField(name: string, value: string) {
-    setCustomOverrides((prev) => ({ ...prev, [name]: value }));
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleSaveProfile(values: ProfileFormValues): Promise<ProfileFormValues | null> {
     setSuccess("");
     setError("");
 
-    const trimmed: StandardFormState = {
-      name: formData.name.trim(),
-      email: formData.email.trim(),
-      street_address: formData.street_address.trim(),
-      postal_code: formData.postal_code.trim(),
-      phone_number: formData.phone_number.trim(),
+    const trimmedStandard = {
+      name: values.name.trim(),
+      email: values.email.trim(),
+      street_address: values.street_address.trim(),
+      postal_code: values.postal_code.trim(),
+      phone_number: values.phone_number.trim(),
     };
 
-    if (
-      !trimmed.name ||
-      !trimmed.email ||
-      !trimmed.street_address ||
-      !trimmed.postal_code ||
-      !trimmed.phone_number
-    ) {
-      setError("missing_parameter");
-      return;
-    }
-
-    if (!EMAIL_PATTERN.test(trimmed.email)) {
-      setError("invalid_email");
-      return;
-    }
-
+    const customMap = customArrayToMap(values.custom);
     const customPayload: CustomField[] = [];
-    for (const field of visibleFields) {
-      const value = (customValues[field.name] ?? "").trim();
-      if (!value) {
-        setError("missing_parameter");
-        return;
+    const normalizedCustom: CustomField[] = fields.map((field, index) => {
+      const value = (values.custom[index]?.value ?? "").trim();
+      if (!(field.restricted && !isAdmin) && isFieldVisible(field, fields, customMap)) {
+        customPayload.push({ name: field.name, value });
       }
-      customPayload.push({ name: field.name, value });
-    }
+      return { name: field.name, value };
+    });
 
     try {
       await updateUserDataMutation.mutateAsync({
         username: targetUsername,
-        ...trimmed,
+        ...trimmedStandard,
         ...(fields.length > 0 ? { custom: customPayload } : {}),
       });
-      setStandardDraft({});
-      setCustomOverrides({});
       if (isOwnProfile && user) {
         setUser({
           ...user,
-          ...trimmed,
+          ...trimmedStandard,
         });
       }
       setSuccess("user.userDataUpdated");
+      return {
+        ...trimmedStandard,
+        custom: normalizedCustom,
+      };
     } catch (err) {
       setError(getErrorCode(err));
+      return null;
     }
   }
 
@@ -311,105 +313,14 @@ function SettingsForm({ targetUsername }: { targetUsername: string }) {
             <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : cannotEditOwner ? null : (
-          <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
-            <Stack spacing={2.5}>
-              <TextField
-                id="name"
-                label={t("common.name")}
-                value={formData.name}
-                onChange={(e) => updateStandardField("name", e.target.value)}
-                autoComplete="name"
-                required
-                fullWidth
-                disabled={saving}
-              />
-              <TextField
-                id="email"
-                type="email"
-                label={t("common.email")}
-                value={formData.email}
-                onChange={(e) => updateStandardField("email", e.target.value)}
-                autoComplete="email"
-                required
-                fullWidth
-                disabled={saving}
-              />
-              <TextField
-                id="street_address"
-                label={t("user.streetAddress")}
-                value={formData.street_address}
-                onChange={(e) => updateStandardField("street_address", e.target.value)}
-                autoComplete="street-address"
-                required
-                fullWidth
-                disabled={saving}
-              />
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <TextField
-                  id="postal_code"
-                  label={t("user.postalCode")}
-                  value={formData.postal_code}
-                  onChange={(e) => updateStandardField("postal_code", e.target.value)}
-                  autoComplete="postal-code"
-                  required
-                  fullWidth
-                  disabled={saving}
-                />
-                <TextField
-                  id="phone_number"
-                  type="tel"
-                  label={t("user.phoneNumber")}
-                  value={formData.phone_number}
-                  onChange={(e) => updateStandardField("phone_number", e.target.value)}
-                  autoComplete="tel"
-                  required
-                  fullWidth
-                  disabled={saving}
-                />
-              </Stack>
-
-              {visibleFields.map((field) =>
-                field.type === 1 ? (
-                  <FormControl key={field.name} fullWidth required disabled={saving}>
-                    <InputLabel id={`custom-label-${field.name}`}>{field.name}</InputLabel>
-                    <Select
-                      labelId={`custom-label-${field.name}`}
-                      label={field.name}
-                      value={customValues[field.name] ?? ""}
-                      onChange={(e) => updateCustomField(field.name, e.target.value)}
-                    >
-                      {field.options.map((option) => (
-                        <MenuItem key={option} value={option}>
-                          {option}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                ) : (
-                  <TextField
-                    key={field.name}
-                    label={field.name}
-                    value={customValues[field.name] ?? ""}
-                    onChange={(e) => updateCustomField(field.name, e.target.value)}
-                    required
-                    fullWidth
-                    disabled={saving}
-                  />
-                ),
-              )}
-
-              <Box sx={{ pt: 1 }}>
-                <Button
-                  type="submit"
-                  variant="contained"
-                  startIcon={<SaveIcon aria-hidden="true" />}
-                  disabled={saving || closing}
-                >
-                  {t("common.save")}
-                </Button>
-              </Box>
-            </Stack>
-          </Box>
+          <ProfileEditorForm
+            serverValues={serverValues}
+            fields={fields}
+            isAdmin={isAdmin}
+            saving={saving}
+            closing={closing}
+            onSave={handleSaveProfile}
+          />
         )}
 
         {!loading && isOwnProfile && (
@@ -480,5 +391,212 @@ function SettingsForm({ targetUsername }: { targetUsername: string }) {
         </Dialog>
       </CardContent>
     </Card>
+  );
+}
+
+interface ProfileEditorFormProps {
+  serverValues: ProfileFormValues;
+  fields: CustomUserDetail[];
+  isAdmin: boolean;
+  saving: boolean;
+  closing: boolean;
+  onSave: (values: ProfileFormValues) => Promise<ProfileFormValues | null>;
+}
+
+function ProfileEditorForm({
+  serverValues,
+  fields,
+  isAdmin,
+  saving,
+  closing,
+  onSave,
+}: ProfileEditorFormProps) {
+  const { t } = useTranslation();
+  const profileSchema = createProfileFormSchema(fields, isAdmin);
+
+  const form = useAppForm({
+    defaultValues: serverValues,
+    validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
+    validators: {
+      onDynamic: profileSchema,
+    },
+    onSubmit: async ({ value }) => {
+      const saved = await onSave(value);
+      if (saved) {
+        form.reset(saved);
+      }
+    },
+  });
+
+  useSyncQueryForm(form, serverValues, {
+    onSyncDirty: (next, prev) => {
+      syncCleanField(form, "name", next.name);
+      syncCleanField(form, "email", next.email);
+      syncCleanField(form, "street_address", next.street_address);
+      syncCleanField(form, "postal_code", next.postal_code);
+      syncCleanField(form, "phone_number", next.phone_number);
+
+      const sameCustomSchema =
+        prev.custom.length === next.custom.length &&
+        prev.custom.every((item, index) => item.name === next.custom[index]?.name);
+
+      if (sameCustomSchema) {
+        next.custom.forEach((entry, index) => {
+          syncCleanField(form, `custom[${index}].value`, entry.value);
+        });
+      } else {
+        const currentCustom = form.getFieldValue("custom");
+        const dirtyValuesByName = new Map<string, string>();
+        currentCustom.forEach((entry, index) => {
+          if (form.getFieldMeta(`custom[${index}].value`)?.isDirty) {
+            dirtyValuesByName.set(entry.name, entry.value);
+          }
+        });
+        const mergedCustom: CustomField[] = next.custom.map((entry) => ({
+          name: entry.name,
+          value: dirtyValuesByName.get(entry.name) ?? entry.value,
+        }));
+        form.setFieldValue("custom", mergedCustom, { dontUpdateMeta: true, dontValidate: true });
+      }
+    },
+  });
+
+  return (
+    <Box
+      component="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+      noValidate
+    >
+      <Stack spacing={2.5}>
+        <form.AppField name="name">
+          {(field) => (
+            <field.TextField
+              id="name"
+              label={t("common.name")}
+              autoComplete="name"
+              required
+              fullWidth
+              disabled={saving}
+            />
+          )}
+        </form.AppField>
+
+        <form.AppField name="email">
+          {(field) => (
+            <field.TextField
+              id="email"
+              type="email"
+              label={t("common.email")}
+              autoComplete="email"
+              required
+              fullWidth
+              disabled={saving}
+            />
+          )}
+        </form.AppField>
+
+        <form.AppField name="street_address">
+          {(field) => (
+            <field.TextField
+              id="street_address"
+              label={t("user.streetAddress")}
+              autoComplete="street-address"
+              required
+              fullWidth
+              disabled={saving}
+            />
+          )}
+        </form.AppField>
+
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+          <form.AppField name="postal_code">
+            {(field) => (
+              <field.TextField
+                id="postal_code"
+                label={t("user.postalCode")}
+                autoComplete="postal-code"
+                required
+                fullWidth
+                disabled={saving}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="phone_number">
+            {(field) => (
+              <field.TextField
+                id="phone_number"
+                type="tel"
+                label={t("user.phoneNumber")}
+                autoComplete="tel"
+                required
+                fullWidth
+                disabled={saving}
+              />
+            )}
+          </form.AppField>
+        </Stack>
+
+        {fields.length > 0 && (
+          <form.Subscribe selector={(state) => state.values.custom}>
+            {(customEntries) => {
+              const customMap = customArrayToMap(customEntries);
+              return fields.map((fieldDef, index) => {
+                if (!isFieldVisible(fieldDef, fields, customMap)) {
+                  return null;
+                }
+                const fieldDisabled = saving || (fieldDef.restricted && !isAdmin);
+
+                return fieldDef.type === 1 ? (
+                  <form.AppField key={fieldDef.name} name={`custom[${index}].value`}>
+                    {(field) => (
+                      <field.Select
+                        label={fieldDef.name}
+                        labelId={`custom-label-${fieldDef.name}`}
+                        required
+                        disabled={fieldDisabled}
+                        normalizeDisplayValue={(value) =>
+                          fieldDef.options.includes(value) ? value : ""
+                        }
+                      >
+                        {fieldDef.options.map((option) => (
+                          <MenuItem key={option} value={option}>
+                            {option}
+                          </MenuItem>
+                        ))}
+                      </field.Select>
+                    )}
+                  </form.AppField>
+                ) : (
+                  <form.AppField key={fieldDef.name} name={`custom[${index}].value`}>
+                    {(field) => (
+                      <field.TextField
+                        label={fieldDef.name}
+                        required
+                        fullWidth
+                        disabled={fieldDisabled}
+                      />
+                    )}
+                  </form.AppField>
+                );
+              });
+            }}
+          </form.Subscribe>
+        )}
+
+        <Box sx={{ pt: 1 }}>
+          <Button
+            type="submit"
+            variant="contained"
+            startIcon={<SaveIcon aria-hidden="true" />}
+            disabled={saving || closing}
+          >
+            {t("common.save")}
+          </Button>
+        </Box>
+      </Stack>
+    </Box>
   );
 }

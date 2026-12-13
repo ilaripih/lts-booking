@@ -145,4 +145,38 @@ describe("CourtPage", () => {
     });
     expect(nameInput).toHaveValue("Oma Kenttä");
   });
+
+  it("shows localized field-level validation errors for empty name, invalid number, and invalid HH:MM time", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ groups: ["Sisäkentät"] }));
+    const saveSpy = vi.spyOn(api, "saveCourt").mockResolvedValue({ _id: "newid123" });
+
+    const user = userEvent.setup();
+    renderWithRoutes([{ path: "/court/$courtId", element: <CourtPage /> }], {
+      initialEntries: ["/court/new"],
+      appContext: { isAdmin: true, courts: [EXISTING_COURT] },
+    });
+
+    const nameInput = await screen.findByLabelText(/Nimi/i);
+    const maxBookingsInput = screen.getByLabelText(
+      "Voimassaolevien varausten maksimimäärä per käyttäjä",
+    );
+    const weekDaysOpenInput = screen.getByLabelText("Aukiolo ma-pe – Avataan");
+
+    await user.clear(maxBookingsInput);
+    await user.type(maxBookingsInput, "-1");
+    await user.clear(weekDaysOpenInput);
+    await user.type(weekDaysOpenInput, "25:00");
+
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(nameInput).toBeInvalid();
+    });
+    expect(nameInput).toHaveAccessibleDescription("Pakollinen kenttä jäi täyttämättä");
+    expect(maxBookingsInput).toBeInvalid();
+    expect(maxBookingsInput).toHaveAccessibleDescription("Virheellinen numero");
+    expect(weekDaysOpenInput).toBeInvalid();
+    expect(weekDaysOpenInput).toHaveAccessibleDescription("Virheellinen kellonaika (muoto HH:MM)");
+    expect(saveSpy).not.toHaveBeenCalled();
+  });
 });

@@ -247,4 +247,91 @@ describe("SettingsPage", () => {
     });
     expect(nameInput).toHaveValue("Oma Muokkaus");
   });
+
+  it("shows localized field-level Zod validation errors for invalid email and empty visible custom field", async () => {
+    vi.spyOn(api, "getUserDetails").mockResolvedValue(MATTI_USER);
+    vi.spyOn(api, "getSettings").mockResolvedValue(SETTINGS_WITH_DEPENDENCY);
+    const updateSpy = vi.spyOn(api, "updateUserData").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithRoutes([{ path: "/settings/$username", element: <SettingsPage /> }], {
+      initialEntries: ["/settings/matti"],
+      appContext: { user: ADMIN_SESSION, isAdmin: true },
+    });
+
+    const emailInput = await screen.findByLabelText(/Sähköposti/i);
+    await user.clear(emailInput);
+    await user.type(emailInput, "not-an-email");
+
+    const memberNumberInput = screen.getByLabelText(/Jäsennumero/i);
+    await user.clear(memberNumberInput);
+
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(emailInput).toBeInvalid();
+    });
+    expect(emailInput).toHaveAccessibleDescription("Virheellinen sähköpostiosoite");
+    expect(memberNumberInput).toBeInvalid();
+    expect(memberNumberInput).toHaveAccessibleDescription("Pakollinen kenttä jäi täyttämättä");
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it("renders admin-restricted custom fields as read-only for non-admins and omits them from submission", async () => {
+    const settingsWithRestricted = makeSettings({
+      user_details: [
+        {
+          name: "Avainkoodi",
+          type: 0,
+          options: [],
+          dependency: null,
+          unique: false,
+          restricted: true,
+        },
+        {
+          name: "Jäsennumero",
+          type: 0,
+          options: [],
+          dependency: null,
+          unique: false,
+          restricted: false,
+        },
+      ],
+    });
+    vi.spyOn(api, "getUserDetails").mockResolvedValue({
+      ...MATTI_USER,
+      custom: [
+        { name: "Avainkoodi", value: "KEY-99" },
+        { name: "Jäsennumero", value: "LTS-101" },
+      ],
+    });
+    vi.spyOn(api, "getSettings").mockResolvedValue(settingsWithRestricted);
+    vi.spyOn(api, "getTwoFactorStatus").mockResolvedValue({
+      enabled: false,
+      enabled_at: null,
+      recovery_codes_remaining: 0,
+    });
+    const updateSpy = vi.spyOn(api, "updateUserData").mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithRoutes([{ path: "/settings/$username", element: <SettingsPage /> }], {
+      initialEntries: ["/settings/matti"],
+      appContext: { user: MATTI_SESSION, isAdmin: false },
+    });
+
+    const restrictedInput = await screen.findByLabelText(/Avainkoodi/i);
+    expect(restrictedInput).toBeDisabled();
+    expect(restrictedInput).toHaveValue("KEY-99");
+
+    await user.click(screen.getByRole("button", { name: "Tallenna" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          username: "matti",
+          custom: [{ name: "Jäsennumero", value: "LTS-101" }],
+        }),
+      );
+    });
+  });
 });
