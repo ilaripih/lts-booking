@@ -109,9 +109,9 @@ describe("queryClient configuration & retry policy", () => {
     expect(persistentFailureFn).toHaveBeenCalledTimes(1 + MAX_TRANSIENT_QUERY_RETRIES);
   });
 
-  it("provides isolated per-test QueryClient instances in renderWithProviders", () => {
+  it("provides isolated per-test QueryClient instances in renderWithProviders", async () => {
     const first = renderWithProviders(<QueryClientProbe />);
-    expect(screen.getByTestId("probe")).toHaveTextContent("false:0");
+    expect(await screen.findByTestId("probe")).toHaveTextContent("false:0");
     first.queryClient.setQueryData(queryKeys.session, { username: "matti" });
     first.unmount();
 

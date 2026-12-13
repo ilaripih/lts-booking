@@ -17,7 +17,6 @@ import {
   Divider,
   FormControlLabel,
   IconButton,
-  Link as MuiLink,
   List,
   ListItem,
   ListItemText,
@@ -27,9 +26,9 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { useNavigate } from "@tanstack/react-router";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useNavigate } from "react-router";
 import { getErrorCode } from "../api/client";
 import {
   useDeleteCourtMutation,
@@ -39,6 +38,7 @@ import {
 import { useCourtClosuresQuery, useDeleteCourtClosureMutation } from "../api/queries/courts";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CourtClosureDialog } from "../components/CourtClosureDialog";
+import { RouterMuiLink } from "../components/RouterLinks";
 import { useApp } from "../context/AppContext";
 import { translateError, type TranslationKey } from "../i18n";
 import type { Court, CourtClosure } from "../types/api";
@@ -247,7 +247,9 @@ export function CourtsPage() {
                   color="secondary"
                   size="small"
                   startIcon={<AddIcon aria-hidden="true" />}
-                  onClick={() => void navigate("/court/new")}
+                  onClick={() =>
+                    void navigate({ to: "/court/$courtId", params: { courtId: "new" } })
+                  }
                 >
                   {t("common.add")}
                 </Button>
@@ -287,14 +289,14 @@ export function CourtsPage() {
                             useFlexGap
                             sx={{ alignItems: "center", flexWrap: "wrap" }}
                           >
-                            <MuiLink
-                              component={RouterLink}
-                              to={`/court/${court._id}`}
+                            <RouterMuiLink
+                              to="/court/$courtId"
+                              params={{ courtId: court._id }}
                               underline="hover"
                               sx={{ fontWeight: 600, py: 0.5 }}
                             >
                               {court.name}
-                            </MuiLink>
+                            </RouterMuiLink>
                             {court.group && (
                               <Chip label={court.group} size="small" variant="outlined" />
                             )}

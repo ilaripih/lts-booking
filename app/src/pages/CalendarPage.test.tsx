@@ -1,6 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import {
@@ -11,7 +10,7 @@ import {
 } from "../api/queries/calendar";
 import { createQueryClient } from "../api/queryClient";
 import { queryKeys } from "../api/queryKeys";
-import { renderWithProviders } from "../test/renderWithProviders";
+import { renderWithProviders, renderWithRoutes } from "../test/renderWithProviders";
 import type { Booking, Court, SessionUser } from "../types/api";
 import { formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
 import { CalendarPage } from "./CalendarPage";
@@ -121,6 +120,7 @@ describe("CalendarPage", () => {
 
     const user = userEvent.setup();
     const { unmount } = renderWithProviders(<CalendarPage />, {
+      initialEntries: ["/calendar"],
       appContext: { courts: COURTS, courtsLoading: false },
     });
 
@@ -145,6 +145,7 @@ describe("CalendarPage", () => {
     // Re-mounting /calendar without ?group defaults to the user's last selected category ("Padel").
     unmount();
     renderWithProviders(<CalendarPage />, {
+      initialEntries: ["/calendar"],
       appContext: { courts: COURTS, courtsLoading: false },
     });
 
@@ -186,16 +187,11 @@ describe("CalendarPage", () => {
     });
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<CalendarPage />} />
-      </Routes>,
-      {
-        initialEntries: [`/calendar?date=${futureDate}`],
-        appContext: { courts: COURTS, courtsLoading: false, user: MEMBER_USER },
-        queryClient,
-      },
-    );
+    renderWithRoutes([{ path: "/calendar", element: <CalendarPage /> }], {
+      initialEntries: [`/calendar?date=${futureDate}`],
+      appContext: { courts: COURTS, courtsLoading: false, user: MEMBER_USER },
+      queryClient,
+    });
 
     expect(await screen.findByRole("columnheader", { name: "Kenttä 1" })).toBeInTheDocument();
 
@@ -267,11 +263,11 @@ describe("CalendarPage", () => {
     vi.spyOn(api, "getBooking").mockResolvedValue(futureBooking);
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<CalendarPage />} />
-        <Route path="/edit-booking/:bookingId" element={<EditBookingPage />} />
-      </Routes>,
+    renderWithRoutes(
+      [
+        { path: "/calendar", element: <CalendarPage /> },
+        { path: "/edit-booking/$bookingId", element: <EditBookingPage /> },
+      ],
       {
         initialEntries: [`/calendar?date=${futureDate}&group=Padel&bookCourt=c2&bookTime=660`],
         appContext: { courts: COURTS, courtsLoading: false, user: MEMBER_USER },
@@ -337,15 +333,10 @@ describe("CalendarPage", () => {
     ]);
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<CalendarPage />} />
-      </Routes>,
-      {
-        initialEntries: [`/calendar?date=${futureDate}`],
-        appContext: { courts: COURTS, courtsLoading: false },
-      },
-    );
+    renderWithRoutes([{ path: "/calendar", element: <CalendarPage /> }], {
+      initialEntries: [`/calendar?date=${futureDate}`],
+      appContext: { courts: COURTS, courtsLoading: false },
+    });
 
     // By default c1 is hidden and only Padel 1 is shown.
     expect(await screen.findByRole("columnheader", { name: "Padel 1" })).toBeInTheDocument();
@@ -374,15 +365,10 @@ describe("CalendarPage", () => {
     ]);
     vi.spyOn(api, "getBookings").mockResolvedValue([]);
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<CalendarPage />} />
-      </Routes>,
-      {
-        initialEntries: [`/calendar?date=${futureDate}`],
-        appContext: { courts: COURTS, courtsLoading: false },
-      },
-    );
+    renderWithRoutes([{ path: "/calendar", element: <CalendarPage /> }], {
+      initialEntries: [`/calendar?date=${futureDate}`],
+      appContext: { courts: COURTS, courtsLoading: false },
+    });
 
     expect(
       await screen.findByText("Kaikki kohteet ovat suljettuina tänä päivänä."),
@@ -429,16 +415,11 @@ describe("CalendarPage", () => {
     const queryClient = createQueryClient({ queries: { retry: false } });
     const user = userEvent.setup();
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<CalendarPage />} />
-      </Routes>,
-      {
-        initialEntries: [`/calendar?date=${day1}`],
-        appContext: { courts: COURTS, courtsLoading: false },
-        queryClient,
-      },
-    );
+    renderWithRoutes([{ path: "/calendar", element: <CalendarPage /> }], {
+      initialEntries: [`/calendar?date=${day1}`],
+      appContext: { courts: COURTS, courtsLoading: false },
+      queryClient,
+    });
 
     expect(await screen.findByText("Päivä 1 varaus")).toBeInTheDocument();
     expect(day1FetchCount).toBe(1);
@@ -515,16 +496,11 @@ describe("CalendarPage", () => {
     const queryClient = createQueryClient({ queries: { retry: false } });
     const user = userEvent.setup();
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<CalendarPage />} />
-      </Routes>,
-      {
-        initialEntries: [`/calendar?date=${day1}`],
-        appContext: { courts: COURTS, courtsLoading: false },
-        queryClient,
-      },
-    );
+    renderWithRoutes([{ path: "/calendar", element: <CalendarPage /> }], {
+      initialEntries: [`/calendar?date=${day1}`],
+      appContext: { courts: COURTS, courtsLoading: false },
+      queryClient,
+    });
 
     expect(await screen.findByRole("columnheader", { name: "Kenttä 1" })).toBeInTheDocument();
 
@@ -584,16 +560,11 @@ describe("CalendarPage", () => {
 
     const queryClient = createQueryClient({ queries: { retry: false } });
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/calendar" element={<CalendarPage />} />
-      </Routes>,
-      {
-        initialEntries: [`/calendar?date=${futureDate}`],
-        appContext: { courts: COURTS, courtsLoading: false },
-        queryClient,
-      },
-    );
+    renderWithRoutes([{ path: "/calendar", element: <CalendarPage /> }], {
+      initialEntries: [`/calendar?date=${futureDate}`],
+      appContext: { courts: COURTS, courtsLoading: false },
+      queryClient,
+    });
 
     async function advancePollTimers(ms: number) {
       await act(async () => {

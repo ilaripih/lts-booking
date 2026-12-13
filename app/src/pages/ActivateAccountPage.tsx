@@ -11,11 +11,12 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { useSearch } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useSearchParams } from "react-router";
 import { getErrorCode, getLogoUrl } from "../api/client";
 import { useActivateAccountMutation, useVerifyTokenQuery } from "../api/queries/auth";
+import { RouterButton } from "../components/RouterLinks";
 import { useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import {
@@ -25,8 +26,7 @@ import {
 } from "../utils/password";
 
 export function ActivateAccountPage() {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") ?? "";
+  const { token = "" } = useSearch({ from: "/activate" });
   return <ActivateAccountContent key={token} token={token} />;
 }
 
@@ -118,26 +118,25 @@ function ActivateAccountContent({ token }: { token: string }) {
           <Stack spacing={2.5}>
             <Alert severity="success">{t("auth.accountActivated")}</Alert>
             <Box>
-              <Button
-                component={RouterLink}
+              <RouterButton
                 to="/login"
                 variant="contained"
                 startIcon={<LoginIcon aria-hidden="true" />}
               >
                 {t("nav.login")}
-              </Button>
+              </RouterButton>
             </Box>
           </Stack>
         ) : effectiveTokenError ? (
           <Stack spacing={2.5}>
             <Alert severity="error">{translateError(t, effectiveTokenError)}</Alert>
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: "wrap" }}>
-              <Button component={RouterLink} to="/forgot-password" variant="contained">
+              <RouterButton to="/forgot-password" variant="contained">
                 {t("auth.requestNewLink")}
-              </Button>
-              <Button component={RouterLink} to="/login" variant="outlined">
+              </RouterButton>
+              <RouterButton to="/login" variant="outlined">
                 {t("auth.backToLogin")}
-              </Button>
+              </RouterButton>
             </Stack>
           </Stack>
         ) : (

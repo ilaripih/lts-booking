@@ -15,7 +15,6 @@ import {
   FormControlLabel,
   IconButton,
   InputAdornment,
-  Link as MuiLink,
   Stack,
   Switch,
   TextField,
@@ -27,7 +26,6 @@ import { useTheme } from "@mui/material/styles";
 import type { GridColDef, GridSortDirection, GridSortModel } from "@mui/x-data-grid";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
 import { api, getErrorCode } from "../api/client";
 import { useSettingsQuery, useUpdateSettingsMutation } from "../api/queries/core";
 import { useUpdateUserDisabledMutation } from "../api/queries/users";
@@ -39,6 +37,7 @@ import {
 } from "../components/AppShell";
 import { CursorPaginatedDataGrid } from "../components/CursorPaginatedDataGrid";
 import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
+import { RouterButton, RouterMuiLink } from "../components/RouterLinks";
 import { isOwnerLevel, useApp } from "../context/AppContext";
 import { translateError } from "../i18n";
 import type { CursorPage, User, UserSortField, UsersPageResponse } from "../types/api";
@@ -169,9 +168,13 @@ export function UsersPage() {
       sortable: true,
       renderCell: (params) => (
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          <MuiLink component={RouterLink} to={`/user/${params.row.username}`} underline="hover">
+          <RouterMuiLink
+            to="/user/$username"
+            params={{ username: params.row.username }}
+            underline="hover"
+          >
             {params.row.username}
-          </MuiLink>
+          </RouterMuiLink>
           {params.row.pending_activation && (
             <Chip
               label={t("user.statusPendingActivation")}
@@ -282,15 +285,14 @@ export function UsersPage() {
   const settingsError = settingsQuery.error ? getErrorCode(settingsQuery.error) : "";
   const displayedError = actionError || gridError || settingsError;
   const createUserButton = (
-    <Button
-      component={RouterLink}
+    <RouterButton
       to="/create-user"
       variant="contained"
       size="small"
       startIcon={<AddIcon aria-hidden="true" />}
     >
       {t("user.createUser")}
-    </Button>
+    </RouterButton>
   );
 
   return (
@@ -360,15 +362,14 @@ export function UsersPage() {
             useFlexGap
             sx={{ mb: { xs: 0, sm: 2.5 }, flexWrap: "wrap" }}
           >
-            <Button
-              component={RouterLink}
+            <RouterButton
               to="/required-user-details"
               variant="outlined"
               size="small"
               startIcon={<TuneIcon aria-hidden="true" />}
             >
               {t("user.requiredUserDetails")}
-            </Button>
+            </RouterButton>
             <Button
               component="a"
               href="/api/users_csv"

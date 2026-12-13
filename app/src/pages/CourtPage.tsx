@@ -19,9 +19,9 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
 import { getErrorCode } from "../api/client";
 import { useSaveCourtMutation, useSettingsQuery } from "../api/queries/core";
 import { useCourtQuery } from "../api/queries/courts";
@@ -94,8 +94,7 @@ function parseNonNegativeInt(raw: string): number | null {
 }
 
 export function CourtPage() {
-  const params = useParams<{ courtId: string }>();
-  const courtId = params.courtId ?? "new";
+  const { courtId } = useParams({ from: "/court/$courtId" });
   return <CourtForm key={courtId} courtId={courtId} />;
 }
 
@@ -183,7 +182,7 @@ function CourtForm({ courtId }: { courtId: string }) {
         sunday_open: sundayOpen,
         sunday_close: sundayClose,
       });
-      void navigate("/courts");
+      void navigate({ to: "/courts" });
     } catch (err) {
       setError(getErrorCode(err));
     }
@@ -440,7 +439,7 @@ function CourtForm({ courtId }: { courtId: string }) {
                   variant="text"
                   color="inherit"
                   disabled={saving}
-                  onClick={() => void navigate("/courts")}
+                  onClick={() => void navigate({ to: "/courts" })}
                 >
                   {t("common.cancel")}
                 </Button>

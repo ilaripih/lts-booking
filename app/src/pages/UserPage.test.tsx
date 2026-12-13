@@ -1,9 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { renderWithProviders } from "../test/renderWithProviders";
+import { renderWithRoutes } from "../test/renderWithProviders";
 import type { BookingsPageResponse, Court, User } from "../types/api";
 import { UserPage } from "./UserPage";
 
@@ -98,15 +97,10 @@ describe("UserPage", () => {
       .mockResolvedValueOnce(page1);
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/user/:username" element={<UserPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/user/matti"],
-        appContext: { isAdmin: true, courts: [COURT_1] },
-      },
-    );
+    renderWithRoutes([{ path: "/user/$username", element: <UserPage /> }], {
+      initialEntries: ["/user/matti"],
+      appContext: { isAdmin: true, courts: [COURT_1] },
+    });
 
     expect(await screen.findByText("LTS-101")).toBeInTheDocument();
     await waitFor(() => {
@@ -155,15 +149,10 @@ describe("UserPage", () => {
     const resendSpy = vi.spyOn(api, "resendActivation").mockResolvedValue(undefined);
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/user/:username" element={<UserPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/user/pendinguser"],
-        appContext: { isAdmin: true, courts: [COURT_1] },
-      },
-    );
+    renderWithRoutes([{ path: "/user/$username", element: <UserPage /> }], {
+      initialEntries: ["/user/pendinguser"],
+      appContext: { isAdmin: true, courts: [COURT_1] },
+    });
 
     expect(await screen.findByText("Odottaa aktivointia")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Lähetä aktivointilinkki uudelleen" }));
@@ -209,15 +198,10 @@ describe("UserPage", () => {
     const deleteSpy = vi.spyOn(api, "deleteUser").mockResolvedValue(undefined);
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/user/:username" element={<UserPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/user/matti"],
-        appContext: { isAdmin: true, courts: [COURT_1] },
-      },
-    );
+    renderWithRoutes([{ path: "/user/$username", element: <UserPage /> }], {
+      initialEntries: ["/user/matti"],
+      appContext: { isAdmin: true, courts: [COURT_1] },
+    });
 
     expect(await screen.findByText("LTS-101")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Poista käyttäjä" }));
@@ -258,15 +242,10 @@ describe("UserPage", () => {
       });
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/user/:username" element={<UserPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/user/matti"],
-        appContext: { isAdmin: true, isOwner: true, courts: [COURT_1] },
-      },
-    );
+    renderWithRoutes([{ path: "/user/$username", element: <UserPage /> }], {
+      initialEntries: ["/user/matti"],
+      appContext: { isAdmin: true, isOwner: true, courts: [COURT_1] },
+    });
 
     expect(await screen.findByText("Käyttäjä")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Ylennä pääkäyttäjäksi" }));
@@ -311,15 +290,10 @@ describe("UserPage", () => {
       links: {},
     });
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/user/:username" element={<UserPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/user/owner"],
-        appContext: { isAdmin: true, isOwner: false, courts: [COURT_1] },
-      },
-    );
+    renderWithRoutes([{ path: "/user/$username", element: <UserPage /> }], {
+      initialEntries: ["/user/owner"],
+      appContext: { isAdmin: true, isOwner: false, courts: [COURT_1] },
+    });
 
     expect(await screen.findByText("owner")).toBeInTheDocument();
     expect(screen.getAllByText("Omistaja").length).toBeGreaterThanOrEqual(1);
@@ -348,27 +322,22 @@ describe("UserPage", () => {
     });
     const user = userEvent.setup();
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/user/:username" element={<UserPage />} />
-      </Routes>,
-      {
-        initialEntries: ["/user/matti"],
-        appContext: {
-          isAdmin: true,
-          courts: [COURT_1],
-          user: {
-            username: "admin",
-            name: "Ylläpitäjä",
-            email: "admin@lts.fi",
-            street_address: "",
-            postal_code: "",
-            phone_number: "",
-            level: "admin",
-          },
+    renderWithRoutes([{ path: "/user/$username", element: <UserPage /> }], {
+      initialEntries: ["/user/matti"],
+      appContext: {
+        isAdmin: true,
+        courts: [COURT_1],
+        user: {
+          username: "admin",
+          name: "Ylläpitäjä",
+          email: "admin@lts.fi",
+          street_address: "",
+          postal_code: "",
+          phone_number: "",
+          level: "admin",
         },
       },
-    );
+    });
 
     expect(await screen.findByText("Kaksivaiheinen tunnistautuminen")).toBeInTheDocument();
     expect(screen.getByText("Käytössä")).toBeInTheDocument();

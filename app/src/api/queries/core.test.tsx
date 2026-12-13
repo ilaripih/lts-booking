@@ -1,9 +1,9 @@
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { Outlet, RouterProvider, useNavigate } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RequireAuth } from "../../components/RouteGuards";
 import { AppProvider, useApp } from "../../context/AppContext";
@@ -18,8 +18,10 @@ import { SignUpPage } from "../../pages/SignUpPage";
 import { UsersPage } from "../../pages/UsersPage";
 import {
   createTestQueryClient,
+  createTestRouter,
   makeSettings,
   renderWithProviders,
+  renderWithRoutes,
 } from "../../test/renderWithProviders";
 import type { Court, SessionUser, Settings, User } from "../../types/api";
 import { FI_LOCALE_NAME } from "../../utils/dateTime";
@@ -63,55 +65,53 @@ const SAMPLE_COURT: Court = {
   hour_precision: false,
 };
 
-function NavigationHarness() {
+function NavigationLayout() {
   const navigate = useNavigate();
   const { setUser } = useApp();
 
   return (
     <div>
       <nav aria-label="test-nav">
-        <button type="button" onClick={() => void navigate("/login")}>
+        <button type="button" onClick={() => void navigate({ to: "/login" })}>
           go-login
         </button>
-        <button type="button" onClick={() => void navigate("/signup")}>
+        <button type="button" onClick={() => void navigate({ to: "/signup" })}>
           go-signup
         </button>
-        <button type="button" onClick={() => void navigate("/help")}>
+        <button type="button" onClick={() => void navigate({ to: "/help" })}>
           go-help
         </button>
         <button type="button" onClick={() => setUser(ADMIN_SESSION)}>
           set-admin
         </button>
-        <button type="button" onClick={() => void navigate("/users")}>
+        <button type="button" onClick={() => void navigate({ to: "/users" })}>
           go-users
         </button>
-        <button type="button" onClick={() => void navigate("/courts")}>
+        <button type="button" onClick={() => void navigate({ to: "/courts" })}>
           go-courts
         </button>
-        <button type="button" onClick={() => void navigate("/court/new")}>
+        <button
+          type="button"
+          onClick={() => void navigate({ to: "/court/$courtId", params: { courtId: "new" } })}
+        >
           go-court-new
         </button>
-        <button type="button" onClick={() => void navigate("/customization")}>
+        <button type="button" onClick={() => void navigate({ to: "/customization" })}>
           go-customization
         </button>
-        <button type="button" onClick={() => void navigate("/required-user-details")}>
+        <button type="button" onClick={() => void navigate({ to: "/required-user-details" })}>
           go-required-details
         </button>
-        <button type="button" onClick={() => void navigate("/settings/admin")}>
+        <button
+          type="button"
+          onClick={() =>
+            void navigate({ to: "/settings/$username", params: { username: "admin" } })
+          }
+        >
           go-settings
         </button>
       </nav>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignUpPage />} />
-        <Route path="/help" element={<HelpPage />} />
-        <Route path="/users" element={<UsersPage />} />
-        <Route path="/courts" element={<CourtsPage />} />
-        <Route path="/court/:courtId" element={<CourtPage />} />
-        <Route path="/customization" element={<CustomizationPage />} />
-        <Route path="/required-user-details" element={<RequiredUserDetailsPage />} />
-        <Route path="/settings/:username" element={<SettingsPage />} />
-      </Routes>
+      <Outlet />
     </div>
   );
 }
@@ -186,14 +186,27 @@ describe("core queries & AppContext migration", () => {
 
     const queryClient = createTestQueryClient();
     const user = userEvent.setup();
+    const router = createTestRouter(
+      [
+        { path: "/login", element: <LoginPage /> },
+        { path: "/signup", element: <SignUpPage /> },
+        { path: "/help", element: <HelpPage /> },
+        { path: "/users", element: <UsersPage /> },
+        { path: "/courts", element: <CourtsPage /> },
+        { path: "/court/$courtId", element: <CourtPage /> },
+        { path: "/customization", element: <CustomizationPage /> },
+        { path: "/required-user-details", element: <RequiredUserDetailsPage /> },
+        { path: "/settings/$username", element: <SettingsPage /> },
+      ],
+      ["/login"],
+      NavigationLayout,
+    );
 
     render(
       <QueryClientProvider client={queryClient}>
         <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
           <AppProvider>
-            <MemoryRouter initialEntries={["/login"]}>
-              <NavigationHarness />
-            </MemoryRouter>
+            <RouterProvider router={router} />
           </AppProvider>
         </LocalizationProvider>
       </QueryClientProvider>,
@@ -526,10 +539,8 @@ describe("core queries & AppContext migration", () => {
       );
 
     const user = userEvent.setup();
-    const { queryClient } = renderWithProviders(
-      <Routes>
-        <Route path="/settings/:username" element={<SettingsPage />} />
-      </Routes>,
+    const { queryClient } = renderWithRoutes(
+      [{ path: "/settings/$username", element: <SettingsPage /> }],
       {
         initialEntries: ["/settings/admin"],
         appContext: { user: ADMIN_SESSION, isAdmin: true },
@@ -630,24 +641,26 @@ describe("core queries & AppContext migration", () => {
     const queryClient = createQueryClient({ queries: { retry: false, gcTime: Infinity } });
     queryClient.setQueryData(queryKeys.bookings.all, [{ _id: "b1" }]);
     const user = userEvent.setup();
+    const router = createTestRouter(
+      [
+        {
+          path: "/settings/$username",
+          element: (
+            <RequireAuth>
+              <SettingsPage />
+            </RequireAuth>
+          ),
+        },
+        { path: "/login", element: <LoginPage /> },
+      ],
+      ["/settings/admin"],
+    );
 
     render(
       <QueryClientProvider client={queryClient}>
         <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
           <AppProvider>
-            <MemoryRouter initialEntries={["/settings/admin"]}>
-              <Routes>
-                <Route
-                  path="/settings/:username"
-                  element={
-                    <RequireAuth>
-                      <SettingsPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route path="/login" element={<LoginPage />} />
-              </Routes>
-            </MemoryRouter>
+            <RouterProvider router={router} />
           </AppProvider>
         </LocalizationProvider>
       </QueryClientProvider>,

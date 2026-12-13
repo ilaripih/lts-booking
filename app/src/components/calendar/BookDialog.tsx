@@ -21,7 +21,6 @@ import {
 import { alpha, useTheme } from "@mui/material/styles";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
 import { getErrorCode } from "../../api/client";
 import { useBookCourtMutation } from "../../api/queries/calendar";
 import { useApp } from "../../context/AppContext";
@@ -29,6 +28,7 @@ import { translateError } from "../../i18n";
 import type { Booking, Court } from "../../types/api";
 import { computeDurationOptions } from "../../utils/calendarSchedule";
 import { formatDateFi, intToDuration, intToTime } from "../../utils/dateTime";
+import { RouterButton } from "../RouterLinks";
 import { DurationSetter } from "./DurationSetter";
 
 export interface BookDialogProps {
@@ -382,15 +382,14 @@ export function BookDialog({
                 <Button type="button" variant="outlined" onClick={onClose}>
                   {t("common.close")}
                 </Button>
-                <Button
-                  component={RouterLink}
+                <RouterButton
                   to="/login"
-                  state={{ from: loginRedirectTo }}
+                  search={{ from: loginRedirectTo }}
                   variant="contained"
                   startIcon={<LoginIcon aria-hidden="true" />}
                 >
                   {t("calendar.loginToBook")}
-                </Button>
+                </RouterButton>
               </>
             )}
           </DialogActions>

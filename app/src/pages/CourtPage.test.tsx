@@ -1,11 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { createQueryClient } from "../api/queryClient";
 import { queryKeys } from "../api/queryKeys";
-import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
+import { makeSettings, renderWithRoutes } from "../test/renderWithProviders";
 import type { Court } from "../types/api";
 import { CourtPage } from "./CourtPage";
 
@@ -38,15 +37,10 @@ describe("CourtPage", () => {
     );
     vi.spyOn(api, "getCourt").mockResolvedValue(EXISTING_COURT);
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/court/:courtId" element={<CourtPage />} />
-      </Routes>,
-      {
-        initialEntries: [`/court/${EXISTING_COURT._id}`],
-        appContext: { isAdmin: true, courts: [EXISTING_COURT] },
-      },
-    );
+    renderWithRoutes([{ path: "/court/$courtId", element: <CourtPage /> }], {
+      initialEntries: [`/court/${EXISTING_COURT._id}`],
+      appContext: { isAdmin: true, courts: [EXISTING_COURT] },
+    });
 
     const maxLengthInput = await screen.findByLabelText("Varauksen maksimikesto (tuntia)");
     const maxBookingsInput = screen.getByLabelText(
@@ -78,11 +72,11 @@ describe("CourtPage", () => {
     queryClient.setQueryData(queryKeys.courts, [EXISTING_COURT]);
 
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/court/:courtId" element={<CourtPage />} />
-        <Route path="/courts" element={<div>Courts List</div>} />
-      </Routes>,
+    renderWithRoutes(
+      [
+        { path: "/court/$courtId", element: <CourtPage /> },
+        { path: "/courts", element: <div>Courts List</div> },
+      ],
       {
         initialEntries: ["/court/new"],
         appContext: { isAdmin: true, courts: [EXISTING_COURT] },
@@ -129,10 +123,8 @@ describe("CourtPage", () => {
       });
 
     const user = userEvent.setup();
-    const { queryClient } = renderWithProviders(
-      <Routes>
-        <Route path="/court/:courtId" element={<CourtPage />} />
-      </Routes>,
+    const { queryClient } = renderWithRoutes(
+      [{ path: "/court/$courtId", element: <CourtPage /> }],
       {
         initialEntries: [`/court/${EXISTING_COURT._id}`],
         appContext: { isAdmin: true, courts: [EXISTING_COURT] },

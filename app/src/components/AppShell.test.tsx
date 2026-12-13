@@ -6,14 +6,14 @@ import { renderWithProviders } from "../test/renderWithProviders";
 import { AppShell } from "./AppShell";
 
 describe("AppShell", () => {
-  it("renders default title and tennis icon and hides Calendar link when unauthenticated and calendar is private", () => {
+  it("renders default title and tennis icon and hides Calendar link when unauthenticated and calendar is private", async () => {
     const { container } = renderWithProviders(
       <AppShell>
         <div>Content</div>
       </AppShell>,
     );
 
-    expect(screen.getByText("Ajanvaraus")).toBeInTheDocument();
+    expect(await screen.findByText("Ajanvaraus")).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(container.querySelector('[data-testid="SportsTennisIcon"]')).not.toBeNull();
     expect(screen.queryByRole("link", { name: "Kalenteri" })).not.toBeInTheDocument();
@@ -22,7 +22,7 @@ describe("AppShell", () => {
     expect(screen.queryByRole("link", { name: "Tapahtumaloki" })).not.toBeInTheDocument();
   });
 
-  it("renders custom system name, replaces drawer tennis icon with custom logo, and shows admin customization link", () => {
+  it("renders custom system name, replaces drawer tennis icon with custom logo, and shows admin customization link", async () => {
     const { container } = renderWithProviders(
       <AppShell>
         <div>Content</div>
@@ -49,7 +49,7 @@ describe("AppShell", () => {
       },
     );
 
-    expect(screen.getByText("LTS ajanvaraus")).toBeInTheDocument();
+    expect(await screen.findByText("LTS ajanvaraus")).toBeInTheDocument();
 
     const logoImgs = screen.getAllByRole("img", { name: "LTS ajanvaraus" });
     expect(logoImgs.length).toBeGreaterThan(0);
@@ -76,7 +76,7 @@ describe("AppShell", () => {
       { appContext: { publicCalendar: true } },
     );
 
-    expect(screen.getByText("Ajanvaraus")).toBeInTheDocument();
+    expect(await screen.findByText("Ajanvaraus")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Kalenteri" }).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "Kieli" }));
@@ -94,7 +94,7 @@ describe("AppShell", () => {
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("fi");
   });
 
-  it("provides skip-to-content link, main landmark, and aria-current on active nav item", () => {
+  it("provides skip-to-content link, main landmark, and aria-current on active nav item", async () => {
     renderWithProviders(
       <AppShell>
         <div>Content</div>
@@ -102,7 +102,7 @@ describe("AppShell", () => {
       { initialEntries: ["/help"], appContext: { publicCalendar: true } },
     );
 
-    const skipLink = screen.getByRole("link", { name: "Siirry sisältöön" });
+    const skipLink = await screen.findByRole("link", { name: "Siirry sisältöön" });
     expect(skipLink).toHaveAttribute("href", "#main-content");
 
     const main = screen.getByRole("main");

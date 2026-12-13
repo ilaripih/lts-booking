@@ -1,9 +1,9 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes, useLocation } from "react-router";
+import { useLocation, useSearch } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
-import { makeSettings, renderWithProviders } from "../test/renderWithProviders";
+import { makeSettings, renderWithProviders, renderWithRoutes } from "../test/renderWithProviders";
 import type { User } from "../types/api";
 import { LoginPage } from "./LoginPage";
 
@@ -25,10 +25,7 @@ function makeUser(overrides?: Partial<User>): User {
 
 function RedirectTarget() {
   const location = useLocation();
-  const returnTo =
-    typeof location.state === "object" && location.state !== null && "returnTo" in location.state
-      ? String(location.state.returnTo)
-      : "";
+  const { returnTo = "" } = useSearch({ from: "/edit-booking/$bookingId" });
   return <div data-testid="redirect-target">{`${location.pathname}|${returnTo}`}</div>;
 }
 
@@ -78,7 +75,7 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
 
-    await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
+    await user.click(await screen.findByRole("button", { name: "Kirjaudu sisään" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Pakollinen kenttä jäi täyttämättä");
   });
@@ -88,16 +85,16 @@ describe("LoginPage", () => {
     vi.spyOn(api, "login").mockResolvedValue(makeUser({ username: "pekka", email: "" }));
 
     const user = userEvent.setup();
-    const { appContext } = renderWithProviders(
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/settings/:username" element={<div>Settings Redirect Target</div>} />
-        <Route path="/calendar" element={<div>Calendar Redirect Target</div>} />
-      </Routes>,
+    const { appContext } = renderWithRoutes(
+      [
+        { path: "/login", element: <LoginPage /> },
+        { path: "/settings/$username", element: <div>Settings Redirect Target</div> },
+        { path: "/calendar", element: <div>Calendar Redirect Target</div> },
+      ],
       { initialEntries: ["/login"] },
     );
 
-    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "pekka");
+    await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "pekka");
     await user.type(screen.getByLabelText(/Salasana/i), "password123");
     await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
 
@@ -105,30 +102,25 @@ describe("LoginPage", () => {
     expect(appContext.setUser).toHaveBeenCalledWith(expect.objectContaining({ username: "pekka" }));
   });
 
-  it("preserves redirect target state after login", async () => {
+  it("preserves redirect target search params after login", async () => {
     vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ open_registration: false }));
     vi.spyOn(api, "login").mockResolvedValue(makeUser());
 
+    const returnTo = "/calendar?date=2026-12-05&group=Padel";
+    const fromTarget = `/edit-booking/b1?returnTo=${encodeURIComponent(returnTo)}`;
+
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/edit-booking/:bookingId" element={<RedirectTarget />} />
-      </Routes>,
+    renderWithRoutes(
+      [
+        { path: "/login", element: <LoginPage /> },
+        { path: "/edit-booking/$bookingId", element: <RedirectTarget /> },
+      ],
       {
-        initialEntries: [
-          {
-            pathname: "/login",
-            state: {
-              from: "/edit-booking/b1",
-              fromState: { returnTo: "/calendar?date=2026-12-05&group=Padel" },
-            },
-          },
-        ],
+        initialEntries: [`/login?from=${encodeURIComponent(fromTarget)}`],
       },
     );
 
-    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "matti");
+    await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "matti");
     await user.type(screen.getByLabelText(/Salasana/i), "password123");
     await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
 
@@ -144,7 +136,7 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
 
-    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "vanha");
+    await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "vanha");
     await user.type(screen.getByLabelText(/Salasana/i), "password123");
     await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
 
@@ -167,15 +159,15 @@ describe("LoginPage", () => {
       .mockResolvedValueOnce(makeUser({ two_factor_enabled: true }));
 
     const user = userEvent.setup();
-    const { appContext } = renderWithProviders(
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/calendar" element={<div>Calendar Redirect Target</div>} />
-      </Routes>,
+    const { appContext } = renderWithRoutes(
+      [
+        { path: "/login", element: <LoginPage /> },
+        { path: "/calendar", element: <div>Calendar Redirect Target</div> },
+      ],
       { initialEntries: ["/login"] },
     );
 
-    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "matti");
+    await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "matti");
     await user.type(screen.getByLabelText(/Salasana/i), "password1234");
     await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
 
@@ -214,7 +206,7 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
 
-    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "matti");
+    await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "matti");
     await user.type(screen.getByLabelText(/Salasana/i), "password1234");
     await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
 
@@ -241,7 +233,7 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     const firstRender = renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
 
-    await user.type(screen.getByLabelText(/Käyttäjätunnus/i), "matti");
+    await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "matti");
     await user.type(screen.getByLabelText(/Salasana/i), "password1234");
     await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
 
@@ -253,11 +245,11 @@ describe("LoginPage", () => {
     // Simulate a mobile tab reload or Vite HMR full reload by unmounting and remounting.
     firstRender.unmount();
 
-    const { appContext } = renderWithProviders(
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/calendar" element={<div>Calendar Redirect Target</div>} />
-      </Routes>,
+    const { appContext } = renderWithRoutes(
+      [
+        { path: "/login", element: <LoginPage /> },
+        { path: "/calendar", element: <div>Calendar Redirect Target</div> },
+      ],
       { initialEntries: ["/login"] },
     );
 

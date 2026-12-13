@@ -2,21 +2,10 @@ import AddIcon from "@mui/icons-material/Add";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import RepeatIcon from "@mui/icons-material/Repeat";
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Collapse,
-  Link as MuiLink,
-  Paper,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Chip, Collapse, Paper, Stack, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
 import { useApp } from "../../context/AppContext";
 import type { Court } from "../../types/api";
 import type { CalendarSchedule } from "../../utils/calendarSchedule";
@@ -26,6 +15,7 @@ import {
   intToTime,
   isRecurringBooking,
 } from "../../utils/dateTime";
+import { RouterMuiLink } from "../RouterLinks";
 
 export interface CalendarSlotFinderViewProps {
   schedule: CalendarSchedule;
@@ -349,15 +339,15 @@ export function CalendarSlotFinderView({
                                 {court.name}:
                               </Typography>
                               {booking.username ? (
-                                <MuiLink
-                                  component={RouterLink}
-                                  to={`/edit-booking/${booking._id}`}
-                                  state={{ returnTo }}
+                                <RouterMuiLink
+                                  to="/edit-booking/$bookingId"
+                                  params={{ bookingId: booking._id }}
+                                  search={returnTo !== "/calendar" ? { returnTo } : {}}
                                   underline="hover"
                                   sx={{ fontWeight: 600, fontSize: "0.78rem" }}
                                 >
                                   {bookingText}
-                                </MuiLink>
+                                </RouterMuiLink>
                               ) : (
                                 <Typography
                                   component="span"

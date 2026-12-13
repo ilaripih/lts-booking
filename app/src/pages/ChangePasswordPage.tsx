@@ -2,7 +2,7 @@ import SaveIcon from "@mui/icons-material/Save";
 import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from "@mui/material";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { getErrorCode } from "../api/client";
 import { useUpdateUserPasswordMutation } from "../api/queries/users";
 import { useApp } from "../context/AppContext";
@@ -136,9 +136,15 @@ export function ChangePasswordPage() {
                 color="inherit"
                 disabled={saving}
                 onClick={() =>
-                  void navigate(user ? `/settings/${user.username}` : "/settings", {
-                    replace: true,
-                  })
+                  void navigate(
+                    user
+                      ? {
+                          to: "/settings/$username",
+                          params: { username: user.username },
+                          replace: true,
+                        }
+                      : { to: "/settings", replace: true },
+                  )
                 }
               >
                 {t("common.cancel")}

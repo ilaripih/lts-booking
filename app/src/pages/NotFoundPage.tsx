@@ -1,6 +1,6 @@
-import { Button, Card, CardContent, Typography } from "@mui/material";
+import { Card, CardContent, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
+import { RouterButton } from "../components/RouterLinks";
 import { useApp } from "../context/AppContext";
 
 export function NotFoundPage() {
@@ -14,13 +14,9 @@ export function NotFoundPage() {
         <Typography variant="h1" sx={{ mb: 1.5 }}>
           404 – {t("notFound.pageNotFound")}
         </Typography>
-        <Button
-          component={RouterLink}
-          to={canViewCalendar ? "/calendar" : "/login"}
-          variant="contained"
-        >
+        <RouterButton to={canViewCalendar ? "/calendar" : "/login"} variant="contained">
           {canViewCalendar ? t("notFound.backToHome") : t("auth.backToLogin")}
-        </Button>
+        </RouterButton>
       </CardContent>
     </Card>
   );

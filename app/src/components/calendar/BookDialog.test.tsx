@@ -1,11 +1,11 @@
+import { useSearch } from "@tanstack/react-router";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../../api/client";
 import { createQueryClient } from "../../api/queryClient";
 import { queryKeys } from "../../api/queryKeys";
-import { renderWithProviders } from "../../test/renderWithProviders";
+import { renderWithProviders, renderWithRoutes } from "../../test/renderWithProviders";
 import type { Booking, Court, SessionUser } from "../../types/api";
 import { BookDialog } from "./BookDialog";
 
@@ -54,12 +54,7 @@ const ADMIN_USER: SessionUser = {
 };
 
 function LoginInspector() {
-  const location = useLocation();
-  const state: unknown = location.state;
-  const from =
-    typeof state === "object" && state !== null && "from" in state && typeof state.from === "string"
-      ? state.from
-      : "";
+  const { from = "" } = useSearch({ from: "/login" });
   return <div data-testid="login-from">{from}</div>;
 }
 
@@ -95,7 +90,7 @@ describe("BookDialog", () => {
       { appContext: { user: MEMBER_USER } },
     );
 
-    const dialog = screen.getByRole("dialog");
+    const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Varaa")).toBeInTheDocument();
     expect(within(dialog).getByText("Mailoja voi lainata klubitalolta.")).toBeInTheDocument();
     expect(within(dialog).getByText("10:00 – 11:00")).toBeInTheDocument();
@@ -141,7 +136,7 @@ describe("BookDialog", () => {
       { appContext: { user: MEMBER_USER } },
     );
 
-    const dialog = screen.getByRole("dialog");
+    const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Vain tasatunnein")).toBeInTheDocument();
     expect(within(dialog).queryByRole("group", { name: "Minuutit" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "30 min" })).not.toBeInTheDocument();
@@ -172,7 +167,7 @@ describe("BookDialog", () => {
       { appContext: { user: ADMIN_USER, isAdmin: true } },
     );
 
-    const dialog = screen.getByRole("dialog");
+    const dialog = await screen.findByRole("dialog");
     // Step hours from 1h -> 3h (beyond regular user's 2h limit).
     const incHours = within(dialog).getByRole("button", { name: "Lisää tunteja" });
     await user.click(incHours);
@@ -243,7 +238,7 @@ describe("BookDialog", () => {
       { appContext: { user: MEMBER_USER }, queryClient },
     );
 
-    await user.click(screen.getByRole("button", { name: "Varaa kohde" }));
+    await user.click(await screen.findByRole("button", { name: "Varaa kohde" }));
 
     await waitFor(() => {
       expect(onBooked).toHaveBeenCalledTimes(1);
@@ -280,7 +275,7 @@ describe("BookDialog", () => {
       { appContext: { user: MEMBER_USER }, queryClient },
     );
 
-    await user.click(screen.getByRole("button", { name: "Varaa kohde" }));
+    await user.click(await screen.findByRole("button", { name: "Varaa kohde" }));
 
     expect(await screen.findByText("Virhe tietokantayhteydessä")).toBeInTheDocument();
     expect(onBooked).not.toHaveBeenCalled();
@@ -289,11 +284,11 @@ describe("BookDialog", () => {
 
   it("links unauthenticated visitors to /login with calendar slot redirect parameters", async () => {
     const user = userEvent.setup();
-    renderWithProviders(
-      <Routes>
-        <Route
-          path="/calendar"
-          element={
+    renderWithRoutes(
+      [
+        {
+          path: "/calendar",
+          element: (
             <BookDialog
               open
               court={HALF_HOUR_COURT}
@@ -305,14 +300,14 @@ describe("BookDialog", () => {
               onClose={vi.fn()}
               onBooked={vi.fn()}
             />
-          }
-        />
-        <Route path="/login" element={<LoginInspector />} />
-      </Routes>,
+          ),
+        },
+        { path: "/login", element: <LoginInspector /> },
+      ],
       { initialEntries: ["/calendar"], appContext: { user: null } },
     );
 
-    await user.click(screen.getByRole("link", { name: "Kirjaudu sisään varataksesi" }));
+    await user.click(await screen.findByRole("link", { name: "Kirjaudu sisään varataksesi" }));
     expect(await screen.findByTestId("login-from")).toHaveTextContent(
       "/calendar?date=2026-12-10&group=Padel&bookCourt=c1&bookTime=600",
     );

@@ -10,7 +10,6 @@ import {
   CircularProgress,
   Divider,
   FormControlLabel,
-  Link as MuiLink,
   Radio,
   RadioGroup,
   Stack,
@@ -19,10 +18,10 @@ import {
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
+import { useCanGoBack, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import type { Dayjs } from "dayjs";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router";
 import { getErrorCode } from "../api/client";
 import {
   useBookingQuery,
@@ -30,15 +29,16 @@ import {
   useSetBookingPaymentMutation,
 } from "../api/queries/bookings";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { RouterMuiLink } from "../components/RouterLinks";
 import { useApp } from "../context/AppContext";
 import { translateError, translatePaymentType, type TranslationKey } from "../i18n";
 import type { PaymentType } from "../types/api";
-import { buildCalendarUrl, getReturnTo } from "../utils/calendarNavigation";
 import {
   formatBookingTimes,
   formatDateStr,
   formatDateTimeFi,
   formatIsoToPickerDate,
+  getHelsinkiTodayStr,
   isRecurringBooking,
   parseDateStr,
 } from "../utils/dateTime";
@@ -86,8 +86,7 @@ function DetailRow({
 }
 
 export function EditBookingPage() {
-  const params = useParams<{ bookingId: string }>();
-  const bookingId = params.bookingId ?? "";
+  const { bookingId } = useParams({ from: "/edit-booking/$bookingId" });
   return <EditBookingContent key={bookingId} bookingId={bookingId} />;
 }
 
@@ -96,7 +95,9 @@ function EditBookingContent({ bookingId }: { bookingId: string }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const location = useLocation();
+  const { returnTo } = useSearch({ from: "/edit-booking/$bookingId" });
+  const canGoBack = useCanGoBack();
+  const router = useRouter();
   const navigate = useNavigate();
 
   const [nowMs] = useState<number>(() => Date.now());
@@ -187,18 +188,21 @@ function EditBookingContent({ bookingId }: { bookingId: string }) {
   }
 
   function handleClose() {
-    const returnTo = getReturnTo(location.state);
     if (returnTo) {
-      void navigate(returnTo);
+      void navigate({ href: returnTo });
       return;
     }
-    if (location.key !== "default") {
-      void navigate(-1);
+    if (canGoBack) {
+      router.history.back();
       return;
     }
     const fallbackDate =
       booking && !isRecurringBooking(booking) ? formatIsoToPickerDate(booking.begin) : undefined;
-    void navigate(buildCalendarUrl({ date: fallbackDate }));
+    const todayStr = getHelsinkiTodayStr();
+    void navigate({
+      to: "/calendar",
+      search: fallbackDate && fallbackDate !== todayStr ? { date: fallbackDate } : {},
+    });
   }
 
   return (
@@ -279,9 +283,9 @@ function EditBookingContent({ bookingId }: { bookingId: string }) {
                     <>
                       {t("booking.bookedBy")}{" "}
                       {isAdmin && booking.username ? (
-                        <MuiLink component={RouterLink} to={`/user/${booking.username}`}>
+                        <RouterMuiLink to="/user/$username" params={{ username: booking.username }}>
                           {booking.username}
-                        </MuiLink>
+                        </RouterMuiLink>
                       ) : (
                         (booking.username ?? "")
                       )}

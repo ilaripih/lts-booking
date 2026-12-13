@@ -1,7 +1,7 @@
 import { Box, CircularProgress } from "@mui/material";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 import { useApp } from "../context/AppContext";
 
 export function LogoutPage() {
@@ -14,7 +14,7 @@ export function LogoutPage() {
     async function runLogout() {
       await logout();
       if (active) {
-        void navigate("/login", { replace: true });
+        void navigate({ to: "/login", replace: true });
       }
     }
     void runLogout();

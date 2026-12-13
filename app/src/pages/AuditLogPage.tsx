@@ -7,7 +7,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Link as MuiLink,
   MenuItem,
   Stack,
   TextField,
@@ -20,7 +19,6 @@ import { DateTimePicker } from "@mui/x-date-pickers/DateTimePicker";
 import type { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
 import { api, getAuditLogsCsvUrl } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import {
@@ -29,6 +27,7 @@ import {
 } from "../components/AppShell";
 import { CursorPaginatedDataGrid } from "../components/CursorPaginatedDataGrid";
 import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
+import { RouterMuiLink } from "../components/RouterLinks";
 import { translateError } from "../i18n";
 import type {
   AuditAction,
@@ -208,13 +207,13 @@ export function AuditLogPage() {
       sortable: false,
       renderCell: (params) =>
         params.row.user_id ? (
-          <MuiLink
-            component={RouterLink}
-            to={`/user/${encodeURIComponent(params.row.user_id)}`}
+          <RouterMuiLink
+            to="/user/$username"
+            params={{ username: params.row.user_id }}
             underline="hover"
           >
             {params.row.user_id}
-          </MuiLink>
+          </RouterMuiLink>
         ) : (
           "—"
         ),
