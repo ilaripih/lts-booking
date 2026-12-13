@@ -1,6 +1,6 @@
 import { Box, CircularProgress } from "@mui/material";
-import { Navigate, useLocation } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Navigate, useRouter } from "@tanstack/react-router";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useApp } from "../context/AppContext";
 import { isSafeLoginRedirect } from "../router/searchSchemas";
@@ -22,21 +22,41 @@ function buildLoginRedirectSearch(pathname: string, searchStr: string): { from?:
   return { from: fullPath };
 }
 
+/**
+ * Redirects to `/login` once on mount using the current resolved location.
+ *
+ * Avoids subscribing to `useLocation()` (which reflects the live pending location),
+ * otherwise starting the `/login?from=...` transition would re-render the guard with
+ * `pathname === "/login"` before unmount and trigger a second redirect without `from`.
+ */
+function RedirectToLogin() {
+  const router = useRouter();
+  const redirectedRef = useRef(false);
+
+  useEffect(() => {
+    if (redirectedRef.current) {
+      return;
+    }
+    redirectedRef.current = true;
+    const currentLocation = router.state.resolvedLocation ?? router.state.location;
+    void router.navigate({
+      to: "/login",
+      search: buildLoginRedirectSearch(currentLocation.pathname, currentLocation.searchStr),
+      replace: true,
+    });
+  }, [router]);
+
+  return null;
+}
+
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, sessionLoading } = useApp();
-  const location = useLocation();
 
   if (sessionLoading) {
     return <CenteredLoader />;
   }
   if (!user) {
-    return (
-      <Navigate
-        to="/login"
-        search={buildLoginRedirectSearch(location.pathname, location.searchStr)}
-        replace
-      />
-    );
+    return <RedirectToLogin />;
   }
   return <>{children}</>;
 }
@@ -52,38 +72,24 @@ export function HomeRedirect() {
 
 export function RequireCalendarAccess({ children }: { children: ReactNode }) {
   const { user, publicCalendar, sessionLoading, settingsLoading } = useApp();
-  const location = useLocation();
 
   if (sessionLoading || settingsLoading) {
     return <CenteredLoader />;
   }
   if (!user && !publicCalendar) {
-    return (
-      <Navigate
-        to="/login"
-        search={buildLoginRedirectSearch(location.pathname, location.searchStr)}
-        replace
-      />
-    );
+    return <RedirectToLogin />;
   }
   return <>{children}</>;
 }
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const { user, isAdmin, sessionLoading } = useApp();
-  const location = useLocation();
 
   if (sessionLoading) {
     return <CenteredLoader />;
   }
   if (!user) {
-    return (
-      <Navigate
-        to="/login"
-        search={buildLoginRedirectSearch(location.pathname, location.searchStr)}
-        replace
-      />
-    );
+    return <RedirectToLogin />;
   }
   if (!isAdmin) {
     return <Navigate to="/calendar" replace />;
