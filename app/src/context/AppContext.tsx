@@ -102,12 +102,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       const prevUser = queryClient.getQueryData<SessionUser | null>(queryKeys.session);
+      const prevIsAdmin = isAdminLevel(prevUser?.level);
+      const nextIsAdmin = isAdminLevel(nextUser.level);
       if (prevUser && prevUser.username !== nextUser.username) {
         clearUserScopedQueries(queryClient);
       } else {
         void queryClient.cancelQueries({ queryKey: queryKeys.session }, { revert: false });
       }
       queryClient.setQueryData<SessionUser | null>(queryKeys.session, nextUser);
+      if (prevIsAdmin !== nextIsAdmin) {
+        // /api/settings filters restricted user_details by admin privilege, so
+        // refresh settings whenever the session crosses the admin boundary.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+      }
     },
     [queryClient],
   );

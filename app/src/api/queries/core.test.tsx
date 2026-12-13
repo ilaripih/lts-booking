@@ -252,7 +252,9 @@ describe("core queries & AppContext migration", () => {
     await user.click(screen.getByRole("button", { name: "go-settings" }));
     expect(await screen.findByLabelText(/Jäsennumero/i)).toHaveValue("LTS-001");
 
-    expect(getSettingsSpy).toHaveBeenCalledTimes(1);
+    // 1 initial public fetch (shared across Login, SignUp, Help) + 1 refresh on admin login
+    // (shared across Users, Courts, Court, Customization, RequiredUserDetails, Settings).
+    expect(getSettingsSpy).toHaveBeenCalledTimes(2);
   });
 
   it("wires AppContext selectors, courts gating, settings cache updates, and logout cache cleanup to QueryClient", async () => {
@@ -260,7 +262,9 @@ describe("core queries & AppContext migration", () => {
     const getSettingsSpy = vi
       .spyOn(api, "getSettings")
       .mockResolvedValueOnce(makeSettings({ public_calendar: false, system_name: "Alku" }))
-      .mockResolvedValueOnce(makeSettings({ public_calendar: false, system_name: "Päivitetty" }));
+      .mockResolvedValueOnce(makeSettings({ public_calendar: false, system_name: "Alku" }))
+      .mockResolvedValueOnce(makeSettings({ public_calendar: false, system_name: "Päivitetty" }))
+      .mockResolvedValue(makeSettings({ public_calendar: false, system_name: "Päivitetty" }));
     const getCourtsSpy = vi
       .spyOn(api, "getCourts")
       .mockResolvedValueOnce([SAMPLE_COURT])
@@ -303,11 +307,12 @@ describe("core queries & AppContext migration", () => {
     });
     expect(queryClient.getQueryData(queryKeys.courts)).toBeUndefined();
 
-    // Logging in admin fetches courts.
+    // Logging in admin fetches courts and refreshes settings for admin-only fields.
     await user.click(screen.getByRole("button", { name: "login-admin" }));
     await waitFor(() => {
       expect(screen.getByTestId("user")).toHaveTextContent("admin");
       expect(screen.getByTestId("courts-count")).toHaveTextContent("2");
+      expect(getSettingsSpy).toHaveBeenCalledTimes(2);
     });
 
     // Patching settings cache updates AppContext selectors synchronously.
@@ -331,7 +336,7 @@ describe("core queries & AppContext migration", () => {
     await waitFor(() => {
       expect(screen.getByTestId("system-name")).toHaveTextContent("Päivitetty");
     });
-    expect(getSettingsSpy).toHaveBeenCalledTimes(2);
+    expect(getSettingsSpy).toHaveBeenCalledTimes(3);
 
     // Invalidating courts refetches and updates AppContext.
     getCourtsSpy.mockResolvedValueOnce([SAMPLE_COURT]);
@@ -679,5 +684,108 @@ describe("core queries & AppContext migration", () => {
     expect(queryClient.getQueryData(queryKeys.courts)).toBeUndefined();
     expect(queryClient.getQueryData(queryKeys.bookings.all)).toBeUndefined();
     expect(queryClient.getQueryData(queryKeys.settings)).toBeDefined();
+  });
+
+  it("refetches settings when an admin/owner logs in so restricted user details appear without refresh, and strips them on logout", async () => {
+    const publicDetail = {
+      name: "Jäsennumero",
+      type: 0 as const,
+      options: [],
+      dependency: null,
+      unique: true,
+      restricted: false,
+    };
+    const restrictedDetail = {
+      name: "Avainkortin numero",
+      type: 0 as const,
+      options: [],
+      dependency: null,
+      unique: true,
+      restricted: true,
+    };
+
+    vi.spyOn(api, "getSession").mockResolvedValue(null);
+    const getSettingsSpy = vi
+      .spyOn(api, "getSettings")
+      .mockResolvedValueOnce(
+        makeSettings({
+          system_name: "LTS",
+          open_registration: true,
+          user_details: [publicDetail],
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeSettings({
+          system_name: "LTS",
+          open_registration: true,
+          user_details: [publicDetail, restrictedDetail],
+        }),
+      );
+    vi.spyOn(api, "getCourts").mockResolvedValue([SAMPLE_COURT]);
+    vi.spyOn(api, "login").mockResolvedValue({
+      ...ADMIN_USER,
+      username: "owner",
+      level: "owner",
+    });
+    vi.spyOn(api, "logout").mockResolvedValue(undefined);
+
+    function CalendarWithLogout() {
+      const { logout } = useApp();
+      return (
+        <button type="button" onClick={() => void logout()}>
+          Logout now
+        </button>
+      );
+    }
+
+    const queryClient = createQueryClient({ queries: { retry: false, gcTime: Infinity } });
+    const user = userEvent.setup();
+    const router = createTestRouter(
+      [
+        { path: "/login", element: <LoginPage /> },
+        { path: "/calendar", element: <CalendarWithLogout /> },
+      ],
+      ["/login"],
+    );
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={FI_LOCALE_NAME}>
+          <AppProvider>
+            <RouterProvider router={router} />
+          </AppProvider>
+        </LocalizationProvider>
+      </QueryClientProvider>,
+    );
+
+    const usernameInput = await screen.findByLabelText(/Käyttäjätunnus/i);
+    expect(queryClient.getQueryData<Settings>(queryKeys.settings)?.user_details).toEqual([
+      publicDetail,
+    ]);
+
+    await user.type(usernameInput, "owner");
+    await user.type(screen.getByLabelText(/Salasana/i), "owner123");
+    await user.click(screen.getByRole("button", { name: "Kirjaudu sisään" }));
+
+    // Admin/owner login invalidates settings so restricted fields are loaded without a page reload.
+    await waitFor(() => {
+      expect(getSettingsSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(queryClient.getQueryData<Settings>(queryKeys.settings)?.user_details).toEqual([
+      publicDetail,
+      restrictedDetail,
+    ]);
+
+    // Logging out strips restricted fields while keeping public settings cached.
+    await user.click(await screen.findByRole("button", { name: "Logout now" }));
+    await waitFor(() => {
+      expect(queryClient.getQueryData(queryKeys.session)).toBeNull();
+    });
+    expect(queryClient.getQueryData<Settings>(queryKeys.settings)).toEqual(
+      expect.objectContaining({
+        system_name: "LTS",
+        user_details: [publicDetail],
+      }),
+    );
   });
 });
