@@ -127,6 +127,14 @@ export function clearUserScopedQueries(queryClient: QueryClient): void {
     predicate: (query) =>
       query.queryKey[0] !== queryKeys.session[0] && query.queryKey[0] !== queryKeys.settings[0],
   });
+  queryClient.setQueryData<Settings>(queryKeys.settings, (prev) =>
+    prev
+      ? {
+          ...prev,
+          user_details: prev.user_details.filter((field) => !field.restricted),
+        }
+      : prev,
+  );
 }
 
 export function useUpdateSettingsMutation() {
