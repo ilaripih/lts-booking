@@ -74,7 +74,7 @@ func TestGzipMiddleware(t *testing.T) {
 			}
 		}))
 
-		req := httptest.NewRequest(http.MethodGet, "/app/assets/index.js", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/app/assets/index.js", nil)
 		req.Header.Set("Accept-Encoding", "gzip, deflate, br")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -116,7 +116,7 @@ func TestGzipMiddleware(t *testing.T) {
 			_, _ = io.WriteString(w, payload)
 		}))
 
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 
@@ -142,7 +142,7 @@ func TestGzipMiddleware(t *testing.T) {
 			_, _ = w.Write(binaryBody)
 		}))
 
-		req := httptest.NewRequest(http.MethodGet, "/api/logo", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/logo", nil)
 		req.Header.Set("Accept-Encoding", "gzip")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -174,7 +174,7 @@ func TestGzipMiddleware(t *testing.T) {
 			{http.MethodGet, "/a", "bytes=0-10"},
 			{http.MethodGet, "/not-modified", ""},
 		} {
-			req := httptest.NewRequest(tc.method, tc.path, nil)
+			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 			req.Header.Set("Accept-Encoding", "gzip")
 			if tc.rng != "" {
 				req.Header.Set("Range", tc.rng)
@@ -208,7 +208,7 @@ func TestStaticCacheHeadersAndRobotsTxt(t *testing.T) {
 	handler := srv.Routes()
 
 	// Hashed asset under /app/assets/ gets immutable caching + gzip compression.
-	req := httptest.NewRequest(http.MethodGet, "/app/assets/index-abc123.js", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/app/assets/index-abc123.js", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -223,7 +223,7 @@ func TestStaticCacheHeadersAndRobotsTxt(t *testing.T) {
 	}
 
 	// Non-hashed static file under /app/ gets standard 1-day cache.
-	req = httptest.NewRequest(http.MethodGet, "/app/favicon.ico", nil)
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/app/favicon.ico", nil)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -234,7 +234,7 @@ func TestStaticCacheHeadersAndRobotsTxt(t *testing.T) {
 	}
 
 	// Missing asset under /app/assets/ returns 404 without immutable Cache-Control.
-	req = httptest.NewRequest(http.MethodGet, "/app/assets/missing.js", nil)
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/app/assets/missing.js", nil)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
@@ -245,7 +245,7 @@ func TestStaticCacheHeadersAndRobotsTxt(t *testing.T) {
 	}
 
 	// SPA index.html gets Cache-Control: no-cache.
-	req = httptest.NewRequest(http.MethodGet, "/login", nil)
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/login", nil)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -256,7 +256,7 @@ func TestStaticCacheHeadersAndRobotsTxt(t *testing.T) {
 	}
 
 	// /robots.txt returns valid plain text instead of SPA index.html.
-	req = httptest.NewRequest(http.MethodGet, "/robots.txt", nil)
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/robots.txt", nil)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
