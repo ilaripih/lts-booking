@@ -29,6 +29,7 @@ import {
   useSetBookingPaymentMutation,
 } from "../api/queries/bookings";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { DatePickerLocalizationProvider } from "../components/DatePickerLocalizationProvider";
 import { RouterMuiLink } from "../components/RouterLinks";
 import { useApp } from "../context/AppContext";
 import { translateError, translatePaymentType, type TranslationKey } from "../i18n";
@@ -246,17 +247,19 @@ function EditBookingContent({ bookingId }: { bookingId: string }) {
               {isRecurringBooking(booking) && (
                 <>
                   <DetailRow label={t("booking.lastDay")}>
-                    <DatePicker
-                      label={t("booking.lastDay")}
-                      value={expiresAtStr ? parseDateStr(expiresAtStr) : null}
-                      onChange={handleExpiresChange}
-                      format="DD.MM.YYYY"
-                      disabled={!isAdmin || saving || deleted}
-                      slotProps={{
-                        field: { clearable: isAdmin && !saving && !deleted },
-                        textField: { size: "small", sx: { width: { xs: "100%", sm: 220 } } },
-                      }}
-                    />
+                    <DatePickerLocalizationProvider>
+                      <DatePicker
+                        label={t("booking.lastDay")}
+                        value={expiresAtStr ? parseDateStr(expiresAtStr) : null}
+                        onChange={handleExpiresChange}
+                        format="DD.MM.YYYY"
+                        disabled={!isAdmin || saving || deleted}
+                        slotProps={{
+                          field: { clearable: isAdmin && !saving && !deleted },
+                          textField: { size: "small", sx: { width: { xs: "100%", sm: 220 } } },
+                        }}
+                      />
+                    </DatePickerLocalizationProvider>
                   </DetailRow>
                   <Divider />
                 </>

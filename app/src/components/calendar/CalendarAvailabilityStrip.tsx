@@ -75,6 +75,10 @@ export function CalendarAvailabilityStrip({
               fontSize: "0.75rem",
               fontWeight: 700,
               whiteSpace: "nowrap",
+              color:
+                theme.palette.mode === "dark"
+                  ? theme.palette.secondary.light
+                  : theme.palette.secondary.dark,
               bgcolor: alpha(
                 theme.palette.secondary.main,
                 theme.palette.mode === "dark" ? 0.16 : 0.08,

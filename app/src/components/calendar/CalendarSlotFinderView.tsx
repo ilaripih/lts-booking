@@ -263,7 +263,7 @@ export function CalendarSlotFinderView({
                             {isAllGroups && court.group && (
                               <Typography
                                 component="span"
-                                sx={{ ml: 0.6, fontSize: "0.72rem", opacity: 0.78 }}
+                                sx={{ ml: 0.6, fontSize: "0.72rem", fontWeight: 500 }}
                               >
                                 ({court.group})
                               </Typography>

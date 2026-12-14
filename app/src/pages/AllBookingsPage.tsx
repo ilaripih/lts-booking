@@ -9,6 +9,7 @@ import {
   RESPONSIVE_DATAGRID_CONTAINER_SX,
 } from "../components/AppShell";
 import { BookingsDataGrid } from "../components/BookingsDataGrid";
+import { DatePickerLocalizationProvider } from "../components/DatePickerLocalizationProvider";
 import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
 import { translateError } from "../i18n";
 import { formatDateFi, formatDateStr, getHelsinkiTodayStr, parseDateStr } from "../utils/dateTime";
@@ -87,31 +88,33 @@ export function AllBookingsPage() {
           summary={dateRangeSummary}
           forceExpanded={isInvalidRange}
         >
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={{ xs: 1.5, sm: 2 }}
-            useFlexGap
-            sx={{
-              mb: { xs: 0, sm: 2 },
-              alignItems: { xs: "stretch", sm: "center" },
-              flexWrap: "wrap",
-            }}
-          >
-            <DatePicker
-              label={t("booking.beginDate")}
-              value={parseDateStr(dateBegin)}
-              onChange={handleBeginChange}
-              format="DD.MM.YYYY"
-              slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
-            />
-            <DatePicker
-              label={t("booking.endDate")}
-              value={parseDateStr(dateEnd)}
-              onChange={handleEndChange}
-              format="DD.MM.YYYY"
-              slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
-            />
-          </Stack>
+          <DatePickerLocalizationProvider>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={{ xs: 1.5, sm: 2 }}
+              useFlexGap
+              sx={{
+                mb: { xs: 0, sm: 2 },
+                alignItems: { xs: "stretch", sm: "center" },
+                flexWrap: "wrap",
+              }}
+            >
+              <DatePicker
+                label={t("booking.beginDate")}
+                value={parseDateStr(dateBegin)}
+                onChange={handleBeginChange}
+                format="DD.MM.YYYY"
+                slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
+              />
+              <DatePicker
+                label={t("booking.endDate")}
+                value={parseDateStr(dateEnd)}
+                onChange={handleEndChange}
+                format="DD.MM.YYYY"
+                slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", sm: 185 } } } }}
+              />
+            </Stack>
+          </DatePickerLocalizationProvider>
         </MobileCollapsiblePanel>
 
         <Box sx={RESPONSIVE_DATAGRID_CONTAINER_SX}>

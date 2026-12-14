@@ -48,6 +48,7 @@ import {
   parseDateStr,
 } from "../utils/dateTime";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { DatePickerLocalizationProvider } from "./DatePickerLocalizationProvider";
 
 const SELECT_ALL_COURTS_VALUE = "__select_all__";
 
@@ -389,40 +390,42 @@ function CourtClosureDialogContent({
               )}
             </Box>
 
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <DatePicker
-                label={t("booking.beginDate")}
-                value={startDateStr ? parseDateStr(startDateStr) : null}
-                onChange={handleStartDateChange}
-                format="DD.MM.YYYY"
-                disabled={busy || startDateLocked}
-                minDate={startDateLocked ? undefined : parseDateStr(todayStr)}
-                slotProps={{
-                  textField: {
-                    size: "small",
-                    required: true,
-                    fullWidth: true,
-                    helperText: startDateLocked ? t("court.startDateLockedHelp") : undefined,
-                  },
-                }}
-              />
-              <DatePicker
-                label={t("booking.endDate")}
-                value={endDateStr ? parseDateStr(endDateStr) : null}
-                onChange={handleEndDateChange}
-                format="DD.MM.YYYY"
-                disabled={busy}
-                minDate={startDateStr ? parseDateStr(startDateStr) : parseDateStr(todayStr)}
-                slotProps={{
-                  field: { clearable: !busy },
-                  textField: {
-                    size: "small",
-                    fullWidth: true,
-                    helperText: t("court.endDateOptionalHelp"),
-                  },
-                }}
-              />
-            </Stack>
+            <DatePickerLocalizationProvider>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <DatePicker
+                  label={t("booking.beginDate")}
+                  value={startDateStr ? parseDateStr(startDateStr) : null}
+                  onChange={handleStartDateChange}
+                  format="DD.MM.YYYY"
+                  disabled={busy || startDateLocked}
+                  minDate={startDateLocked ? undefined : parseDateStr(todayStr)}
+                  slotProps={{
+                    textField: {
+                      size: "small",
+                      required: true,
+                      fullWidth: true,
+                      helperText: startDateLocked ? t("court.startDateLockedHelp") : undefined,
+                    },
+                  }}
+                />
+                <DatePicker
+                  label={t("booking.endDate")}
+                  value={endDateStr ? parseDateStr(endDateStr) : null}
+                  onChange={handleEndDateChange}
+                  format="DD.MM.YYYY"
+                  disabled={busy}
+                  minDate={startDateStr ? parseDateStr(startDateStr) : parseDateStr(todayStr)}
+                  slotProps={{
+                    field: { clearable: !busy },
+                    textField: {
+                      size: "small",
+                      fullWidth: true,
+                      helperText: t("court.endDateOptionalHelp"),
+                    },
+                  }}
+                />
+              </Stack>
+            </DatePickerLocalizationProvider>
 
             {shouldFetchConflicts && (
               <Box>

@@ -31,12 +31,15 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
-import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { Dayjs } from "dayjs";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+const LazyDatePicker = lazy(() =>
+  import("../components/LocalizedDatePicker").then((m) => ({ default: m.LocalizedDatePicker })),
+);
 import { getErrorCode } from "../api/client";
 import {
   prefetchCalendarDay,
@@ -973,18 +976,20 @@ export function CalendarPage() {
                       <ChevronLeftIcon />
                     </IconButton>
                   </Tooltip>
-                  <DatePicker
-                    label={t("common.date")}
-                    value={currentDayjs}
-                    onChange={handleDateChange}
-                    format="DD.MM.YYYY"
-                    slotProps={{
-                      textField: {
-                        size: "small",
-                        sx: { width: 170 },
-                      },
-                    }}
-                  />
+                  <Suspense fallback={null}>
+                    <LazyDatePicker
+                      label={t("common.date")}
+                      value={currentDayjs}
+                      onChange={handleDateChange}
+                      format="DD.MM.YYYY"
+                      slotProps={{
+                        textField: {
+                          size: "small",
+                          sx: { width: 170 },
+                        },
+                      }}
+                    />
+                  </Suspense>
                   <Tooltip title={t("calendar.nextDay")}>
                     <IconButton
                       aria-label={t("calendar.nextDay")}
@@ -1088,18 +1093,20 @@ export function CalendarPage() {
             </IconButton>
           </Stack>
 
-          <DatePicker
-            label={t("common.date")}
-            value={currentDayjs}
-            onChange={(val) => {
-              handleDateChange(val);
-              setOptionsAnchorEl(null);
-            }}
-            format="DD.MM.YYYY"
-            slotProps={{
-              textField: { size: "small", fullWidth: true },
-            }}
-          />
+          <Suspense fallback={null}>
+            <LazyDatePicker
+              label={t("common.date")}
+              value={currentDayjs}
+              onChange={(val) => {
+                handleDateChange(val);
+                setOptionsAnchorEl(null);
+              }}
+              format="DD.MM.YYYY"
+              slotProps={{
+                textField: { size: "small", fullWidth: true },
+              }}
+            />
+          </Suspense>
 
           <Button
             type="button"

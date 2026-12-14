@@ -1,6 +1,4 @@
 import { CssBaseline, ThemeProvider, useMediaQuery } from "@mui/material";
-import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
-import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { RouterProvider } from "@tanstack/react-router";
@@ -11,7 +9,6 @@ import { AppProvider, useApp } from "./context/AppContext";
 import { normalizeLanguage } from "./i18n";
 import { createAppRouter } from "./router";
 import { createAppTheme } from "./theme";
-import { EN_LOCALE_NAME, FI_LOCALE_NAME } from "./utils/dateTime";
 
 function ThemedApp({ client }: { client: QueryClient }) {
   const { customization } = useApp();
@@ -25,14 +22,11 @@ function ThemedApp({ client }: { client: QueryClient }) {
     secondaryColor: customization.secondary_color,
     language: currentLanguage,
   });
-  const adapterLocale = currentLanguage === "en" ? EN_LOCALE_NAME : FI_LOCALE_NAME;
 
   return (
     <ThemeProvider theme={appTheme}>
       <CssBaseline />
-      <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={adapterLocale}>
-        <RouterProvider router={router} />
-      </LocalizationProvider>
+      <RouterProvider router={router} />
     </ThemeProvider>
   );
 }

@@ -237,6 +237,7 @@ func (s *Server) faviconHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	w.Header().Set("Cache-Control", staticDefaultCacheControl)
 	http.ServeFile(w, r, faviconPath)
 }
 

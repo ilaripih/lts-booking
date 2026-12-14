@@ -674,7 +674,6 @@ export function CalendarGridView({
                               component="span"
                               sx={{
                                 fontSize: "0.68rem",
-                                opacity: 0.85,
                                 fontVariantNumeric: "tabular-nums",
                                 overflow: "hidden",
                                 textOverflow: "ellipsis",
