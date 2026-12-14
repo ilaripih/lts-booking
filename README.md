@@ -142,9 +142,11 @@ server {
     limit_req_status 429;
 
     # Inherited by all proxy locations below.
+    proxy_http_version    1.1;
     proxy_read_timeout    90;
     proxy_connect_timeout 90;
     proxy_redirect        off;
+    proxy_set_header Connection "";
     proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     # Use $remote_addr when Nginx is directly internet-facing so clients cannot
@@ -152,6 +154,10 @@ server {
     # Nginx set_real_ip_from / real_ip_header and TRUSTED_PROXIES accordingly.
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto https;
+    # The Go backend handles gzip compression and Cache-Control headers. If you
+    # enable Brotli/Zstd compression in Nginx instead, uncomment the line below
+    # so Go sends uncompressed responses over loopback for Nginx to compress:
+    # proxy_set_header Accept-Encoding "";
 
     location ~ ^/api/login(/2fa)?$ {
         limit_req zone=lts_login burst=5 nodelay;

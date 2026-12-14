@@ -8,8 +8,6 @@ import {
   lighten,
   type Theme,
 } from "@mui/material/styles";
-import { enUS as dataGridEnUS, fiFI as dataGridFiFI } from "@mui/x-data-grid/locales";
-import { enUS as datePickersEnUS, fiFI as datePickersFiFI } from "@mui/x-date-pickers/locales";
 import type { AppLanguage } from "./i18n";
 
 export const DEFAULT_PRIMARY_COLOR = "#1e56a0";
@@ -87,14 +85,12 @@ export function createAppTheme(options: AppThemeOptions = {}): Theme {
     ? ensureContrastOnDark(secondaryMain, 6.5)
     : lighten(secondaryMain, 0.25);
   const primaryDark = isDark ? darken(primaryMain, 0.2) : ensureContrastOnLight(primaryMain, 5.5);
+  // Target >= 6.2 against white so secondary.dark stays >= 4.5:1 on 12-15% tinted secondary surfaces.
   const secondaryDark = isDark
     ? darken(secondaryMain, 0.2)
-    : ensureContrastOnLight(secondaryMain, 5.0);
+    : ensureContrastOnLight(secondaryMain, 6.2);
 
-  const localeBundle =
-    language === "en"
-      ? ([coreEnUS, dataGridEnUS, datePickersEnUS] as const)
-      : ([coreFiFI, dataGridFiFI, datePickersFiFI] as const);
+  const coreLocale = language === "en" ? coreEnUS : coreFiFI;
 
   return createTheme(
     {
@@ -385,7 +381,7 @@ export function createAppTheme(options: AppThemeOptions = {}): Theme {
         },
       },
     },
-    ...localeBundle,
+    coreLocale,
   );
 }
 

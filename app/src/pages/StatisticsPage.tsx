@@ -25,6 +25,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getErrorCode } from "../api/client";
 import { useStatisticsQuery } from "../api/queries/statistics";
+import { DatePickerLocalizationProvider } from "../components/DatePickerLocalizationProvider";
 import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
 import { WeekdayUtilizationChart } from "../components/WeekdayUtilizationChart";
 import { useApp } from "../context/AppContext";
@@ -273,20 +274,22 @@ export function StatisticsPage() {
               flexWrap: "wrap",
             }}
           >
-            <DatePicker
-              label={t("booking.beginDate")}
-              value={parseDateStr(dateBegin)}
-              onChange={handleBeginChange}
-              format="DD.MM.YYYY"
-              slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", md: 175 } } } }}
-            />
-            <DatePicker
-              label={t("booking.endDate")}
-              value={parseDateStr(dateEnd)}
-              onChange={handleEndChange}
-              format="DD.MM.YYYY"
-              slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", md: 175 } } } }}
-            />
+            <DatePickerLocalizationProvider>
+              <DatePicker
+                label={t("booking.beginDate")}
+                value={parseDateStr(dateBegin)}
+                onChange={handleBeginChange}
+                format="DD.MM.YYYY"
+                slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", md: 175 } } } }}
+              />
+              <DatePicker
+                label={t("booking.endDate")}
+                value={parseDateStr(dateEnd)}
+                onChange={handleEndChange}
+                format="DD.MM.YYYY"
+                slotProps={{ textField: { size: "small", sx: { width: { xs: "100%", md: 175 } } } }}
+              />
+            </DatePickerLocalizationProvider>
 
             {groups.length > 0 && (
               <FormControl

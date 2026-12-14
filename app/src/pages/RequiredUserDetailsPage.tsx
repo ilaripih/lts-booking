@@ -14,6 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import { enUS as dataGridEnUS, fiFI as dataGridFiFI } from "@mui/x-data-grid/locales";
 import { revalidateLogic, useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -23,7 +24,7 @@ import { getErrorCode } from "../api/client";
 import { useSettingsQuery, useUpdateSettingsMutation } from "../api/queries/core";
 import { FULL_HEIGHT_PAGE_CARD_HEIGHT } from "../components/AppShell";
 import { useAppForm, useSyncQueryForm } from "../forms";
-import { translateError, type TranslationKey } from "../i18n";
+import { normalizeLanguage, translateError, type TranslationKey } from "../i18n";
 import type { CustomUserDetail } from "../types/api";
 
 const EMPTY_FIELDS: CustomUserDetail[] = [];
@@ -204,7 +205,7 @@ function RequiredUserDetailsEditor({
   onSave,
   onCancel,
 }: RequiredUserDetailsEditorProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const detailsForm = useAppForm({
     defaultValues: { fields: serverFields },
@@ -490,6 +491,10 @@ function RequiredUserDetailsEditor({
           getRowId={(row) => row.name}
           disableRowSelectionOnClick
           hideFooterPagination
+          localeText={
+            (normalizeLanguage(i18n.language) === "en" ? dataGridEnUS : dataGridFiFI).components
+              .MuiDataGrid.defaultProps.localeText
+          }
         />
       </Box>
 

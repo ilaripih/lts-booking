@@ -26,6 +26,7 @@ import {
   RESPONSIVE_DATAGRID_CONTAINER_SX,
 } from "../components/AppShell";
 import { CursorPaginatedDataGrid } from "../components/CursorPaginatedDataGrid";
+import { DatePickerLocalizationProvider } from "../components/DatePickerLocalizationProvider";
 import { MobileCollapsiblePanel } from "../components/MobileCollapsiblePanel";
 import { RouterMuiLink } from "../components/RouterLinks";
 import { translateError } from "../i18n";
@@ -409,34 +410,36 @@ export function AuditLogPage() {
               flexWrap: "wrap",
             }}
           >
-            <DateTimePicker
-              label={t("auditLog.startDateTime")}
-              value={startDateTime}
-              onChange={handleStartChange}
-              ampm={false}
-              format="DD.MM.YYYY HH:mm"
-              slotProps={{
-                textField: {
-                  size: "small",
-                  required: true,
-                  sx: { width: { xs: "100%", sm: 250 } },
-                },
-              }}
-            />
-            <DateTimePicker
-              label={t("auditLog.endDateTime")}
-              value={endDateTime}
-              onChange={handleEndChange}
-              ampm={false}
-              format="DD.MM.YYYY HH:mm"
-              slotProps={{
-                textField: {
-                  size: "small",
-                  required: true,
-                  sx: { width: { xs: "100%", sm: 250 } },
-                },
-              }}
-            />
+            <DatePickerLocalizationProvider>
+              <DateTimePicker
+                label={t("auditLog.startDateTime")}
+                value={startDateTime}
+                onChange={handleStartChange}
+                ampm={false}
+                format="DD.MM.YYYY HH:mm"
+                slotProps={{
+                  textField: {
+                    size: "small",
+                    required: true,
+                    sx: { width: { xs: "100%", sm: 250 } },
+                  },
+                }}
+              />
+              <DateTimePicker
+                label={t("auditLog.endDateTime")}
+                value={endDateTime}
+                onChange={handleEndChange}
+                ampm={false}
+                format="DD.MM.YYYY HH:mm"
+                slotProps={{
+                  textField: {
+                    size: "small",
+                    required: true,
+                    sx: { width: { xs: "100%", sm: 250 } },
+                  },
+                }}
+              />
+            </DatePickerLocalizationProvider>
             <TextField
               label={t("common.username")}
               size="small"

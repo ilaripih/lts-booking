@@ -217,7 +217,7 @@ export function CalendarDesktopRail({
                     color: isSelected
                       ? "primary.contrastText"
                       : !cell.inMonth
-                        ? "text.disabled"
+                        ? "text.secondary"
                         : isToday
                           ? isDark
                             ? theme.palette.primary.light

@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { parseValidDateParam } from "../utils/calendarNavigation";
 
+// Prevent Zod v4 from probing JIT codegen via Function(), which triggers
+// Chrome CSP eval violations under the server's strict `script-src 'self'` policy.
+z.config({ jitless: true });
+
 export function isSafeInternalPath(value: string): boolean {
   return value.startsWith("/") && !value.startsWith("//");
 }

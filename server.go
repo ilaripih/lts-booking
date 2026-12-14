@@ -177,10 +177,11 @@ func (s *Server) Routes() http.Handler {
 
 	staticMux := http.NewServeMux()
 	fs := http.FileServer(http.Dir(s.appDir))
-	staticMux.Handle("GET /app/", http.StripPrefix("/app/", fs))
+	staticMux.Handle("GET /app/", staticCacheMiddleware(http.StripPrefix("/app/", fs)))
 
 	spaMux := http.NewServeMux()
 	spaMux.HandleFunc("GET /favicon.ico", s.faviconHandler)
+	spaMux.HandleFunc("GET /robots.txt", s.robotsTxtHandler)
 	spaMux.HandleFunc("GET /", s.serveIndex)
 
 	mux := http.NewServeMux()
@@ -188,7 +189,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("/app/", staticMux)
 	mux.Handle("/", spaMux)
 
-	return s.securityHeadersMiddleware(mux)
+	return s.securityHeadersMiddleware(gzipMiddleware(mux))
 }
 
 func (s *Server) securityHeadersMiddleware(next http.Handler) http.Handler {
@@ -212,7 +213,17 @@ func (s *Server) securityHeadersMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func (s *Server) robotsTxtHandler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", staticDefaultCacheControl)
+	w.WriteHeader(http.StatusOK)
+	if _, err := io.WriteString(w, robotsTxtBody); err != nil {
+		slog.Warn("failed to write robots.txt response", "err", err)
+	}
+}
+
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", indexHTMLCacheControl)
 	http.ServeFile(w, r, filepath.Join(s.appDir, "index.html"))
 }
 

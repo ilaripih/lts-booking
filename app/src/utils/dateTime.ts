@@ -10,6 +10,35 @@ export const EN_LOCALE_NAME = enLocale.name;
 
 const HELSINKI_TZ = "Europe/Helsinki";
 
+const HELSINKI_ISO_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: HELSINKI_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const HELSINKI_TIME_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: HELSINKI_TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+const HELSINKI_TIME_SECONDS_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: HELSINKI_TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+const HELSINKI_FI_DATE_FMT = new Intl.DateTimeFormat("fi-FI", {
+  timeZone: HELSINKI_TZ,
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+});
+
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -18,12 +47,7 @@ function pad2(n: number): string {
  * Returns the current date string ("YYYY-MM-DD") in Europe/Helsinki timezone.
  */
 export function getHelsinkiTodayStr(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: HELSINKI_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
+  const parts = HELSINKI_ISO_DATE_FMT.formatToParts(new Date());
 
   const year = parts.find((p) => p.type === "year")?.value ?? "2026";
   const month = parts.find((p) => p.type === "month")?.value ?? "01";
@@ -40,12 +64,7 @@ export function getHelsinkiMinutes(input: Date | string = new Date()): number {
     return 0;
   }
 
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: HELSINKI_TZ,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
+  const parts = HELSINKI_TIME_FMT.formatToParts(date);
 
   const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
   const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
@@ -94,12 +113,7 @@ export function formatDateFi(input: Date | string | null | undefined): string {
     return "";
   }
 
-  const parts = new Intl.DateTimeFormat("fi-FI", {
-    timeZone: HELSINKI_TZ,
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  }).formatToParts(date);
+  const parts = HELSINKI_FI_DATE_FMT.formatToParts(date);
 
   const day = parts.find((p) => p.type === "day")?.value ?? "";
   const month = parts.find((p) => p.type === "month")?.value ?? "";
@@ -126,13 +140,7 @@ export function formatDateTimeSecondsFi(input: Date | string | null | undefined)
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: HELSINKI_TZ,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
+  const parts = HELSINKI_TIME_SECONDS_FMT.formatToParts(date);
   const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
   const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
   const second = parts.find((p) => p.type === "second")?.value ?? "00";
@@ -151,12 +159,7 @@ export function formatIsoToPickerDate(input: string | null | undefined): string 
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: HELSINKI_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
+  const parts = HELSINKI_ISO_DATE_FMT.formatToParts(date);
   const year = parts.find((p) => p.type === "year")?.value ?? "";
   const month = parts.find((p) => p.type === "month")?.value ?? "";
   const day = parts.find((p) => p.type === "day")?.value ?? "";

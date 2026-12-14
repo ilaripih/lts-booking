@@ -1,3 +1,4 @@
+import { Box, CircularProgress } from "@mui/material";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -7,6 +8,8 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
+import { lazy, Suspense } from "react";
+import { useTranslation } from "react-i18next";
 import { AppShell } from "../components/AppShell";
 import {
   HomeRedirect,
@@ -14,29 +17,7 @@ import {
   RequireAuth,
   RequireCalendarAccess,
 } from "../components/RouteGuards";
-import { ActivateAccountPage } from "../pages/ActivateAccountPage";
-import { AllBookingsPage } from "../pages/AllBookingsPage";
-import { AuditLogPage } from "../pages/AuditLogPage";
-import { CalendarPage } from "../pages/CalendarPage";
-import { ChangePasswordPage } from "../pages/ChangePasswordPage";
-import { CourtPage } from "../pages/CourtPage";
-import { CourtsPage } from "../pages/CourtsPage";
-import { CreateUserPage } from "../pages/CreateUserPage";
-import { CustomizationPage } from "../pages/CustomizationPage";
-import { EditBookingPage } from "../pages/EditBookingPage";
-import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
-import { HelpPage } from "../pages/HelpPage";
-import { LoginPage } from "../pages/LoginPage";
-import { LogoutPage } from "../pages/LogoutPage";
-import { MyBookingsPage } from "../pages/MyBookingsPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
-import { RequiredUserDetailsPage } from "../pages/RequiredUserDetailsPage";
-import { ResetPasswordPage } from "../pages/ResetPasswordPage";
-import { SettingsPage } from "../pages/SettingsPage";
-import { SignUpPage } from "../pages/SignUpPage";
-import { StatisticsPage } from "../pages/StatisticsPage";
-import { UserPage } from "../pages/UserPage";
-import { UsersPage } from "../pages/UsersPage";
 import {
   calendarSearchValidator,
   editBookingSearchValidator,
@@ -44,14 +25,82 @@ import {
   tokenSearchValidator,
 } from "./searchSchemas";
 
+const ActivateAccountPage = lazy(() =>
+  import("../pages/ActivateAccountPage").then((m) => ({ default: m.ActivateAccountPage })),
+);
+const AllBookingsPage = lazy(() =>
+  import("../pages/AllBookingsPage").then((m) => ({ default: m.AllBookingsPage })),
+);
+const AuditLogPage = lazy(() =>
+  import("../pages/AuditLogPage").then((m) => ({ default: m.AuditLogPage })),
+);
+const CalendarPage = lazy(() =>
+  import("../pages/CalendarPage").then((m) => ({ default: m.CalendarPage })),
+);
+const ChangePasswordPage = lazy(() =>
+  import("../pages/ChangePasswordPage").then((m) => ({ default: m.ChangePasswordPage })),
+);
+const CourtPage = lazy(() => import("../pages/CourtPage").then((m) => ({ default: m.CourtPage })));
+const CourtsPage = lazy(() =>
+  import("../pages/CourtsPage").then((m) => ({ default: m.CourtsPage })),
+);
+const CreateUserPage = lazy(() =>
+  import("../pages/CreateUserPage").then((m) => ({ default: m.CreateUserPage })),
+);
+const CustomizationPage = lazy(() =>
+  import("../pages/CustomizationPage").then((m) => ({ default: m.CustomizationPage })),
+);
+const EditBookingPage = lazy(() =>
+  import("../pages/EditBookingPage").then((m) => ({ default: m.EditBookingPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import("../pages/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const HelpPage = lazy(() => import("../pages/HelpPage").then((m) => ({ default: m.HelpPage })));
+const LoginPage = lazy(() => import("../pages/LoginPage").then((m) => ({ default: m.LoginPage })));
+const LogoutPage = lazy(() =>
+  import("../pages/LogoutPage").then((m) => ({ default: m.LogoutPage })),
+);
+const MyBookingsPage = lazy(() =>
+  import("../pages/MyBookingsPage").then((m) => ({ default: m.MyBookingsPage })),
+);
+const RequiredUserDetailsPage = lazy(() =>
+  import("../pages/RequiredUserDetailsPage").then((m) => ({ default: m.RequiredUserDetailsPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import("../pages/ResetPasswordPage").then((m) => ({ default: m.ResetPasswordPage })),
+);
+const SettingsPage = lazy(() =>
+  import("../pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
+);
+const SignUpPage = lazy(() =>
+  import("../pages/SignUpPage").then((m) => ({ default: m.SignUpPage })),
+);
+const StatisticsPage = lazy(() =>
+  import("../pages/StatisticsPage").then((m) => ({ default: m.StatisticsPage })),
+);
+const UserPage = lazy(() => import("../pages/UserPage").then((m) => ({ default: m.UserPage })));
+const UsersPage = lazy(() => import("../pages/UsersPage").then((m) => ({ default: m.UsersPage })));
+
 export interface AppRouterContext {
   queryClient: QueryClient;
+}
+
+function RouteFallback() {
+  const { t } = useTranslation();
+  return (
+    <Box component="output" sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+      <CircularProgress aria-label={t("common.loading")} />
+    </Box>
+  );
 }
 
 function RootLayout() {
   return (
     <AppShell>
-      <Outlet />
+      <Suspense fallback={<RouteFallback />}>
+        <Outlet />
+      </Suspense>
       {import.meta.env.DEV && import.meta.env.MODE !== "test" && (
         <TanStackRouterDevtools position="bottom-left" />
       )}
