@@ -162,6 +162,8 @@ type bookingsQuerySpec struct {
 	courtIDStr        string
 	hasUsernameFilter bool
 	usernameFilter    string
+	hasPaidFilter     bool
+	paidFilter        bool
 	myBookings        bool
 	excludeChildren   bool
 	sortDesc          bool
@@ -187,6 +189,9 @@ func (q *bookingsQuerySpec) pageLink(limit int, cursorParam, cursorValue string)
 	}
 	if q.hasUsernameFilter {
 		params.Set("username", q.usernameFilter)
+	}
+	if q.hasPaidFilter {
+		params.Set("paid", strconv.FormatBool(q.paidFilter))
 	}
 	if q.myBookings {
 		params.Set("my_bookings", "true")
@@ -311,6 +316,8 @@ func (s *Server) buildBookingsQuery(m map[string]any, sess *SessionInfo) (*booki
 	isAdmin := isAdminSession(sess)
 	var hasUsernameFilter bool
 	var usernameFilter string
+	var hasPaidFilter bool
+	var paidFilter bool
 	if isAdmin {
 		fields["created_at"] = 1
 		fields["paid_at"] = 1
@@ -320,8 +327,26 @@ func (s *Server) buildBookingsQuery(m map[string]any, sess *SessionInfo) (*booki
 			hasUsernameFilter = true
 			usernameFilter = username
 		}
-	} else if _, ok := m["username"]; ok {
-		return nil, http.StatusUnauthorized, errors.New("unauthorized")
+		if _, ok := m["paid"]; ok {
+			paid, valid := paramBool(m, "paid")
+			if !valid {
+				return nil, http.StatusBadRequest, errors.New("invalid_parameter")
+			}
+			hasPaidFilter = true
+			paidFilter = paid
+			if paid {
+				find["paid_at"] = bson.M{"$ne": nil}
+			} else {
+				find["paid_at"] = nil
+			}
+		}
+	} else {
+		if _, ok := m["username"]; ok {
+			return nil, http.StatusUnauthorized, errors.New("unauthorized")
+		}
+		if _, ok := m["paid"]; ok {
+			return nil, http.StatusUnauthorized, errors.New("unauthorized")
+		}
 	}
 
 	myUsername := sessionUsername(sess)
@@ -354,6 +379,8 @@ func (s *Server) buildBookingsQuery(m map[string]any, sess *SessionInfo) (*booki
 		courtIDStr:        courtIDStr,
 		hasUsernameFilter: hasUsernameFilter,
 		usernameFilter:    usernameFilter,
+		hasPaidFilter:     hasPaidFilter,
+		paidFilter:        paidFilter,
 		myBookings:        myBookings,
 		excludeChildren:   excludeChildren,
 		sortDesc:          sortDesc,

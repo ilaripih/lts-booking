@@ -152,6 +152,7 @@ export interface BookingsQuery {
   booking_type?: "one-off" | "weekly";
   court_id?: string;
   username?: string;
+  paid?: boolean;
   my_bookings?: boolean;
   exclude_children?: boolean;
   sort_desc?: boolean;

@@ -59,10 +59,14 @@ test.describe("Admin Management Views", () => {
     await expect(page.getByLabel("Nimi")).toHaveValue("Matti Meikäläinen");
     await expect(page.getByRole("link", { name: "Vaihda salasana" })).toHaveCount(0);
 
-    // All bookings DataGrid (server-side cursor pagination across multiple pages)
+    // All bookings DataGrid (server-side cursor pagination, User link column, and filters)
     await page.goto("/all-bookings");
     await expect(page.getByText("Matti Meikäläinen").first()).toBeVisible();
     await expect(page.getByText("Kenttä 1").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "matti" }).first()).toHaveAttribute(
+      "href",
+      "/user/matti",
+    );
     await expect(page.getByText("1–25 / yli 25")).toBeVisible();
 
     const cardBox = await page.locator("main .MuiCard-root").first().boundingBox();
@@ -80,6 +84,23 @@ test.describe("Admin Management Views", () => {
 
     await page.getByRole("button", { name: "Mene edelliselle sivulle" }).click();
     await expect(page.getByText("1–25 / yli 25")).toBeVisible();
+
+    // Filter All bookings by Court, User, and Payment status
+    await page.getByRole("combobox", { name: "Kohde" }).click();
+    await page.getByRole("option", { name: "Kenttä 1" }).click();
+    const bookingUserFilter = page.getByRole("textbox", { name: "Käyttäjä" });
+    await bookingUserFilter.fill("matti");
+    await bookingUserFilter.press("Enter");
+    await page.getByRole("combobox", { name: "Maksutila" }).click();
+    await page.getByRole("option", { name: "Ei maksettu" }).click();
+    const allBookingsGrid = page.locator(".MuiDataGrid-root");
+    await expect(allBookingsGrid.getByRole("link", { name: "matti" }).first()).toBeVisible();
+    await expect(allBookingsGrid.getByRole("link", { name: "liisa" })).toHaveCount(0);
+    await expect(allBookingsGrid.getByText("Kenttä 2")).toHaveCount(0);
+
+    // Clicking a User column link navigates to /user/{username}
+    await allBookingsGrid.getByRole("link", { name: "matti" }).first().click();
+    await expect(page).toHaveURL(/\/user\/matti$/);
 
     // Admin My Bookings (weekly + one-off DataGrids)
     await page.goto("/my-bookings");

@@ -572,6 +572,9 @@ export const api = {
     if (query.username !== undefined) {
       params.set("username", query.username);
     }
+    if (query.paid !== undefined) {
+      params.set("paid", String(query.paid));
+    }
     if (query.my_bookings !== undefined) {
       params.set("my_bookings", String(query.my_bookings));
     }

@@ -933,6 +933,52 @@ func TestBookingsCursorPagination(t *testing.T) {
 		t.Fatalf("filtered page 2 meta unexpected: %+v", f2)
 	}
 
+	// Paid / unpaid filtering (including both explicit paid_at: null and omitted paid_at) and link preservation.
+	if _, err := env.db.Collection("bookings").UpdateOne(
+		context.Background(),
+		bson.M{"_id": idA},
+		bson.M{"$unset": bson.M{"paid_at": ""}},
+	); err != nil {
+		t.Fatalf("unset paid_at on idA: %v", err)
+	}
+	_, paidPage := fetchPage(admin, "/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&booking_type=one-off&sort_desc=true&paid=true")
+	assertIDs("paid=true", pageIDs(paidPage), []bson.ObjectID{idC})
+	if paidPage.HasNext || paidPage.HasPrev {
+		t.Fatalf("paid=true meta unexpected: %+v", paidPage)
+	}
+
+	_, unpaid1 := fetchPage(admin, "/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&booking_type=one-off&sort_desc=true&limit=3&paid=false")
+	assertIDs("paid=false page 1", pageIDs(unpaid1), []bson.ObjectID{idF, idE, idD})
+	if !unpaid1.HasNext || unpaid1.HasPrev || !strings.Contains(unpaid1.Links.Next, "paid=false") {
+		t.Fatalf("paid=false page 1 meta unexpected: %+v", unpaid1)
+	}
+	_, unpaid2 := fetchPage(admin, unpaid1.Links.Next)
+	assertIDs("paid=false page 2", pageIDs(unpaid2), []bson.ObjectID{idB, idA})
+	if unpaid2.HasNext || !unpaid2.HasPrev || !strings.Contains(unpaid2.Links.Prev, "paid=false") {
+		t.Fatalf("paid=false page 2 meta unexpected: %+v", unpaid2)
+	}
+
+	// Combined filters: court_id + username + paid.
+	_, combinedPaid := fetchPage(admin, "/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&booking_type=one-off&username=matti&paid=true&court_id="+court2.ID.Hex())
+	assertIDs("combined paid=true", pageIDs(combinedPaid), []bson.ObjectID{idC})
+	_, combinedUnpaid := fetchPage(admin, "/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&booking_type=one-off&username=matti&paid=false&court_id="+court1.ID.Hex())
+	assertIDs("combined paid=false", pageIDs(combinedUnpaid), []bson.ObjectID{idA, idF})
+
+	// POST /api/bookings also honors paid filter for admins.
+	postResp, postBody := admin.postJSON("/api/bookings", map[string]any{
+		"date_begin": "2026-05-01", "date_end": "2026-05-05", "booking_type": "one-off", "paid": true,
+	})
+	if postResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/bookings paid=true = (%d, %s)", postResp.StatusCode, postBody)
+	}
+	var postPaidList []Booking
+	if err := json.Unmarshal([]byte(postBody), &postPaidList); err != nil {
+		t.Fatalf("decode POST paid=true bookings: %v", err)
+	}
+	if len(postPaidList) != 1 || postPaidList[0].ID != idC {
+		t.Fatalf("POST paid=true expected [idC], got %+v", postPaidList)
+	}
+
 	// Optional date range + exclude_children + my_bookings pagination (used by My Bookings and User Details).
 	idChild, _ := bson.ObjectIDFromHex("660000000000000000000008")
 	env.seedBooking(Booking{
@@ -961,7 +1007,7 @@ func TestBookingsCursorPagination(t *testing.T) {
 	_, userAll2 := fetchPage(admin, userAll1.Links.Next)
 	assertIDs("user bookings page 2", pageIDs(userAll2), []bson.ObjectID{idA})
 
-	// Non-admin redaction & username / anonymous my_bookings restriction.
+	// Non-admin redaction & username / paid / anonymous my_bookings restriction.
 	_, nonAdminPage := fetchPage(matti, "/api/bookings?date_begin=2026-05-02&date_end=2026-05-02&booking_type=one-off&sort_desc=true&limit=10")
 	assertIDs("non-admin day 2", pageIDs(nonAdminPage), []bson.ObjectID{idD, idC, idB})
 	if nonAdminPage.Bookings[0].Title != "Juniorivalmennus" || nonAdminPage.Bookings[0].Username != "" {
@@ -977,6 +1023,16 @@ func TestBookingsCursorPagination(t *testing.T) {
 	resp, _ := matti.get("/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&username=liisa")
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("non-admin username filter = %d, want 401", resp.StatusCode)
+	}
+	resp, _ = matti.get("/api/bookings?date_begin=2026-05-01&date_end=2026-05-05&paid=true")
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("non-admin paid filter = %d, want 401", resp.StatusCode)
+	}
+	resp, _ = matti.postJSON("/api/bookings", map[string]any{
+		"date_begin": "2026-05-01", "date_end": "2026-05-05", "paid": false,
+	})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("non-admin POST paid filter = %d, want 401", resp.StatusCode)
 	}
 	anon := env.newClient()
 	resp, _ = anon.get("/api/bookings?my_bookings=true")
@@ -1000,6 +1056,8 @@ func TestBookingsCursorPagination(t *testing.T) {
 		{"missing date_end", "date_begin=2026-05-01", http.StatusBadRequest},
 		{"missing date_begin", "date_end=2026-05-05", http.StatusBadRequest},
 		{"recurring without date range", "recurring=true", http.StatusBadRequest},
+		{"invalid paid value", "date_begin=2026-05-01&date_end=2026-05-05&paid=maybe", http.StatusBadRequest},
+		{"empty paid value", "date_begin=2026-05-01&date_end=2026-05-05&paid=", http.StatusBadRequest},
 	}
 	for _, tc := range badRequests {
 		resp, body := admin.get("/api/bookings?" + tc.query)
@@ -1110,5 +1168,30 @@ func TestBookingsCursorPaginationIndexPlan(t *testing.T) {
 		buildCursorFilter(qUser, cursor, 1),
 		bson.D{{Key: "begin", Value: 1}, {Key: "_id", Value: 1}},
 		"username_1_begin_-1__id_-1",
+	)
+
+	// 3. Court-filtered All Bookings query uses court_id_1_begin_-1__id_-1.
+	qCourt := &bookingsQuerySpec{
+		find: bson.M{
+			"court_id": court.ID,
+			"begin":    bson.M{"$gte": time.Date(2026, time.July, 1, 0, 0, 0, 0, env.loc), "$lte": time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc)},
+			"end":      bson.M{"$lte": time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc)},
+			"weekday":  bson.M{"$in": []any{nil, false, -1}},
+		},
+		hasDateRange: true,
+		rangeBegin:   time.Date(2026, time.July, 1, 0, 0, 0, 0, env.loc),
+		rangeEnd:     time.Date(2026, time.July, 10, 23, 59, 59, 0, env.loc),
+	}
+	assertIndexPlan(
+		"court-scoped desc",
+		buildCursorFilter(qCourt, cursor, -1),
+		bson.D{{Key: "begin", Value: -1}, {Key: "_id", Value: -1}},
+		"court_id_1_begin_-1__id_-1",
+	)
+	assertIndexPlan(
+		"court-scoped asc",
+		buildCursorFilter(qCourt, cursor, 1),
+		bson.D{{Key: "begin", Value: 1}, {Key: "_id", Value: 1}},
+		"court_id_1_begin_-1__id_-1",
 	)
 }

@@ -21,6 +21,7 @@ export interface BookingGridRow {
   durationHours: number;
   courtName: string;
   title: string;
+  username: string;
   paidAtDisplay: string;
   paymentTypeDisplay: string;
 }
@@ -33,6 +34,7 @@ export interface BookingsDataGridProps {
   defaultSortDesc?: boolean;
   showDuration?: boolean;
   showCustomer?: boolean;
+  showUser?: boolean;
   showPayment?: boolean;
   paidAtFormat?: "date" | "dateTime";
   extraColumns?: GridColDef<BookingGridRow>[];
@@ -69,6 +71,7 @@ function serializeBookingsQuery(query: BookingsGridQuery): string {
     query.booking_type ?? "",
     query.court_id ?? "",
     query.username ?? "",
+    query.paid === undefined ? "" : String(query.paid),
     query.my_bookings === undefined ? "" : String(query.my_bookings),
     query.exclude_children === undefined ? "" : String(query.exclude_children),
   ].join("|");
@@ -80,6 +83,7 @@ export function BookingsDataGrid({
   defaultSortDesc = true,
   showDuration = false,
   showCustomer = false,
+  showUser = false,
   showPayment = false,
   paidAtFormat = "date",
   extraColumns = [],
@@ -139,6 +143,29 @@ export function BookingsDataGrid({
           },
         ]
       : []),
+    ...(showUser
+      ? [
+          {
+            field: "username",
+            headerName: t("common.user"),
+            flex: 0.9,
+            minWidth: 130,
+            sortable: false,
+            renderCell: (params) =>
+              params.row.username ? (
+                <RouterMuiLink
+                  to="/user/$username"
+                  params={{ username: params.row.username }}
+                  underline="hover"
+                >
+                  {params.row.username}
+                </RouterMuiLink>
+              ) : (
+                "—"
+              ),
+          } satisfies GridColDef<BookingGridRow>,
+        ]
+      : []),
     ...(showPayment
       ? [
           {
@@ -189,6 +216,7 @@ export function BookingsDataGrid({
         durationHours,
         courtName: courtMap.get(b.court_id) ?? "?",
         title: b.title,
+        username: b.username ?? "",
         paidAtDisplay,
         paymentTypeDisplay: translatePaymentType(t, b.payment_type),
       };
