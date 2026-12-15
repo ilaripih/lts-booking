@@ -87,19 +87,21 @@ test.describe("Admin Management Views", () => {
 
     // Filter All bookings by Court, User, and Payment status
     await page.getByRole("combobox", { name: "Kohde" }).click();
-    await page.getByRole("option", { name: "Kenttä 1" }).click();
+    await page.getByRole("option", { name: "Kenttä 1", exact: true }).click();
     const bookingUserFilter = page.getByRole("textbox", { name: "Käyttäjä" });
     await bookingUserFilter.fill("matti");
     await bookingUserFilter.press("Enter");
     await page.getByRole("combobox", { name: "Maksutila" }).click();
-    await page.getByRole("option", { name: "Ei maksettu" }).click();
+    await page.getByRole("option", { name: "Ei maksettu", exact: true }).click();
     const allBookingsGrid = page.locator(".MuiDataGrid-root");
-    await expect(allBookingsGrid.getByRole("link", { name: "matti" }).first()).toBeVisible();
-    await expect(allBookingsGrid.getByRole("link", { name: "liisa" })).toHaveCount(0);
-    await expect(allBookingsGrid.getByText("Kenttä 2")).toHaveCount(0);
+    await expect(
+      allBookingsGrid.getByRole("link", { name: "matti", exact: true }).first(),
+    ).toBeVisible();
+    await expect(allBookingsGrid.getByRole("link", { name: "liisa", exact: true })).toHaveCount(0);
+    await expect(allBookingsGrid.getByText("Kenttä 2", { exact: true })).toHaveCount(0);
 
     // Clicking a User column link navigates to /user/{username}
-    await allBookingsGrid.getByRole("link", { name: "matti" }).first().click();
+    await allBookingsGrid.getByRole("link", { name: "matti", exact: true }).first().click();
     await expect(page).toHaveURL(/\/user\/matti$/);
 
     // Admin My Bookings (weekly + one-off DataGrids)
