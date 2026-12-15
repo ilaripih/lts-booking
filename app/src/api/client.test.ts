@@ -262,19 +262,33 @@ describe("api client", () => {
     );
   });
 
-  it("supports optional date bounds and exclude_children on getBookingsPage", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          bookings: [],
-          limit: 25,
-          has_next: false,
-          has_prev: false,
-          links: {},
-        }),
-        { status: 200 },
-      ),
-    );
+  it("supports optional date bounds, filters, and exclude_children on getBookingsPage", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            bookings: [],
+            limit: 25,
+            has_next: false,
+            has_prev: false,
+            links: {},
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            bookings: [],
+            limit: 25,
+            has_next: false,
+            has_prev: false,
+            links: {},
+          }),
+          { status: 200 },
+        ),
+      );
 
     await api.getBookingsPage({
       my_bookings: true,
@@ -284,8 +298,25 @@ describe("api client", () => {
       limit: 25,
     });
 
-    expect(fetchMock).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
       "/api/bookings?limit=25&booking_type=one-off&my_bookings=true&exclude_children=true&sort_desc=true",
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+
+    await api.getBookingsPage({
+      date_begin: "2026-05-01",
+      date_end: "2026-05-31",
+      court_id: "c1",
+      username: "matti",
+      paid: false,
+      sort_desc: true,
+      limit: 25,
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/bookings?date_begin=2026-05-01&date_end=2026-05-31&limit=25&court_id=c1&username=matti&paid=false&sort_desc=true",
       expect.objectContaining({ method: "GET", credentials: "same-origin" }),
     );
   });

@@ -162,6 +162,14 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 					{Key: "end", Value: 1},
 				},
 			},
+			// Optimizes cursor-paginated court-filtered booking listings (All Bookings) sorted by (begin, _id).
+			{
+				Keys: bson.D{
+					{Key: "court_id", Value: 1},
+					{Key: "begin", Value: -1},
+					{Key: "_id", Value: -1},
+				},
+			},
 			// Optimizes user booking listings (sorted by begin) and future max-bookings counts per court.
 			{
 				Keys: bson.D{
