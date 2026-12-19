@@ -1,5 +1,11 @@
 # lts-booking
 
+[![CI](https://img.shields.io/github/actions/workflow/status/ilaripih/lts-booking/ci.yml?branch=master&label=CI&logo=githubactions&logoColor=white)](https://github.com/ilaripih/lts-booking/actions/workflows/ci.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/ilaripih/lts-booking/codeql.yml?branch=master&label=CodeQL&logo=github&logoColor=white)](https://github.com/ilaripih/lts-booking/actions/workflows/codeql.yml)
+[![Backend Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Filaripih%2Flts-booking%2Fbadges%2Fbackend-coverage.json)](https://github.com/ilaripih/lts-booking/actions/workflows/ci.yml)
+[![Frontend Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Filaripih%2Flts-booking%2Fbadges%2Ffrontend-coverage.json)](https://github.com/ilaripih/lts-booking/actions/workflows/ci.yml)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/ilaripih/lts-booking?label=Go&logo=go&logoColor=white)](go.mod)
+
 Court booking system for Lappeenrannan Tennisseura Ry.
 
 ## Development Quick Start

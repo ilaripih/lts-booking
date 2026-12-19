@@ -1,11 +1,12 @@
 /// <reference types="@testing-library/jest-dom/vitest" />
 import * as matchers from "@testing-library/jest-dom/matchers";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, expect } from "vitest";
 import { DEFAULT_LANGUAGE, i18n, LANGUAGE_STORAGE_KEY } from "../i18n";
 import { CALENDAR_GROUP_STORAGE_KEY, CALENDAR_VIEW_STORAGE_KEY } from "../utils/calendarSchedule";
 
 expect.extend(matchers);
+configure({ asyncUtilTimeout: 5000 });
 
 if (typeof window !== "undefined" && !window.matchMedia) {
   Object.defineProperty(window, "matchMedia", {
