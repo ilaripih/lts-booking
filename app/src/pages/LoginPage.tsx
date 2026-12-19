@@ -466,6 +466,13 @@ export function LoginPage() {
             </Stack>
           </>
         )}
+
+        <Divider sx={{ my: 2.5 }} />
+        <Typography variant="body2" color="text.secondary">
+          <RouterMuiLink to="/privacy" underline="hover">
+            {t("nav.privacyPolicy")}
+          </RouterMuiLink>
+        </Typography>
       </CardContent>
     </Card>
   );

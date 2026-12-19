@@ -512,6 +512,20 @@ func collectionSchemas() []collectionSchema {
 						"help_text": bson.M{
 							"bsonType": "string",
 						},
+						"privacy_policy": bson.M{
+							"bsonType":             bson.A{"object", "null"},
+							"additionalProperties": false,
+							"properties": bson.M{
+								"fi": bson.M{
+									"bsonType":  "string",
+									"maxLength": maxPrivacyPolicyLength,
+								},
+								"en": bson.M{
+									"bsonType":  "string",
+									"maxLength": maxPrivacyPolicyLength,
+								},
+							},
+						},
 						"system_name": bson.M{
 							"bsonType":  "string",
 							"maxLength": maxSystemNameLength,

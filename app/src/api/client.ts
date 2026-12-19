@@ -195,6 +195,7 @@ interface RawSettings extends Omit<
   | "public_calendar"
   | "user_details"
   | "groups"
+  | "privacy_policy"
   | "system_name"
   | "primary_color"
   | "secondary_color"
@@ -203,6 +204,7 @@ interface RawSettings extends Omit<
   public_calendar?: boolean;
   user_details: CustomUserDetail[] | null;
   groups: string[] | null;
+  privacy_policy?: Record<string, string> | null;
   system_name?: string;
   primary_color?: string;
   secondary_color?: string;
@@ -298,6 +300,14 @@ export function getAuditLogsCsvUrl(
 }
 
 function normalizeSettings(raw: RawSettings): Settings {
+  const privacyPolicy: Record<string, string> = {};
+  if (raw.privacy_policy) {
+    for (const [lang, value] of Object.entries(raw.privacy_policy)) {
+      if (typeof value === "string") {
+        privacyPolicy[lang] = value;
+      }
+    }
+  }
   return {
     ...raw,
     public_calendar: raw.public_calendar ?? false,
@@ -307,6 +317,7 @@ function normalizeSettings(raw: RawSettings): Settings {
     })),
     groups: raw.groups ?? [],
     help_text: raw.help_text ?? "",
+    privacy_policy: privacyPolicy,
     system_name: raw.system_name ?? "",
     primary_color: raw.primary_color ?? "",
     secondary_color: raw.secondary_color ?? "",
@@ -469,6 +480,7 @@ export const api = {
     user_details?: CustomUserDetail[];
     groups?: string[];
     help_text?: string;
+    privacy_policy?: Record<string, string>;
     system_name?: string;
     primary_color?: string;
     secondary_color?: string;

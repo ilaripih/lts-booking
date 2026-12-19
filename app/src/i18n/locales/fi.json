@@ -48,6 +48,7 @@
     "customization": "Mukauttaminen",
     "auditLog": "Tapahtumaloki",
     "help": "Apua",
+    "privacyPolicy": "Tietosuojaseloste",
     "login": "Kirjaudu sisään",
     "logout": "Kirjaudu ulos"
   },
@@ -60,6 +61,8 @@
     "signUpSuccess": "Käyttäjätili luotu! Aktivointilinkki on lähetetty osoitteeseen {{email}}. Avaa sähköpostissa oleva linkki valitaksesi salasanan ja aktivoidaksesi tilisi.",
     "loginRegisterHelp": "Eikö sinulla ole vielä käyttäjätunnusta?",
     "alreadyHaveAccount": "Onko sinulla jo käyttäjätunnus?",
+    "privacyNoticePrefix": "Lue henkilötietojesi käsittelystä ",
+    "privacyNoticeLink": "tietosuojaselosteesta",
     "forgotPassword": "Unohditko salasanan?",
     "forgotPasswordTitle": "Unohtunut salasana",
     "forgotPasswordHelp": "Anna sähköpostiosoitteesi, niin lähetämme sinulle salasanan palautuslinkin, jos osoitteella löytyy käyttäjätili.",
@@ -282,7 +285,9 @@
     "dependencyOption": "Riippuvuus (valinta)",
     "uniqueValue": "Uniikki arvo",
     "unique": "Uniikki",
-    "adminRestricted": "Pääkäyttäjä asettaa"
+    "adminRestricted": "Pääkäyttäjä asettaa",
+    "profilePrivacyHintPrefix": "Yhteystietojasi käytetään varausten hallintaan ja laskutukseen. Lue lisää ",
+    "profilePrivacyHintLink": "tietosuojaselosteesta"
   },
   "customization": {
     "title": "Mukauttaminen",
@@ -381,6 +386,84 @@
     "helpText": "Ohjeistus-teksti",
     "helpTextUpdated": "Ohjeistus-teksti päivitettiin onnistuneesti"
   },
+  "privacy": {
+    "title": "Tietosuojaseloste",
+    "intro": "Tässä tietosuojaselosteessa kerrotaan, miten henkilötietoja käsitellään palvelussa {{systemName}} EU:n yleisen tietosuoja-asetuksen (GDPR) ja Suomen tietosuojalainsäädännön mukaisesti.",
+    "sections": {
+      "controller": {
+        "heading": "1. Rekisterinpitäjä",
+        "body": "Rekisterinpitäjänä toimii palvelua {{systemName}} ylläpitävä yhdistys tai organisaatio. Henkilötietojen käsittelyä tai tietosuojaoikeuksiasi koskevissa asioissa voit ottaa yhteyttä organisaation ylläpitoon."
+      },
+      "dataCollected": {
+        "heading": "2. Käsiteltävät henkilötiedot ja käyttötarkoitukset",
+        "intro": "Käsittelemme vain henkilötietoja, jotka ovat tarpeen ajanvarauspalvelun tarjoamiseksi, käyttäjätilien hallinnoimiseksi, laskutuksen hoitamiseksi ja palvelun tietoturvan varmistamiseksi:",
+        "items": {
+          "profile": "Käyttäjä- ja yhteystiedot: käyttäjätunnus, koko nimi, sähköpostiosoite, katuosoite, postinumero, puhelinnumero, jäsenyystieto sekä organisaation määrittelemät lisätiedot. Täydelliset yhteystiedot tarvitaan käyttäjän tunnistamiseen, yhteydenpitoon sekä varausten laskutukseen.",
+          "auth": "Tunnistautumis- ja tietoturvatiedot: salattu salasanatiiviste, valinnaisen kaksivaiheisen tunnistautumisen (2FA) avain ja palautuskoodien tiivisteet, aktiivisten istuntojen tunnisteet sekä kertakäyttöiset tilin aktivointi- ja salasanan palautustunnisteet.",
+          "bookings": "Varaustiedot: varatut kohteet, alku- ja loppuajat, vakiovuorosäännöt, maksutapa ja maksutila sekä mahdolliset lisätiedot — käytetään saatavuuden hallintaan, laskutukseen ja seuran käyttötilastoihin.",
+          "auditLogs": "Tietoturva- ja tapahtumalokit: aikaleima, käyttäjätunnus, suoritettu toiminto, IP-osoite ja selaimen tunnistetieto (User-Agent) — käytetään tietoturvan valvontaan, väärinkäytösten estämiseen ja vianmääritykseen."
+        }
+      },
+      "legalBasis": {
+        "heading": "3. Käsittelyn oikeusperusteet",
+        "intro": "Henkilötietoja käsitellään seuraavilla EU:n tietosuoja-asetuksen (GDPR) 6 artiklan 1 kohdan mukaisilla perusteilla:",
+        "items": {
+          "contract": "Sopimuksen täytäntöönpano (6(1)(b) art.): käyttäjätilin luominen ja hallinta, kenttävarausten käsittely, aktivointi- ja palautussähköpostien lähettäminen sekä laskutus.",
+          "legalObligation": "Lakisääteinen velvoite (6(1)(c) art.): maksu- ja varaustietojen säilyttäminen kirjanpitolain vaatimusten täyttämiseksi.",
+          "legitimateInterest": "Oikeutettu etu (6(1)(f) art.): palvelun tietoturvan ylläpito, väärinkäytösten estäminen, pyyntömäärien rajoittaminen ja tapahtumalokien ylläpito."
+        }
+      },
+      "cookies": {
+        "heading": "4. Evästeet ja selaimen tallennustila",
+        "intro": "Palvelussa käytetään vain ajanvarauspalvelun toiminnan kannalta välttämättömiä evästeitä ja selaimen paikallista tallennustilaa. Palvelussa ei käytetä analytiikka-, mainonta- tai kolmannen osapuolen seurantaevästeitä, joten erillistä evästesuostumusbanneria ei tarvita.",
+        "items": {
+          "sessionCookie": "Istuntoeväste (user): HttpOnly-, SameSite=Lax- ja Secure-suojattu eväste, joka säilytetään enintään 30 päivää kirjautumistilan ylläpitämiseksi.",
+          "twoFactorStorage": "Istuntomuisti (sessionStorage, lts-booking-2fa-challenge): säilyttää tilapäisesti keskeneräisen kaksivaiheisen kirjautumisvahvistuksen ja tyhjenee heti kirjautumisen valmistuttua tai välilehden sulkeutuessa.",
+          "preferencesStorage": "Paikallinen tallennustila (localStorage, lts-booking-language, lts-booking-calendar-group, lts-booking-calendar-view): tallentaa valitsemasi käyttöliittymäkielen ja kalenterinäkymän asetukset paikallisesti selaimeesi."
+        },
+        "noTracking": "Kaikki fontit ja resurssit tarjotaan suoraan tältä palvelimelta, eikä henkilötietoja lähetetä kolmannen osapuolen seurantapalveluihin."
+      },
+      "sharing": {
+        "heading": "5. Tietojen näkyvyys, luovutus ja palveluntarjoajat",
+        "body": "Emme myy henkilötietoja emmekä luovuta niitä kolmansille osapuolille markkinointi- tai analytiikkatarkoituksiin.",
+        "visibility": "Muut tavalliset käyttäjät eivät näe henkilötietojasi tai varaajan nimeä kalenterissa. Vain valtuutetut ylläpitäjät näkevät täydelliset käyttäjä- ja varaustiedot seuran hallintoa ja laskutusta varten.",
+        "processors": "Sovelluksen ylläpitoon käytettävät tekniset palveluntarjoajat (palvelinhosting sekä tapahtumasähköpostien, kuten aktivointi- ja salasanan palautuslinkkien, lähetys SMTP:n kautta) käsittelevät tietoja ainoastaan rekisterinpitäjän lukuun."
+      },
+      "retention": {
+        "heading": "6. Tietojen säilytysajat ja tilin sulkeminen",
+        "intro": "Henkilötietoja säilytetään vain niin kauan kuin se on edellä kuvattujen tarkoitusten kannalta tarpeen:",
+        "items": {
+          "sessions": "Kirjautumisistunnot vanhenevat automaattisesti 30 päivän kuluttua (tai välittömästi uloskirjautumisen, salasanan vaihdon tai tilin sulkemisen yhteydessä).",
+          "tokens": "Tilin aktivointilinkit vanhenevat automaattisesti 24 tunnin ja salasanan palautuslinkit 1 tunnin kuluttua (tai heti käytön jälkeen).",
+          "auditLogs": "Tietoturva- ja tapahtumalokimerkinnät poistetaan automaattisesti 365 päivän kuluttua.",
+          "accountAndBookings": "Käyttäjätilin tiedot säilytetään tilin ollessa aktiivinen. Voit sulkea käyttäjätilisi pysyvästi milloin tahansa Omat tiedot -sivulla. Tilin sulkeminen poistaa käyttäjäprofiilisi, mitätöi aktiiviset istunnot ja tunnisteet sekä peruuttaa tulevat varaukset, mutta menneet varaustiedot säilytetään laskutusta, kirjanpitoa ja anonymisoituja käyttötilastoja varten."
+        }
+      },
+      "rights": {
+        "heading": "7. Rekisteröidyn oikeudet",
+        "intro": "Sinulla on EU:n tietosuoja-asetuksen (GDPR) mukaisesti seuraavat oikeudet henkilötietoihisi liittyen:",
+        "items": {
+          "accessAndRectification": "Tarkastus- ja oikaisuoikeus: voit tarkastella ja päivittää omia yhteystietojasi milloin tahansa Omat tiedot -sivulla tai pyytää kopiota tai oikaisua organisaatiolta.",
+          "erasureAndClosure": "Oikeus tietojen poistamiseen: voit sulkea käyttäjätilisi pysyvästi Omat tiedot -sivulla tai pyytää sellaisten tietojen poistamista, joiden säilyttämiselle ei ole lakisääteistä velvoitetta (kuten kirjanpitovelvoitteet).",
+          "restrictionAndObjection": "Oikeus käsittelyn rajoittamiseen, tietojen siirtämiseen ja vastustamiseen: voit pyytää käsittelyn rajoittamista, saada toimittamasi tiedot siirrettävässä muodossa tai vastustaa oikeutettuun etuun perustuvaa käsittelyä.",
+          "complaint": "Oikeus tehdä valitus valvontaviranomaiselle: jos katsot, että henkilötietojasi on käsitelty lainvastaisesti, sinulla on oikeus tehdä valitus tietosuojavaltuutetun toimistolle (tietosuoja.fi)."
+        }
+      }
+    },
+    "admin": {
+      "customizeTitle": "Mukauta tietosuojaselostetta",
+      "customizeHelp": "Oletuksena jokaisella tuetulla kielellä näytetään sisäänrakennettu GDPR-tietosuojaseloste. Voit mukauttaa tekstiä kielikohtaisesti alla (esimerkiksi lisätäksesi yhdistyksen nimen, Y-tunnuksen ja yhteystiedot). Kentän jättäminen tyhjäksi palauttaa kyseiselle kielelle oletusselosteen.",
+      "languageTabsLabel": "Tietosuojaselosteen kieli",
+      "customTextLabel": "Mukautettu tietosuojaseloste ({{language}})",
+      "customTextPlaceholder": "Jätä tyhjäksi käyttääksesi kielen {{language}} oletusselostetta.",
+      "usingDefaultBadge": "Oletus käytössä",
+      "usingCustomBadge": "Mukautettu",
+      "loadDefaultTemplate": "Lataa oletusteksti",
+      "clearCustomText": "Palauta oletus",
+      "saved": "Tietosuojaseloste tallennettiin onnistuneesti",
+      "previewHeading": "Esikatselu ({{language}})"
+    }
+  },
   "twoFactor": {
     "title": "Kaksivaiheinen tunnistautuminen",
     "shortLabel": "2FA",
@@ -466,6 +549,7 @@
     "invalid_time_format": "Virheellinen kellonaika (muoto HH:MM)",
     "invalid_number": "Virheellinen numero",
     "invalid_system_name": "Virheellinen järjestelmän nimi (maks. 100 merkkiä)",
+    "invalid_privacy_policy": "Virheellinen tietosuojaseloste (maks. 50 000 merkkiä per kieli)",
     "invalid_color": "Virheellinen värikoodi (käytä muotoa #RRGGBB)",
     "invalid_logo_format": "Virheellinen kuvatiedosto. Käytä turvallista PNG- tai SVG-tiedostoa.",
     "logo_too_large": "Logotiedosto on liian suuri (maks. 512 kt)",

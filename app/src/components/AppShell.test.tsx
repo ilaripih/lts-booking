@@ -20,6 +20,7 @@ describe("AppShell", () => {
     expect(screen.queryByRole("link", { name: "Tilastot" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Mukauttaminen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Tapahtumaloki" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Tietosuojaseloste" }).length).toBeGreaterThan(0);
   });
 
   it("renders custom system name, replaces drawer tennis icon with custom logo, and shows admin customization link", async () => {

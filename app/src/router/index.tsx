@@ -64,6 +64,9 @@ const LogoutPage = lazy(() =>
 const MyBookingsPage = lazy(() =>
   import("../pages/MyBookingsPage").then((m) => ({ default: m.MyBookingsPage })),
 );
+const PrivacyPolicyPage = lazy(() =>
+  import("../pages/PrivacyPolicyPage").then((m) => ({ default: m.PrivacyPolicyPage })),
+);
 const RequiredUserDetailsPage = lazy(() =>
   import("../pages/RequiredUserDetailsPage").then((m) => ({ default: m.RequiredUserDetailsPage })),
 );
@@ -175,6 +178,12 @@ const helpRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/help",
   component: HelpPage,
+});
+
+const privacyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/privacy",
+  component: PrivacyPolicyPage,
 });
 
 const editBookingRoute = createRoute({
@@ -368,6 +377,7 @@ export const routeTree = rootRoute.addChildren([
   resetPasswordRoute,
   logoutRoute,
   helpRoute,
+  privacyRoute,
   editBookingRoute,
   myBookingsRoute,
   settingsRoute,

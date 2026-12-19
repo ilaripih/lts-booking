@@ -514,12 +514,16 @@ func TestCollectionSchemaValidators(t *testing.T) {
 			"public_calendar":   true,
 			"groups":            bson.A{"Sisäkentät", "Padel"},
 			"help_text":         "Tervetuloa",
-			"system_name":       "LTS Ajanvaraus",
-			"primary_color":     "#1e56a0",
-			"secondary_color":   "",
-			"logo_version":      "0123456789abcdef",
-			"unique":            false,
-			"restricted":        false,
+			"privacy_policy": bson.M{
+				"fi": "Tietosuojaseloste",
+				"en": "Privacy policy",
+			},
+			"system_name":     "LTS Ajanvaraus",
+			"primary_color":   "#1e56a0",
+			"secondary_color": "",
+			"logo_version":    "0123456789abcdef",
+			"unique":          false,
+			"restricted":      false,
 			"user_details": bson.A{
 				bson.M{
 					"name":       "Jäsenyystyyppi",
@@ -542,6 +546,9 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		if _, err := col.InsertOne(ctx, full); err != nil {
 			t.Fatalf("insert full settings: %v", err)
 		}
+		if _, err := col.InsertOne(ctx, bson.M{"privacy_policy": nil}); err != nil {
+			t.Fatalf("insert settings with null privacy_policy: %v", err)
+		}
 
 		invalidCases := []struct {
 			name string
@@ -550,6 +557,10 @@ func TestCollectionSchemaValidators(t *testing.T) {
 			{"wrong open_registration type", bson.M{"open_registration": "true"}},
 			{"wrong public_calendar type", bson.M{"public_calendar": "true"}},
 			{"empty group name", bson.M{"groups": bson.A{"Sisäkentät", ""}}},
+			{"privacy_policy wrong type", bson.M{"privacy_policy": "plain text"}},
+			{"privacy_policy unsupported language", bson.M{"privacy_policy": bson.M{"sv": "Policy"}}},
+			{"privacy_policy non-string value", bson.M{"privacy_policy": bson.M{"fi": 123}}},
+			{"privacy_policy too long", bson.M{"privacy_policy": bson.M{"fi": strings.Repeat("a", maxPrivacyPolicyLength+1)}}},
 			{"system_name too long", bson.M{"system_name": strings.Repeat("a", maxSystemNameLength+1)}},
 			{"invalid primary_color", bson.M{"primary_color": "#fff"}},
 			{"invalid secondary_color", bson.M{"secondary_color": "blue"}},

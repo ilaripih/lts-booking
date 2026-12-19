@@ -166,6 +166,87 @@ func TestSettingsHandlersAndValidation(t *testing.T) {
 			}
 		})
 	}
+
+	// Privacy policy updates across supported languages, trimming, clearing, and audit logging.
+	resp, body = admin.postJSON("/api/update_settings", map[string]any{
+		"privacy_policy": map[string]any{
+			"fi": "  Seuran oma tietosuojaseloste  ",
+			"en": "  Club privacy policy  ",
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("update privacy_policy status = %d: %s", resp.StatusCode, body)
+	}
+
+	resp, body = anon.postJSON("/api/settings", map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("anon settings after privacy_policy status = %d", resp.StatusCode)
+	}
+	st = Settings{}
+	if err := json.Unmarshal([]byte(body), &st); err != nil {
+		t.Fatalf("decode settings with privacy_policy: %v", err)
+	}
+	if st.PrivacyPolicy["fi"] != "Seuran oma tietosuojaseloste" || st.PrivacyPolicy["en"] != "Club privacy policy" {
+		t.Fatalf("unexpected privacy_policy: %+v", st.PrivacyPolicy)
+	}
+
+	// Clearing privacy_policy with empty/whitespace strings resets it to an empty map.
+	resp, body = admin.postJSON("/api/update_settings", map[string]any{
+		"privacy_policy": map[string]any{
+			"fi": "   ",
+			"en": "",
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("clear privacy_policy status = %d: %s", resp.StatusCode, body)
+	}
+	resp, body = anon.postJSON("/api/settings", map[string]any{})
+	st = Settings{}
+	if err := json.Unmarshal([]byte(body), &st); err != nil {
+		t.Fatalf("decode cleared privacy_policy settings: %v", err)
+	}
+	if len(st.PrivacyPolicy) != 0 {
+		t.Fatalf("expected empty privacy_policy after reset, got %+v", st.PrivacyPolicy)
+	}
+
+	// Audit log records privacy policy updates cleanly.
+	resp, body = admin.get("/api/audit_logs?category=org&limit=20")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get org audit logs = (%d, %q)", resp.StatusCode, body)
+	}
+	var auditPage AuditLogsPageResponse
+	if err := json.Unmarshal([]byte(body), &auditPage); err != nil {
+		t.Fatalf("decode audit logs: %v", err)
+	}
+	var sawPrivacyAudit bool
+	for _, entry := range auditPage.Logs {
+		if entry.AssetID == "privacy_policy" && entry.Status == AuditStatusAllowed && entry.Message == "Updated privacy policy" {
+			sawPrivacyAudit = true
+			break
+		}
+	}
+	if !sawPrivacyAudit {
+		t.Fatalf("expected privacy_policy audit log entry, got %+v", auditPage.Logs)
+	}
+
+	// Validation errors for privacy_policy.
+	invalidPrivacyPayloads := []struct {
+		name    string
+		payload map[string]any
+	}{
+		{"non-object privacy_policy", map[string]any{"privacy_policy": "plain text"}},
+		{"unsupported language key", map[string]any{"privacy_policy": map[string]any{"sv": "Integritetspolicy"}}},
+		{"non-string language value", map[string]any{"privacy_policy": map[string]any{"fi": 123}}},
+		{"too long privacy_policy", map[string]any{"privacy_policy": map[string]any{"en": strings.Repeat("a", maxPrivacyPolicyLength+1)}}},
+	}
+	for _, tc := range invalidPrivacyPayloads {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := admin.postJSON("/api/update_settings", tc.payload)
+			if resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(body) != "invalid_privacy_policy" {
+				t.Fatalf("got (%d, %q), want (400, %q)", resp.StatusCode, body, "invalid_privacy_policy")
+			}
+		})
+	}
 }
 
 func TestPublicCalendarSettingAndAccessControl(t *testing.T) {

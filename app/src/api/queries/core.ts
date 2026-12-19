@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   groups: [],
   user_details: [],
   help_text: "",
+  privacy_policy: {},
   system_name: "",
   primary_color: "",
   secondary_color: "",
@@ -76,6 +77,9 @@ export function patchSettingsCache(queryClient: QueryClient, patch: Partial<Sett
   }
   if (patch.help_text !== undefined) {
     definedPatch.help_text = patch.help_text;
+  }
+  if (patch.privacy_policy !== undefined) {
+    definedPatch.privacy_policy = patch.privacy_policy;
   }
   if (patch.system_name !== undefined) {
     definedPatch.system_name = patch.system_name;

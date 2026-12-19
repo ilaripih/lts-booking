@@ -178,6 +178,14 @@ export function SignUpPage() {
                     {t("auth.signUp")}
                   </Button>
                 </Box>
+
+                <Typography variant="body2" color="text.secondary">
+                  {t("auth.privacyNoticePrefix")}
+                  <RouterMuiLink to="/privacy" underline="hover">
+                    {t("auth.privacyNoticeLink")}
+                  </RouterMuiLink>
+                  .
+                </Typography>
               </Stack>
             </Box>
 

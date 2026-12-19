@@ -11,6 +11,7 @@ import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import MenuIcon from "@mui/icons-material/Menu";
 import PaletteIcon from "@mui/icons-material/Palette";
 import PeopleIcon from "@mui/icons-material/People";
+import PrivacyTipOutlinedIcon from "@mui/icons-material/PrivacyTipOutlined";
 import SportsTennisIcon from "@mui/icons-material/SportsTennis";
 import {
   AppBar,
@@ -80,6 +81,7 @@ type NavLinkTarget =
         | "/customization"
         | "/audit-log"
         | "/help"
+        | "/privacy"
         | "/logout"
         | "/login";
     }
@@ -206,6 +208,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       link: linkOptions({ to: "/help" }),
       icon: <HelpCenterOutlinedIcon aria-hidden="true" />,
       matchPrefix: "/help",
+    },
+    {
+      key: "/privacy",
+      label: t("nav.privacyPolicy"),
+      link: linkOptions({ to: "/privacy" }),
+      icon: <PrivacyTipOutlinedIcon aria-hidden="true" />,
+      matchPrefix: "/privacy",
     },
   ];
 

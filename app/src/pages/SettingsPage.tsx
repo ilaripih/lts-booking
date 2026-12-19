@@ -31,7 +31,7 @@ import {
   useUpdateUserDataMutation,
   useUserDetailsQuery,
 } from "../api/queries/users";
-import { RouterButton } from "../components/RouterLinks";
+import { RouterButton, RouterMuiLink } from "../components/RouterLinks";
 import { TwoFactorSection } from "../components/TwoFactorSection";
 import { isOwnerLevel, useApp } from "../context/AppContext";
 import { syncCleanField, useAppForm, useSyncQueryForm } from "../forms";
@@ -325,14 +325,25 @@ function SettingsPageContent({ targetUsername }: { targetUsername: string }) {
             <CircularProgress aria-label={t("common.loading")} />
           </Box>
         ) : cannotEditOwner ? null : (
-          <ProfileEditorForm
-            serverValues={serverValues}
-            fields={fields}
-            isAdmin={isAdmin}
-            saving={saving}
-            closing={closing}
-            onSave={handleSaveProfile}
-          />
+          <>
+            {isOwnProfile && (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+                {t("user.profilePrivacyHintPrefix")}
+                <RouterMuiLink to="/privacy" underline="hover">
+                  {t("user.profilePrivacyHintLink")}
+                </RouterMuiLink>
+                .
+              </Typography>
+            )}
+            <ProfileEditorForm
+              serverValues={serverValues}
+              fields={fields}
+              isAdmin={isAdmin}
+              saving={saving}
+              closing={closing}
+              onSave={handleSaveProfile}
+            />
+          </>
         )}
 
         {!loading && isOwnProfile && (

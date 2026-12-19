@@ -48,6 +48,7 @@
     "customization": "Customization",
     "auditLog": "Audit log",
     "help": "Help",
+    "privacyPolicy": "Privacy policy",
     "login": "Log in",
     "logout": "Log out"
   },
@@ -60,6 +61,8 @@
     "signUpSuccess": "Account created! An activation link has been sent to {{email}}. Open the link in your email to choose a password and activate your account.",
     "loginRegisterHelp": "Don't have an account yet?",
     "alreadyHaveAccount": "Already have an account?",
+    "privacyNoticePrefix": "Read how we process your personal data in our ",
+    "privacyNoticeLink": "privacy policy",
     "forgotPassword": "Forgot password?",
     "forgotPasswordTitle": "Forgot password",
     "forgotPasswordHelp": "Enter your email address and we will send you a password reset link if an account exists for it.",
@@ -282,7 +285,9 @@
     "dependencyOption": "Dependency (option)",
     "uniqueValue": "Unique value",
     "unique": "Unique",
-    "adminRestricted": "Set by admin"
+    "adminRestricted": "Set by admin",
+    "profilePrivacyHintPrefix": "Your contact details are used to manage bookings and invoicing. Read more in our ",
+    "profilePrivacyHintLink": "privacy policy"
   },
   "customization": {
     "title": "Customization",
@@ -381,6 +386,84 @@
     "helpText": "Help text",
     "helpTextUpdated": "Help text updated successfully"
   },
+  "privacy": {
+    "title": "Privacy policy",
+    "intro": "This privacy policy explains how personal data is processed in {{systemName}} in accordance with the EU General Data Protection Regulation (GDPR) and Finnish data protection legislation.",
+    "sections": {
+      "controller": {
+        "heading": "1. Data controller",
+        "body": "The data controller is the organization operating {{systemName}}. For questions about personal data processing or to exercise your data protection rights, please contact the organization's administration."
+      },
+      "dataCollected": {
+        "heading": "2. Personal data collected and purposes",
+        "intro": "We process only the personal data needed to provide the booking service, manage user accounts, handle invoicing, and keep the service secure:",
+        "items": {
+          "profile": "Account and contact details: username, full name, email address, street address, postal code, phone number, membership status, and organization-defined profile fields. Full contact details are required for user identification, communication, and invoicing of bookings.",
+          "auth": "Authentication and security data: encrypted password hash, optional two-factor authentication (2FA) secret and recovery code hashes, active session tokens, and single-use account activation or password reset tokens.",
+          "bookings": "Booking records: booked courts, start and end times, recurring booking rules, payment method and payment status, and optional booking notes — used for managing availability, invoicing, and club usage statistics.",
+          "auditLogs": "Security and audit logs: timestamp, username, action performed, IP address, and browser user agent — used for security monitoring, abuse prevention, and troubleshooting."
+        }
+      },
+      "legalBasis": {
+        "heading": "3. Legal bases for processing",
+        "intro": "Personal data is processed on the following legal bases under GDPR Article 6(1):",
+        "items": {
+          "contract": "Performance of a contract (Art. 6(1)(b)): creating and managing your user account, processing court bookings, sending activation and password reset emails, and handling invoicing.",
+          "legalObligation": "Legal obligation (Art. 6(1)(c)): retaining payment and booking records required under Finnish accounting legislation (Accounting Act / Kirjanpitolaki).",
+          "legitimateInterest": "Legitimate interest (Art. 6(1)(f)): maintaining service security, preventing misuse, rate limiting, and keeping audit logs."
+        }
+      },
+      "cookies": {
+        "heading": "4. Cookies and browser storage",
+        "intro": "This service uses only strictly necessary cookies and local browser storage required to provide the booking service. No analytics, advertising, or third-party tracking cookies are used, so a cookie consent banner is not required.",
+        "items": {
+          "sessionCookie": "Session cookie (user): an HttpOnly, SameSite=Lax, Secure cookie stored for up to 30 days to keep you signed in.",
+          "twoFactorStorage": "Session storage (lts-booking-2fa-challenge): temporarily stores an in-progress two-factor verification challenge during login and is cleared immediately after sign-in or when the tab closes.",
+          "preferencesStorage": "Local storage (lts-booking-language, lts-booking-calendar-group, lts-booking-calendar-view): stores your chosen interface language and calendar view preferences locally in your browser."
+        },
+        "noTracking": "All fonts and assets are self-hosted by this service, and no personal data is sent to third-party trackers."
+      },
+      "sharing": {
+        "heading": "5. Data visibility, recipients, and processors",
+        "body": "We do not sell personal data or disclose it to third parties for marketing or analytics purposes.",
+        "visibility": "Other regular users cannot see your personal details or booking owner name in the calendar. Only authorized administrators can view full user and booking details for club administration and invoicing.",
+        "processors": "Technical infrastructure providers used to host the application and deliver transactional emails (such as account activation and password reset links via SMTP) process data solely on behalf of the data controller."
+      },
+      "retention": {
+        "heading": "6. Retention periods and account closure",
+        "intro": "Personal data is retained only as long as necessary for the purposes described above:",
+        "items": {
+          "sessions": "Login sessions expire automatically after 30 days (or immediately when you log out, change your password, or close your account).",
+          "tokens": "Account activation tokens expire automatically after 24 hours, and password reset tokens expire after 1 hour (or immediately once used).",
+          "auditLogs": "Security and audit log entries are automatically deleted after 365 days.",
+          "accountAndBookings": "Account details are retained while your account remains active. You can permanently close your account at any time on the My details page. Closing your account deletes your user profile, revokes active sessions and tokens, and cancels upcoming bookings, while historical booking records are retained for invoicing, accounting, and anonymized usage statistics."
+        }
+      },
+      "rights": {
+        "heading": "7. Your data protection rights",
+        "intro": "Under the GDPR, you have the following rights regarding your personal data:",
+        "items": {
+          "accessAndRectification": "Right of access and rectification: you can view and update your own contact details at any time on the My details page, or request a copy or correction from the organization.",
+          "erasureAndClosure": "Right to erasure: you can permanently close your account on the My details page or request deletion of data that is no longer required by law (such as accounting obligations).",
+          "restrictionAndObjection": "Right to restriction, data portability, and objection: you may request restriction of processing, receive data you have provided in a portable format, or object to processing based on legitimate interest.",
+          "complaint": "Right to lodge a complaint: if you believe your personal data has been processed unlawfully, you have the right to file a complaint with the Finnish Office of the Data Protection Ombudsman (Tietosuojavaltuutetun toimisto, tietosuoja.fi)."
+        }
+      }
+    },
+    "admin": {
+      "customizeTitle": "Customize privacy policy",
+      "customizeHelp": "By default, the built-in GDPR privacy policy is shown in each supported language. You can customize the text per language below (for example, to add your organization's name, business ID, and contact details). Leaving a language empty restores the built-in default for that language.",
+      "languageTabsLabel": "Privacy policy language",
+      "customTextLabel": "Custom privacy policy ({{language}})",
+      "customTextPlaceholder": "Leave empty to use the built-in default privacy policy for {{language}}.",
+      "usingDefaultBadge": "Using default",
+      "usingCustomBadge": "Customized",
+      "loadDefaultTemplate": "Load default text",
+      "clearCustomText": "Use default",
+      "saved": "Privacy policy saved successfully",
+      "previewHeading": "Preview ({{language}})"
+    }
+  },
   "twoFactor": {
     "title": "Two-factor authentication",
     "shortLabel": "2FA",
@@ -466,6 +549,7 @@
     "invalid_time_format": "Invalid time format (use HH:MM)",
     "invalid_number": "Invalid number",
     "invalid_system_name": "Invalid system name (max 100 characters)",
+    "invalid_privacy_policy": "Invalid privacy policy text (max 50,000 characters per language)",
     "invalid_color": "Invalid color code (use #RRGGBB format)",
     "invalid_logo_format": "Invalid image file. Please use a safe PNG or SVG file.",
     "logo_too_large": "Logo file is too large (max 512 KB)",
