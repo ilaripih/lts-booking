@@ -9,5 +9,17 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     clearMocks: true,
     testTimeout: 15_000,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "json-summary"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/**/*.test.{ts,tsx}",
+        "src/**/*.d.ts",
+        "src/test/**",
+        "src/types/**",
+        "src/main.tsx",
+      ],
+    },
   },
 });

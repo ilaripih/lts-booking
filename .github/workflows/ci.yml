@@ -17,6 +17,8 @@ jobs:
   backend-tests:
     name: Go Tests & Coverage (>= 80%)
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percentage }}
     services:
       mongodb:
         image: mongo:9
@@ -44,9 +46,11 @@ jobs:
           go tool cover -func=coverage.out
 
       - name: Enforce >= 80% backend test coverage
+        id: coverage
         run: |
           TOTAL=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%", "", $3); print $3}')
           echo "Total backend statement coverage: ${TOTAL}%"
+          echo "percentage=${TOTAL}" >> "$GITHUB_OUTPUT"
           awk -v cov="$TOTAL" 'BEGIN { exit !(cov + 0 >= 80.0) }' || {
             echo "ERROR: Backend test coverage ${TOTAL}% is below the required 80% threshold."
             exit 1
@@ -75,6 +79,8 @@ jobs:
   frontend-checks:
     name: Lint, Typecheck, Build & Unit Tests
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percentage }}
     defaults:
       run:
         working-directory: app
@@ -101,11 +107,106 @@ jobs:
       - name: Typecheck (TypeScript)
         run: npm run typecheck
 
-      - name: Run unit & component tests (Vitest)
-        run: npm run test
+      - name: Run unit & component tests with coverage (Vitest)
+        run: npm run test:coverage
+
+      - name: Extract frontend test coverage
+        id: coverage
+        run: |
+          TOTAL=$(jq -r '.total.statements.pct' coverage/coverage-summary.json)
+          echo "Total frontend statement coverage: ${TOTAL}%"
+          echo "percentage=${TOTAL}" >> "$GITHUB_OUTPUT"
 
       - name: Build frontend (Vite + Oxc React Compiler)
         run: npm run build
+
+  update-badges:
+    name: Update Coverage Badges
+    needs: [backend-tests, frontend-checks]
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Publish coverage badge JSONs to badges branch
+        env:
+          BACKEND_COVERAGE: ${{ needs.backend-tests.outputs.coverage }}
+          FRONTEND_COVERAGE: ${{ needs.frontend-checks.outputs.coverage }}
+        run: |
+          set -euo pipefail
+
+          validate_number() {
+            if ! [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+              echo "ERROR: Invalid coverage value '$1' for $2"
+              exit 1
+            fi
+          }
+
+          validate_number "$BACKEND_COVERAGE" "backend"
+          validate_number "$FRONTEND_COVERAGE" "frontend"
+
+          coverage_color() {
+            awk -v cov="$1" 'BEGIN {
+              v = cov + 0
+              if (v >= 90) print "brightgreen"
+              else if (v >= 80) print "green"
+              else if (v >= 70) print "yellowgreen"
+              else if (v >= 60) print "yellow"
+              else if (v >= 50) print "orange"
+              else print "red"
+            }'
+          }
+
+          write_badge() {
+            local file="$1"
+            local label="$2"
+            local cov="$3"
+            local message color
+            message=$(awk -v cov="$cov" 'BEGIN { printf "%.1f%%", cov + 0 }')
+            color=$(coverage_color "$cov")
+            jq -n \
+              --arg label "$label" \
+              --arg message "$message" \
+              --arg color "$color" \
+              '{schemaVersion: 1, label: $label, message: $message, color: $color}' \
+              > "$file"
+          }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
+            git fetch --depth=1 origin badges
+            git checkout -B badges FETCH_HEAD
+          else
+            git checkout --orphan badges
+            git rm -rf . >/dev/null 2>&1 || true
+            git clean -fdx
+          fi
+
+          write_badge "backend-coverage.json" "Backend coverage" "$BACKEND_COVERAGE"
+          write_badge "frontend-coverage.json" "Frontend coverage" "$FRONTEND_COVERAGE"
+
+          cat <<'EOF' > README.md
+          # Badges
+
+          This orphan branch stores auto-generated [Shields.io endpoint](https://shields.io/badges/endpoint-badge) JSON files updated by the CI workflow on pushes to `master`.
+          EOF
+
+          git add backend-coverage.json frontend-coverage.json README.md
+
+          if git diff --cached --quiet; then
+            echo "Coverage badges unchanged; nothing to push."
+            exit 0
+          fi
+
+          git commit -m "chore: update coverage badges"
+          git push origin badges
 
   e2e:
     name: Playwright E2E Tests
