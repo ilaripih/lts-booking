@@ -48,6 +48,10 @@ describe("LoginPage", () => {
       "href",
       "/forgot-password",
     );
+    expect(screen.getByRole("link", { name: "Tietosuojaseloste" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
   });
 
   it("renders custom logo on login page when logo_version is set", async () => {

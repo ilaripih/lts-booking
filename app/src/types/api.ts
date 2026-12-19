@@ -129,6 +129,8 @@ export interface CustomUserDetail {
   restricted: boolean;
 }
 
+export type PrivacyPolicyMap = Record<string, string>;
+
 export interface SystemCustomization {
   system_name: string;
   primary_color: string;
@@ -143,6 +145,7 @@ export interface Settings extends SystemCustomization {
   user_details: CustomUserDetail[];
   groups: string[];
   help_text: string;
+  privacy_policy: PrivacyPolicyMap;
 }
 
 export interface BookingsQuery {

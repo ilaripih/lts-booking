@@ -16,9 +16,18 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-const maxSystemNameLength = 100
+const (
+	maxSystemNameLength    = 100
+	maxPrivacyPolicyLength = 50000
+)
 
-var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var (
+	hexColorPattern                 = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	supportedPrivacyPolicyLanguages = map[string]bool{
+		"fi": true,
+		"en": true,
+	}
+)
 
 func (s *Server) getSettings(ctx context.Context, isAdmin bool) (*Settings, error) {
 	c := s.db.Collection("settings")
@@ -30,6 +39,10 @@ func (s *Server) getSettings(ctx context.Context, isAdmin bool) (*Settings, erro
 		} else {
 			return nil, err
 		}
+	}
+
+	if settings.PrivacyPolicy == nil {
+		settings.PrivacyPolicy = map[string]string{}
 	}
 
 	// Don't return restricted fields to non-admins.
@@ -124,6 +137,33 @@ func validateHexColor(val any) (string, error) {
 		return "", errors.New("invalid_color")
 	}
 	return strings.ToLower(trimmed), nil
+}
+
+func validatePrivacyPolicy(val any) (map[string]string, error) {
+	rawMap, ok := val.(map[string]any)
+	if !ok {
+		return nil, errors.New("invalid_privacy_policy")
+	}
+
+	result := make(map[string]string, len(supportedPrivacyPolicyLanguages))
+	for lang, rawText := range rawMap {
+		if !supportedPrivacyPolicyLanguages[lang] {
+			return nil, errors.New("invalid_privacy_policy")
+		}
+		text, ok := rawText.(string)
+		if !ok {
+			return nil, errors.New("invalid_privacy_policy")
+		}
+		trimmed := strings.TrimSpace(text)
+		if utf8.RuneCountInString(trimmed) > maxPrivacyPolicyLength {
+			return nil, errors.New("invalid_privacy_policy")
+		}
+		if trimmed != "" {
+			result[lang] = trimmed
+		}
+	}
+
+	return result, nil
 }
 
 func (s *Server) auditCourtCategoryChanges(ctx context.Context, r *http.Request, actor string, prevGroups, nextGroups []string) {
@@ -224,6 +264,14 @@ func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m
 		obj["help_text"] = val
 		orgFields = append(orgFields, "help_text")
 	}
+	if val, ok := m["privacy_policy"]; ok {
+		policy, err := validatePrivacyPolicy(val)
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
+		obj["privacy_policy"] = policy
+		orgFields = append(orgFields, "privacy_policy")
+	}
 	if val, ok := m["unique"]; ok {
 		obj["unique"] = val
 		orgFields = append(orgFields, "unique")
@@ -287,6 +335,8 @@ func (s *Server) updateSettingsHandler(_ http.ResponseWriter, r *http.Request, m
 			switch orgFields[0] {
 			case "help_text":
 				msg = "Updated help text"
+			case "privacy_policy":
+				msg = "Updated privacy policy"
 			case "open_registration":
 				if enabled, ok := paramBool(m, "open_registration"); ok {
 					if enabled {

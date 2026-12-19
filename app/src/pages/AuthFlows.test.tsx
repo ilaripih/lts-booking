@@ -55,6 +55,10 @@ describe("SignUpPage", () => {
     renderWithProviders(<SignUpPage />, { initialEntries: ["/signup"] });
 
     await user.type(await screen.findByLabelText(/Käyttäjätunnus/i), "uusi");
+    expect(screen.getByRole("link", { name: "tietosuojaselosteesta" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
     await user.type(screen.getByLabelText(/Sähköposti/i), "uusi@example.fi");
     await user.click(screen.getByRole("button", { name: "Rekisteröidy" }));
 

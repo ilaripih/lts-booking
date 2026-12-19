@@ -64,6 +64,7 @@ export function makeSettings(overrides?: Partial<Settings>): Settings {
     groups: [],
     user_details: [],
     help_text: "",
+    privacy_policy: {},
     system_name: "",
     primary_color: "",
     secondary_color: "",

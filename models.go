@@ -178,6 +178,7 @@ type Settings struct {
 	UserDetails      []CustomUserDetail `json:"user_details" bson:"user_details"`
 	Groups           []string           `json:"groups" bson:"groups"`
 	HelpText         string             `json:"help_text" bson:"help_text"`
+	PrivacyPolicy    map[string]string  `json:"privacy_policy" bson:"privacy_policy"`
 	SystemName       string             `json:"system_name" bson:"system_name"`
 	PrimaryColor     string             `json:"primary_color" bson:"primary_color"`
 	SecondaryColor   string             `json:"secondary_color" bson:"secondary_color"`

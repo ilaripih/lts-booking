@@ -52,6 +52,7 @@ describe("api client", () => {
     expect(settings.public_calendar).toBe(false);
     expect(settings.groups).toEqual([]);
     expect(settings.user_details).toEqual([]);
+    expect(settings.privacy_policy).toEqual({});
     expect(settings.system_name).toBe("");
     expect(settings.primary_color).toBe("");
     expect(settings.secondary_color).toBe("");
