@@ -1,0 +1,12 @@
+[
+  {
+    "domains": ["org-a.example.com", "www.org-a.example.com"],
+    "database": "org-a",
+    "base_url": "https://org-a.example.com"
+  },
+  {
+    "domains": ["org-b.example.com", "www.org-b.example.com"],
+    "database": "org-b",
+    "base_url": "https://org-b.example.com"
+  }
+]

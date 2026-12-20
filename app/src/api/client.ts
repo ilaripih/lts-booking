@@ -19,12 +19,16 @@ import type {
   SaveCourtPayload,
   SessionUser,
   Settings,
+  SmtpSettings,
   StatisticsQuery,
   StatisticsResponse,
+  TestSmtpSettingsPayload,
+  TestSmtpSettingsResponse,
   TokenPurpose,
   TwoFactorRecoveryCodesResponse,
   TwoFactorSetupBeginResponse,
   TwoFactorStatus,
+  UpdateSmtpSettingsPayload,
   UpdateUserPayload,
   User,
   UsersPageQuery,
@@ -486,6 +490,18 @@ export const api = {
     secondary_color?: string;
   }): Promise<void> {
     await apiPostVoid("/api/update_settings", payload);
+  },
+
+  async getSmtpSettings(signal?: AbortSignal): Promise<SmtpSettings> {
+    return apiGet<SmtpSettings>("/api/smtp_settings", signal);
+  },
+
+  async updateSmtpSettings(payload: UpdateSmtpSettingsPayload): Promise<SmtpSettings> {
+    return apiPost<SmtpSettings>("/api/update_smtp_settings", payload);
+  },
+
+  async testSmtpSettings(payload?: TestSmtpSettingsPayload): Promise<TestSmtpSettingsResponse> {
+    return apiPost<TestSmtpSettingsResponse>("/api/test_smtp_settings", payload ?? {});
   },
 
   async uploadLogo(file: File): Promise<{ logo_version: string }> {

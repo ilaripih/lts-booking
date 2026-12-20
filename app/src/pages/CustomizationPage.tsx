@@ -30,6 +30,7 @@ import {
   useUploadLogoMutation,
 } from "../api/queries/core";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { SmtpSettingsSection } from "../components/SmtpSettingsSection";
 import { useApp } from "../context/AppContext";
 import { syncCleanField, useAppForm, useSyncQueryForm } from "../forms";
 import { translateError, type TranslationKey } from "../i18n";
@@ -610,6 +611,13 @@ function CustomizationSections({
           </Typography>
         )}
       </Box>
+
+      {isOwner && (
+        <>
+          <Divider />
+          <SmtpSettingsSection />
+        </>
+      )}
     </Stack>
   );
 }

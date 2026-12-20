@@ -148,6 +148,37 @@ export interface Settings extends SystemCustomization {
   privacy_policy: PrivacyPolicyMap;
 }
 
+export type SmtpTlsMode = "starttls" | "tls" | "none" | "";
+
+export interface SmtpSettings {
+  host: string;
+  port: string;
+  username: string;
+  has_password: boolean;
+  from: string;
+  tls_mode: SmtpTlsMode;
+  encryption_key_configured: boolean;
+}
+
+export interface UpdateSmtpSettingsPayload {
+  host: string;
+  port?: string;
+  username?: string;
+  password?: string;
+  clear_password?: boolean;
+  from?: string;
+  tls_mode?: SmtpTlsMode;
+}
+
+export interface TestSmtpSettingsPayload {
+  to?: string;
+  language?: string;
+}
+
+export interface TestSmtpSettingsResponse {
+  sent_to: string;
+}
+
 export interface BookingsQuery {
   date_begin: string;
   date_end: string;

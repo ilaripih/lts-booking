@@ -49,6 +49,9 @@ type Server struct {
 	bookMu                 sync.Mutex
 	accountMu              sync.Mutex
 	mailer                 EmailSender
+	stdoutOut              io.Writer
+	encryptionKey          []byte
+	smtpSenderFactory      func(SMTPConfig) EmailSender
 	baseURL                string
 	now                    func() time.Time
 	sessionTTL             time.Duration
@@ -69,6 +72,7 @@ type Server struct {
 	signupIPCreateLimiter  *slidingWindowLimiter
 	forgotEmailLimiter     *slidingWindowLimiter
 	bookingMutationLimiter *slidingWindowLimiter
+	smtpTestLimiter        *slidingWindowLimiter
 }
 
 func NewServer(db *mongo.Database, loc *time.Location, appDir string) *Server {
@@ -77,7 +81,7 @@ func NewServer(db *mongo.Database, loc *time.Location, appDir string) *Server {
 		loc:                loc,
 		appDir:             appDir,
 		bcryptCost:         defaultBcryptCost,
-		mailer:             NewStdoutEmailSender(os.Stdout, defaultEmailFrom),
+		stdoutOut:          os.Stdout,
 		now:                time.Now,
 		sessionTTL:         defaultSessionTTL,
 		activationTTL:      defaultActivationTokenTTL,
@@ -97,6 +101,7 @@ func NewServer(db *mongo.Database, loc *time.Location, appDir string) *Server {
 	s.signupIPCreateLimiter = newSlidingWindowLimiter(signupIPCreateLimit, signupIPCreateWindow, clock)
 	s.forgotEmailLimiter = newSlidingWindowLimiter(forgotPasswordEmailLimit, forgotPasswordEmailWindow, clock)
 	s.bookingMutationLimiter = newSlidingWindowLimiter(bookingMutationLimit, bookingMutationWindow, clock)
+	s.smtpTestLimiter = newSlidingWindowLimiter(smtpTestLimit, smtpTestWindow, clock)
 	return s
 }
 
@@ -167,6 +172,9 @@ func (s *Server) Routes() http.Handler {
 	// Settings & customization endpoints
 	apiMux.HandleFunc("POST /api/settings", s.apiHandler(s.settingsHandler, authNone))
 	apiMux.HandleFunc("POST /api/update_settings", s.apiHandler(s.updateSettingsHandler, authAdmin))
+	apiMux.HandleFunc("GET /api/smtp_settings", s.apiHandler(s.smtpSettingsHandler, authOwner))
+	apiMux.HandleFunc("POST /api/update_smtp_settings", s.apiHandler(s.updateSMTPSettingsHandler, authOwner))
+	apiMux.HandleFunc("POST /api/test_smtp_settings", s.apiHandler(s.testSMTPSettingsHandler, authOwner))
 	apiMux.HandleFunc("GET /api/logo", s.getLogoHandler)
 	apiMux.HandleFunc("POST /api/upload_logo", s.uploadLogoHandler)
 	apiMux.HandleFunc("POST /api/delete_logo", s.apiHandler(s.deleteLogoHandler, authAdmin))

@@ -40,6 +40,10 @@ const (
 	// Non-admin booking/cancellation mutation limit.
 	bookingMutationLimit  = 20
 	bookingMutationWindow = 1 * time.Minute
+
+	// Owner SMTP test email rate limit per organization.
+	smtpTestLimit  = 5
+	smtpTestWindow = 15 * time.Minute
 )
 
 // slidingWindowLimiter tracks event timestamps per key within a rolling window

@@ -622,6 +622,50 @@ func TestCollectionSchemaValidators(t *testing.T) {
 		}
 	})
 
+	t.Run("email_settings", func(t *testing.T) {
+		col := env.db.Collection(emailSettingsCollectionName)
+
+		validDoc := func() bson.M {
+			return bson.M{
+				"_id":                smtpSettingsDocID,
+				"host":               "smtp.example.com",
+				"port":               "587",
+				"username":           "mailer@example.com",
+				"encrypted_password": "enc:v1:dGVzdA==",
+				"from":               "Booking <noreply@example.com>",
+				"tls_mode":           "starttls",
+				"updated_at":         time.Now().UTC(),
+			}
+		}
+
+		if _, err := col.InsertOne(ctx, validDoc()); err != nil {
+			t.Fatalf("insert valid email_settings: %v", err)
+		}
+		if _, err := col.DeleteMany(ctx, bson.M{}); err != nil {
+			t.Fatalf("cleanup email_settings: %v", err)
+		}
+
+		invalidCases := []struct {
+			name   string
+			mutate func(doc bson.M)
+		}{
+			{"invalid _id", func(d bson.M) { d["_id"] = "other" }},
+			{"non-numeric port", func(d bson.M) { d["port"] = "abc" }},
+			{"invalid tls_mode", func(d bson.M) { d["tls_mode"] = "sslv3" }},
+			{"missing encrypted_password", func(d bson.M) { delete(d, "encrypted_password") }},
+			{"missing updated_at", func(d bson.M) { delete(d, "updated_at") }},
+			{"unknown field", func(d bson.M) { d["plaintext_password"] = "secret" }},
+		}
+		for _, tc := range invalidCases {
+			t.Run(tc.name, func(t *testing.T) {
+				doc := validDoc()
+				tc.mutate(doc)
+				_, err := col.InsertOne(ctx, doc)
+				assertValidationFailure(t, err, tc.name)
+			})
+		}
+	})
+
 	t.Run("audit_log", func(t *testing.T) {
 		col := env.db.Collection(auditLogCollectionName)
 

@@ -589,6 +589,59 @@ func collectionSchemas() []collectionSchema {
 			},
 		},
 		{
+			name: emailSettingsCollectionName,
+			validator: bson.M{
+				"$jsonSchema": bson.M{
+					"title":                "EmailSettings",
+					"bsonType":             "object",
+					"additionalProperties": false,
+					"required": bson.A{
+						"_id",
+						"host",
+						"port",
+						"username",
+						"encrypted_password",
+						"from",
+						"tls_mode",
+						"updated_at",
+					},
+					"properties": bson.M{
+						"_id": bson.M{
+							"bsonType": "string",
+							"enum":     bson.A{smtpSettingsDocID},
+						},
+						"host": bson.M{
+							"bsonType":  "string",
+							"maxLength": maxSMTPHostLength,
+						},
+						"port": bson.M{
+							"bsonType": "string",
+							"pattern":  "^(|[0-9]{1,5})$",
+						},
+						"username": bson.M{
+							"bsonType":  "string",
+							"maxLength": maxSMTPFieldLength,
+						},
+						"encrypted_password": bson.M{
+							"bsonType":  "string",
+							"maxLength": maxEncryptedPasswordLength,
+						},
+						"from": bson.M{
+							"bsonType":  "string",
+							"maxLength": maxSMTPFieldLength,
+						},
+						"tls_mode": bson.M{
+							"bsonType": "string",
+							"enum":     bson.A{"", "starttls", "tls", "none"},
+						},
+						"updated_at": bson.M{
+							"bsonType": "date",
+						},
+					},
+				},
+			},
+		},
+		{
 			name: auditLogCollectionName,
 			validator: bson.M{
 				"$jsonSchema": bson.M{
