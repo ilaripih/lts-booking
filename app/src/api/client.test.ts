@@ -541,4 +541,52 @@ describe("api client", () => {
     expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty("signal");
     expect(fetchMock.mock.calls[1]?.[1]).not.toHaveProperty("signal");
   });
+
+  it("calls SMTP settings get, update, and test endpoints", async () => {
+    const smtpResponse = {
+      host: "smtp.example.com",
+      port: "587",
+      username: "mailer@example.com",
+      has_password: true,
+      from: "noreply@example.com",
+      tls_mode: "starttls",
+      encryption_key_configured: true,
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(smtpResponse), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(smtpResponse), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ sent_to: "owner@example.com" }), { status: 200 }),
+      );
+
+    expect(await api.getSmtpSettings()).toEqual(smtpResponse);
+    expect(
+      await api.updateSmtpSettings({
+        host: "smtp.example.com",
+        port: "587",
+        from: "noreply@example.com",
+        tls_mode: "starttls",
+      }),
+    ).toEqual(smtpResponse);
+    expect(await api.testSmtpSettings({ to: "owner@example.com", language: "en" })).toEqual({
+      sent_to: "owner@example.com",
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/smtp_settings",
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/update_smtp_settings",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/test_smtp_settings",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
 });

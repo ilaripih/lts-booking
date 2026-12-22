@@ -185,6 +185,7 @@ func writeLogoResponse(w http.ResponseWriter, r *http.Request, asset *Asset) {
 	etag := fmt.Sprintf("%q", asset.Hash)
 	w.Header().Set("Content-Type", asset.ContentType)
 	w.Header().Set("ETag", etag)
+	w.Header().Add("Vary", "Host")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox")
 

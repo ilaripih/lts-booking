@@ -176,11 +176,11 @@ func (s *Server) resolveBaseURL(r *http.Request) string {
 	if s.baseURL != "" {
 		return strings.TrimRight(s.baseURL, "/")
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	if r.Host != "" {
+	if r != nil && r.Host != "" {
+		scheme := "http"
+		if s.shouldSetSecureCookie(r) {
+			scheme = "https"
+		}
 		return scheme + "://" + r.Host
 	}
 	return "http://localhost:8080"
@@ -197,7 +197,7 @@ func (s *Server) sendActivationEmail(ctx context.Context, r *http.Request, user 
 	}
 	link := s.resolveBaseURL(r) + "/activate?token=" + url.QueryEscape(rawToken)
 	msg := buildActivationEmail(user.Email, user.Username, systemName, link, lang, ttl)
-	return s.mailer.Send(ctx, msg)
+	return s.sendEmail(ctx, msg)
 }
 
 func (s *Server) sendPasswordResetEmail(ctx context.Context, r *http.Request, user *User, systemName, lang string) error {
@@ -211,7 +211,7 @@ func (s *Server) sendPasswordResetEmail(ctx context.Context, r *http.Request, us
 	}
 	link := s.resolveBaseURL(r) + "/reset-password?token=" + url.QueryEscape(rawToken)
 	msg := buildPasswordResetEmail(user.Email, user.Username, systemName, link, lang, ttl)
-	return s.mailer.Send(ctx, msg)
+	return s.sendEmail(ctx, msg)
 }
 
 func (s *Server) sessionTTLDuration() time.Duration {

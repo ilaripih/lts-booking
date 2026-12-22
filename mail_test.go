@@ -330,14 +330,10 @@ func TestSMTPEmailSenderModes(t *testing.T) {
 }
 
 func TestEmailEnvAndTemplates(t *testing.T) {
-	t.Setenv("SMTP_HOST", "")
-	t.Setenv("SMTP_PORT", "")
-	t.Setenv("SMTP_FROM", "")
-	t.Setenv("SMTP_TLS", "")
-	t.Setenv("LTS_BOOKING_DOMAIN", "varaus.lts.fi")
+	t.Setenv("LTS_BOOKING_DOMAIN", "varaus.example.fi")
 	t.Setenv("LTS_BOOKING_BASE_URL", "")
 
-	if got := baseURLFromEnv(); got != "https://varaus.lts.fi" {
+	if got := baseURLFromEnv(); got != "https://varaus.example.fi" {
 		t.Fatalf("baseURLFromEnv from domain = %q", got)
 	}
 	t.Setenv("LTS_BOOKING_BASE_URL", "http://localhost:8080/")
@@ -345,18 +341,19 @@ func TestEmailEnvAndTemplates(t *testing.T) {
 		t.Fatalf("baseURLFromEnv explicit = %q", got)
 	}
 
-	if _, ok := newEmailSenderFromEnv().(*StdoutEmailSender); !ok {
-		t.Fatalf("expected StdoutEmailSender when SMTP_HOST is empty")
-	}
+	// Ensure deprecated SMTP env warning helper runs cleanly without panic.
+	t.Setenv("SMTP_HOST", "smtp.example.com")
+	warnDeprecatedSMTPEnvVars()
 
-	t.Setenv("SMTP_HOST", "smtp.example.fi")
-	t.Setenv("SMTP_PORT", "465")
-	cfg := smtpConfigFromEnv()
-	if cfg.TLSMode != "tls" || cfg.From != "noreply@varaus.lts.fi" {
-		t.Fatalf("unexpected smtpConfigFromEnv: %+v", cfg)
+	// StdoutEmailSender includes orgLabel when set.
+	var labeledBuf bytes.Buffer
+	labeledSender := NewStdoutEmailSender(&labeledBuf, "noreply@example.com")
+	labeledSender.orgLabel = "org-alpha"
+	if err := labeledSender.Send(context.Background(), EmailMessage{To: "a@example.com", Subject: "Hi", Body: "Body"}); err != nil {
+		t.Fatalf("labeled stdout send: %v", err)
 	}
-	if _, ok := newEmailSenderFromEnv().(*SMTPEmailSender); !ok {
-		t.Fatalf("expected SMTPEmailSender when SMTP_HOST is set")
+	if !strings.Contains(labeledBuf.String(), "org-alpha") {
+		t.Fatalf("expected orgLabel in stdout output:\n%s", labeledBuf.String())
 	}
 
 	// Email validation cases.
@@ -376,8 +373,8 @@ func TestEmailEnvAndTemplates(t *testing.T) {
 	if !strings.Contains(fiAct.Subject, "Ajanvaraus") || !strings.Contains(fiAct.Body, "matti") {
 		t.Fatalf("unexpected fi activation email: %+v", fiAct)
 	}
-	enAct := buildActivationEmail("a@b.fi", "matti", "LTS Club", "https://x/activate?token=1", "en-US", 24*time.Hour)
-	if !strings.Contains(enAct.Subject, "LTS Club") || !strings.Contains(enAct.Body, "24 hours") {
+	enAct := buildActivationEmail("a@b.fi", "matti", "Club Booking", "https://x/activate?token=1", "en-US", 24*time.Hour)
+	if !strings.Contains(enAct.Subject, "Club Booking") || !strings.Contains(enAct.Body, "24 hours") {
 		t.Fatalf("unexpected en activation email: %+v", enAct)
 	}
 	fiReset := buildPasswordResetEmail("a@b.fi", "matti", "", "https://x/reset-password?token=2", "fi", time.Hour)
@@ -387,5 +384,13 @@ func TestEmailEnvAndTemplates(t *testing.T) {
 	enReset := buildPasswordResetEmail("a@b.fi", "matti", "", "https://x/reset-password?token=2", "en", time.Hour)
 	if !strings.Contains(enReset.Body, "1 hour") {
 		t.Fatalf("unexpected en reset email: %+v", enReset)
+	}
+	fiTest := buildTestEmail("a@b.fi", "", "fi")
+	if !strings.Contains(fiTest.Subject, "Testisähköposti") {
+		t.Fatalf("unexpected fi test email: %+v", fiTest)
+	}
+	enTest := buildTestEmail("a@b.fi", "Club Booking", "en")
+	if !strings.Contains(enTest.Subject, "Club Booking") || !strings.Contains(enTest.Subject, "Test email") {
+		t.Fatalf("unexpected en test email: %+v", enTest)
 	}
 }

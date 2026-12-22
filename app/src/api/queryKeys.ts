@@ -31,6 +31,7 @@ function normalizeCourtIds(courtIds?: readonly string[]): string[] | undefined {
 export const queryKeys = {
   session: ["session"] as const,
   settings: ["settings"] as const,
+  smtpSettings: ["smtpSettings"] as const,
   courts: ["courts"] as const,
   court: {
     all: ["court"] as const,

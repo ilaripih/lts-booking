@@ -41,47 +41,28 @@ type SMTPConfig struct {
 	TLSMode  string // "starttls" (default except port 465), "tls"/"smtps", or "none"
 }
 
-func smtpConfigFromEnv() SMTPConfig {
-	host := strings.TrimSpace(os.Getenv("SMTP_HOST"))
-	port := strings.TrimSpace(os.Getenv("SMTP_PORT"))
-	if port == "" {
-		port = defaultSMTPPort
-	}
-	from := strings.TrimSpace(os.Getenv("SMTP_FROM"))
-	if from == "" {
-		if domain := strings.TrimSpace(os.Getenv("LTS_BOOKING_DOMAIN")); domain != "" {
-			from = "noreply@" + domain
-		} else {
-			from = defaultEmailFrom
-		}
-	}
-	tlsMode := strings.ToLower(strings.TrimSpace(os.Getenv("SMTP_TLS")))
-	if tlsMode == "" {
-		if port == "465" {
-			tlsMode = "tls"
-		} else {
-			tlsMode = "starttls"
-		}
-	}
-
-	return SMTPConfig{
-		Host:     host,
-		Port:     port,
-		Username: os.Getenv("SMTP_USERNAME"),
-		Password: os.Getenv("SMTP_PASSWORD"),
-		From:     from,
-		TLSMode:  tlsMode,
-	}
+var deprecatedSMTPEnvVars = []string{
+	"SMTP_HOST",
+	"SMTP_PORT",
+	"SMTP_USERNAME",
+	"SMTP_PASSWORD",
+	"SMTP_FROM",
+	"SMTP_TLS",
 }
 
-func newEmailSenderFromEnv() EmailSender {
-	cfg := smtpConfigFromEnv()
-	if cfg.Host == "" {
-		slog.Info("SMTP_HOST not configured; emails will be printed to stdout")
-		return NewStdoutEmailSender(os.Stdout, cfg.From)
+func warnDeprecatedSMTPEnvVars() {
+	var present []string
+	for _, key := range deprecatedSMTPEnvVars {
+		if strings.TrimSpace(os.Getenv(key)) != "" {
+			present = append(present, key)
+		}
 	}
-	slog.Info("Configured SMTP email sender", "host", cfg.Host, "port", cfg.Port, "tls", cfg.TLSMode, "from", cfg.From)
-	return NewSMTPEmailSender(cfg)
+	if len(present) > 0 {
+		slog.Warn(
+			"SMTP environment variables are no longer used; configure per-organization SMTP settings in the UI as an owner",
+			"ignored_env_vars", strings.Join(present, ", "),
+		)
+	}
 }
 
 func baseURLFromEnv() string {
@@ -95,9 +76,10 @@ func baseURLFromEnv() string {
 }
 
 type StdoutEmailSender struct {
-	mu   sync.Mutex
-	out  io.Writer
-	from string
+	mu       sync.Mutex
+	out      io.Writer
+	from     string
+	orgLabel string
 }
 
 func NewStdoutEmailSender(out io.Writer, from string) *StdoutEmailSender {
@@ -124,15 +106,40 @@ func (s *StdoutEmailSender) Send(_ context.Context, msg EmailMessage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	header := "OUTGOING EMAIL (DEV)"
+	if s.orgLabel != "" {
+		header = fmt.Sprintf("OUTGOING EMAIL (DEV — %s)", s.orgLabel)
+	}
+
 	_, err := fmt.Fprintf(
 		s.out,
-		"\n==================== OUTGOING EMAIL (DEV) ====================\nFrom: %s\nTo: %s\nSubject: %s\n--------------------------------------------------------------\n%s\n==============================================================\n\n",
+		"\n==================== %s ====================\nFrom: %s\nTo: %s\nSubject: %s\n--------------------------------------------------------------\n%s\n==============================================================\n\n",
+		header,
 		s.from,
 		msg.To,
 		msg.Subject,
 		strings.TrimRight(msg.Body, "\r\n"),
 	)
 	return err
+}
+
+func (s *Server) sendEmail(ctx context.Context, msg EmailMessage) error {
+	if s.mailer != nil {
+		return s.mailer.Send(ctx, msg)
+	}
+
+	cfg, err := s.loadSMTPConfig(ctx)
+	if err != nil {
+		return err
+	}
+	if cfg.Host == "" {
+		sender := NewStdoutEmailSender(s.stdoutOut, defaultEmailFrom)
+		if s.db != nil {
+			sender.orgLabel = s.db.Name()
+		}
+		return sender.Send(ctx, msg)
+	}
+	return s.newSMTPSender(cfg).Send(ctx, msg)
 }
 
 type SMTPEmailSender struct {
@@ -444,6 +451,34 @@ func buildTwoFactorResetEmail(to, username, systemName, lang string) EmailMessag
 			"Hei,\n\nPääkäyttäjä on poistanut kaksivaiheisen tunnistautumisen käytöstä %s-tililtäsi.\n\nKäyttäjätunnus: %s\n\nKaikki aktiiviset istunnot on kirjattu ulos. Voit kirjautua sisään salasanallasi ja ottaa kaksivaiheisen tunnistautumisen uudelleen käyttöön Omat tiedot -sivulta.\nJos et pyytänyt tätä muutosta, ota välittömästi yhteyttä pääkäyttäjään.\n",
 			systemName,
 			username,
+		),
+	}
+}
+
+func buildTestEmail(to, systemName, lang string) EmailMessage {
+	if normalizeEmailLanguage(lang) == "en" {
+		if systemName == "" {
+			systemName = "Booking"
+		}
+		return EmailMessage{
+			To:      to,
+			Subject: fmt.Sprintf("%s – Test email", systemName),
+			Body: fmt.Sprintf(
+				"Hello,\n\nThis is a test email from %s. If you received this message, your SMTP settings are working correctly.\n",
+				systemName,
+			),
+		}
+	}
+
+	if systemName == "" {
+		systemName = "Ajanvaraus"
+	}
+	return EmailMessage{
+		To:      to,
+		Subject: fmt.Sprintf("%s – Testisähköposti", systemName),
+		Body: fmt.Sprintf(
+			"Hei,\n\nTämä on testisähköposti järjestelmästä %s. Jos sait tämän viestin, SMTP-asetuksesi toimivat oikein.\n",
+			systemName,
 		),
 	}
 }

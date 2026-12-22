@@ -198,7 +198,7 @@ func auditMetaForPath(path string) (AuditCategory, AuditAction, bool) {
 		return AuditCategoryBooking, AuditActionDelete, true
 	case "/api/set_booking_payment":
 		return AuditCategoryBooking, AuditActionUpdate, true
-	case "/api/update_settings", "/api/upload_logo":
+	case "/api/update_settings", "/api/upload_logo", "/api/smtp_settings", "/api/update_smtp_settings", "/api/test_smtp_settings":
 		return AuditCategoryOrg, AuditActionUpdate, true
 	case "/api/delete_logo":
 		return AuditCategoryOrg, AuditActionDelete, true

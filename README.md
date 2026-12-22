@@ -67,18 +67,46 @@ db.sessions.deleteMany({ username: "<owner-username>" });
 
 ### Email (SMTP & Dev Mode)
 
-Account activation and password reset emails are sent via SMTP when `SMTP_HOST` is configured. When `SMTP_HOST` is unset (such as in the default `docker compose` dev setup), outgoing emails — including activation and password reset links — are printed directly to the backend stdout.
+Account activation, password reset, and security notification emails are configured per organization by an `owner` on the **Customization** page (`/customization`). SMTP passwords are encrypted at rest in MongoDB using AES-256-GCM with `LTS_BOOKING_ENCRYPTION_KEY` and are never displayed again in the UI after saving.
 
-| Environment Variable   | Default                                     | Description                                                        |
-| ---------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
-| `LTS_BOOKING_BASE_URL` | `https://<LTS_BOOKING_DOMAIN>` or request   | Public base URL used for activation and password reset links       |
-| `SMTP_HOST`            | *(unset — prints to stdout)*                | SMTP server hostname                                               |
-| `SMTP_PORT`            | `587`                                       | SMTP server port                                                   |
-| `SMTP_USERNAME`        | *(unset)*                                   | Optional SMTP authentication username                              |
-| `SMTP_PASSWORD`        | *(unset)*                                   | Optional SMTP authentication password                              |
-| `SMTP_FROM`            | `noreply@<LTS_BOOKING_DOMAIN>` or localhost | Sender address (e.g. `LTS Ajanvaraus <noreply@example.fi>`)        |
-| `SMTP_TLS`             | `tls` on port `465`, otherwise `starttls`   | TLS mode: `starttls`, `tls` (implicit TLS/SMTPS), or `none`        |
-| `TRUSTED_PROXIES`      | Loopback + private CIDRs (HTTP proxy mode), none (direct TLS) | Comma-separated proxy IPs/CIDRs allowed to supply `X-Forwarded-For` / `X-Real-IP` (`none` to disable) |
+When an organization has no SMTP host configured (such as in the default `docker compose` dev setup or while bootstrapping a new organization), outgoing emails — including activation and password reset links — are printed directly to the backend stdout.
+
+> **Upgrading from environment-variable SMTP:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and `SMTP_TLS` are no longer used. After upgrading, set `LTS_BOOKING_ENCRYPTION_KEY`, remove the old `SMTP_*` variables, and configure SMTP in the UI as an `owner`.
+
+| Environment Variable         | Default                                                       | Description                                                                                         |
+| ---------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `LTS_BOOKING_BASE_URL`       | `https://<LTS_BOOKING_DOMAIN>` or request                     | Public base URL used for activation and password reset links in single-tenant mode                  |
+| `LTS_BOOKING_ENCRYPTION_KEY` | *(unset — required to save SMTP passwords)*                   | 32-byte AES-256 key (64 hex chars or base64, e.g. `openssl rand -hex 32`) for encrypting SMTP secrets |
+| `LTS_BOOKING_TENANTS_FILE`   | *(unset — single-tenant mode)*                                | Path to a JSON file mapping domains to MongoDB databases (mutually exclusive with `LTS_BOOKING_TENANTS`) |
+| `LTS_BOOKING_TENANTS`        | *(unset — single-tenant mode)*                                | Inline JSON array mapping domains to MongoDB databases (mutually exclusive with `LTS_BOOKING_TENANTS_FILE`) |
+| `TRUSTED_PROXIES`            | Loopback + private CIDRs (HTTP proxy mode), none (direct TLS) | Comma-separated proxy IPs/CIDRs allowed to supply `X-Forwarded-For` / `X-Real-IP` (`none` to disable) |
+
+### Multi-Tenancy
+
+A single `lts-booking` backend instance and MongoDB server can serve multiple independent organizations, each with its own domain(s), MongoDB database, branding, users, courts, bookings, rate limits, and SMTP settings.
+
+1. Copy [tenants.json.example](tenants.json.example) to `tenants.json` and define each organization's `domains`, `database`, and canonical `base_url`:
+
+   ```json
+   [
+     {
+       "domains": ["org-a.example.com", "www.org-a.example.com"],
+       "database": "org-a",
+       "base_url": "https://org-a.example.com"
+     },
+     {
+       "domains": ["org-b.example.com"],
+       "database": "org-b",
+       "base_url": "https://org-b.example.com"
+     }
+   ]
+   ```
+
+2. Mount `./tenants.json` read-only in [docker-compose.prod.yml](docker-compose.prod.yml) and set `LTS_BOOKING_TENANTS_FILE=/etc/lts-booking/tenants.json` (or pass the JSON inline via `LTS_BOOKING_TENANTS`).
+3. On startup, the backend automatically ensures MongoDB `$jsonSchema` validators and indexes for **every** configured tenant database, and rejects requests for unconfigured `Host` headers with `404`.
+4. To bootstrap an initial `owner` account for a new organization: sign up on the new domain (open registration is enabled by default on an empty database), copy the activation link from `docker compose logs app`, activate the account, promote it to `owner` in that organization's MongoDB database (`use <org-db>` followed by the `updateOne` command above), and configure branding and SMTP settings on the **Customization** page.
+
+When neither `LTS_BOOKING_TENANTS_FILE` nor `LTS_BOOKING_TENANTS` is set, the server runs in single-tenant mode using the database specified in `MONGO_URL`.
 
 ### Backend Tests, Linting & Security Checks
 
@@ -101,11 +129,10 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 In production, run the application with [docker-compose.prod.yml](docker-compose.prod.yml) (which binds the Go server to `127.0.0.1:8081` by default) and terminate TLS in Nginx:
 
 ```bash
-LTS_BOOKING_BASE_URL=https://booking.example.com \
-  docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml --env-file .env up -d --build
 ```
 
-Set `LTS_BOOKING_BASE_URL` to your public `https://` URL so activation/password-reset links and `Secure` session cookies always use HTTPS.
+In single-tenant mode, set `LTS_BOOKING_BASE_URL` to your public `https://` URL so activation/password-reset links and `Secure` session cookies always use HTTPS. In multi-tenant mode, set each organization's `base_url` in `tenants.json` and create one Nginx `server` block per domain (with its own TLS certificate and `server_name`), all proxying to the same `http://127.0.0.1:8081` upstream with `proxy_set_header Host $http_host;`.
 
 ### Rate-Limit Zones (`/etc/nginx/conf.d/lts-booking-ratelimit.conf`)
 

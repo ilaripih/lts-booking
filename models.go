@@ -193,6 +193,27 @@ type Asset struct {
 	UpdatedAt   time.Time `bson:"updated_at"`
 }
 
+type EmailSettings struct {
+	ID                string    `bson:"_id"`
+	Host              string    `bson:"host"`
+	Port              string    `bson:"port"`
+	Username          string    `bson:"username"`
+	EncryptedPassword string    `bson:"encrypted_password"`
+	From              string    `bson:"from"`
+	TLSMode           string    `bson:"tls_mode"`
+	UpdatedAt         time.Time `bson:"updated_at"`
+}
+
+type SMTPSettingsResponse struct {
+	Host                    string `json:"host"`
+	Port                    string `json:"port"`
+	Username                string `json:"username"`
+	HasPassword             bool   `json:"has_password"`
+	From                    string `json:"from"`
+	TLSMode                 string `json:"tls_mode"`
+	EncryptionKeyConfigured bool   `json:"encryption_key_configured"`
+}
+
 type AuditCategory string
 
 const (

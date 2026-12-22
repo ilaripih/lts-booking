@@ -511,6 +511,40 @@
     "adminResetConfirmPrompt": "Poistetaanko kaksivaiheinen tunnistautuminen käytöstä käyttäjältä {{username}}? Kaikki käyttäjän aktiiviset istunnot kirjataan ulos ja palautuskoodit mitätöidään. Vahvista antamalla oma nykyinen salasanasi.",
     "adminResetSuccess": "Kaksivaiheinen tunnistautuminen nollattiin käyttäjältä {{username}}."
   },
+  "smtp": {
+    "title": "Sähköpostiasetukset (SMTP)",
+    "description": "Määritä SMTP-palvelin ja lähettäjäosoite, joita käytetään tämän organisaation tilin aktivointi-, salasanan palautus- ja tietoturvasähköpostien lähettämiseen. Jätä palvelin tyhjäksi poistaaksesi SMTP:n käytöstä ja tulostaaksesi viestit palvelimen lokiin.",
+    "statusConfigured": "Käytössä",
+    "statusNotConfigured": "Ei määritetty (tulostetaan palvelimen lokiin)",
+    "encryptionKeyMissing": "Palvelimen salausavainta (LTS_BOOKING_ENCRYPTION_KEY) ei ole määritetty. SMTP-salasanaa ei voi tallentaa ennen kuin palvelimen ylläpitäjä asettaa sen.",
+    "host": "SMTP-palvelin",
+    "hostPlaceholder": "smtp.example.com",
+    "hostHelp": "Jätä tyhjäksi poistaaksesi SMTP:n käytöstä ja tulostaaksesi viestit lokiin.",
+    "port": "SMTP-portti",
+    "tlsMode": "Salaus (TLS)",
+    "tlsModes": {
+      "starttls": "STARTTLS (portti 587)",
+      "tls": "Suora TLS / SMTPS (portti 465)",
+      "none": "Ei salausta"
+    },
+    "from": "Lähettäjäosoite (From)",
+    "fromPlaceholder": "Ajanvaraus <noreply@example.com>",
+    "fromHelp": "Sähköpostiosoite tai \"Näyttönimi <email@example.com>\", joka näkyy vastaanottajille.",
+    "username": "SMTP-käyttäjätunnus",
+    "password": "SMTP-salasana",
+    "passwordSavedHelp": "Salasana on tallennettu salattuna eikä sitä näytetä uudelleen. Jätä kenttä tyhjäksi säilyttääksesi nykyisen salasanan tai syötä uusi salasana korvataksesi sen.",
+    "passwordNewHelp": "Tallennetaan salattuna eikä näytetä uudelleen tallennuksen jälkeen.",
+    "passwordWillBeCleared": "Tallennettu salasana poistetaan tallennuksen yhteydessä.",
+    "clearSavedPassword": "Poista tallennettu salasana",
+    "keepSavedPassword": "Säilytä tallennettu salasana",
+    "saved": "Sähköpostiasetukset tallennettiin onnistuneesti",
+    "testTitle": "Testaa sähköpostin lähetystä",
+    "testDescription": "Lähetä testisähköposti tallennetuilla SMTP-asetuksilla varmistaaksesi yhteyden ja tunnistautumisen toimivuuden.",
+    "testRecipient": "Vastaanottajan sähköposti",
+    "sendTestEmail": "Lähetä testisähköposti",
+    "testSent": "Testisähköposti lähetettiin osoitteeseen {{email}}",
+    "saveBeforeTest": "Tallenna SMTP-asetukset ennen testisähköpostin lähettämistä."
+  },
   "notFound": {
     "pageNotFound": "Sivua ei löytynyt",
     "backToHome": "Palaa kalenteriin"
@@ -571,6 +605,16 @@
     "invalid_two_factor_code": "Virheellinen vahvistuskoodi",
     "invalid_recovery_code": "Virheellinen palautuskoodi",
     "invalid_or_expired_challenge": "Vahvistusistunto vanheni. Kirjaudu sisään uudelleen.",
-    "cannot_self_reset_2fa": "Poista oma kaksivaiheinen tunnistautumisesi käytöstä Omat tiedot -sivulta."
+    "cannot_self_reset_2fa": "Poista oma kaksivaiheinen tunnistautumisesi käytöstä Omat tiedot -sivulta.",
+    "invalid_smtp_host": "Virheellinen SMTP-palvelimen osoite",
+    "invalid_smtp_port": "Virheellinen SMTP-portti (oltava välillä 1–65535)",
+    "invalid_smtp_tls_mode": "Virheellinen SMTP-salaustapa",
+    "invalid_smtp_from": "Virheellinen lähettäjäosoite",
+    "invalid_smtp_username": "Virheellinen SMTP-käyttäjätunnus",
+    "invalid_smtp_password": "Virheellinen SMTP-salasana",
+    "encryption_key_not_configured": "Palvelimen salausavainta (LTS_BOOKING_ENCRYPTION_KEY) ei ole määritetty",
+    "smtp_decrypt_failed": "Tallennettua SMTP-salasanaa ei voitu purkaa. Syötä ja tallenna SMTP-salasana uudelleen.",
+    "smtp_not_configured": "SMTP-palvelinta ei ole määritetty",
+    "smtp_test_failed": "Testisähköpostin lähetys epäonnistui. Tarkista SMTP-palvelin, portti, salaustapa ja tunnukset."
   }
 }

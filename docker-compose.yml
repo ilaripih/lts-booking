@@ -32,6 +32,10 @@ services:
       - LTS_BOOKING_PORT=8080
       - LTS_BOOKING_BASE_URL=http://localhost:8080
       - TZ=Europe/Helsinki
+      # Dev-only 32-byte hex key for testing encrypted SMTP password storage locally; never use in production.
+      - LTS_BOOKING_ENCRYPTION_KEY=${LTS_BOOKING_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      - LTS_BOOKING_TENANTS=${LTS_BOOKING_TENANTS:-}
+      - LTS_BOOKING_TENANTS_FILE=${LTS_BOOKING_TENANTS_FILE:-}
     volumes:
       - .:/src
     depends_on:

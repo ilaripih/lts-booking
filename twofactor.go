@@ -713,7 +713,7 @@ func (s *Server) twoFactorAdminResetHandler(w http.ResponseWriter, r *http.Reque
 			systemName = settings.SystemName
 		}
 		msg := buildTwoFactorResetEmail(validEmail, targetUsername, systemName, lang)
-		if sendErr := s.mailer.Send(ctx, msg); sendErr != nil {
+		if sendErr := s.sendEmail(ctx, msg); sendErr != nil {
 			slog.Error("failed to send 2fa reset notification email", "username", sanitizeLogValue(targetUsername), "err", sendErr)
 		}
 	}

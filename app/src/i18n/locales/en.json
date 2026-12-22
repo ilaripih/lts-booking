@@ -511,6 +511,40 @@
     "adminResetConfirmPrompt": "Disable two-factor authentication for user {{username}}? All of their active sessions will be signed out and their recovery codes will be invalidated. Enter your own current password to confirm.",
     "adminResetSuccess": "Two-factor authentication has been reset for {{username}}."
   },
+  "smtp": {
+    "title": "Email settings (SMTP)",
+    "description": "Configure the SMTP server and sender address used for outgoing account activation, password reset, and security notification emails for this organization. Leave the host empty to disable SMTP and print outgoing emails to server logs.",
+    "statusConfigured": "Configured",
+    "statusNotConfigured": "Not configured (logging to server output)",
+    "encryptionKeyMissing": "Server encryption key (LTS_BOOKING_ENCRYPTION_KEY) is not configured. SMTP passwords cannot be saved until the server administrator sets it.",
+    "host": "SMTP host",
+    "hostPlaceholder": "smtp.example.com",
+    "hostHelp": "Leave empty to disable SMTP and log emails to server stdout.",
+    "port": "SMTP port",
+    "tlsMode": "Encryption (TLS)",
+    "tlsModes": {
+      "starttls": "STARTTLS (port 587)",
+      "tls": "Implicit TLS / SMTPS (port 465)",
+      "none": "None (unencrypted)"
+    },
+    "from": "Sender address (From)",
+    "fromPlaceholder": "Booking <noreply@example.com>",
+    "fromHelp": "Email address or \"Display Name <email@example.com>\" shown to recipients.",
+    "username": "SMTP username",
+    "password": "SMTP password",
+    "passwordSavedHelp": "A password is saved (encrypted) and will never be displayed again. Leave empty to keep it unchanged, or enter a new password to replace it.",
+    "passwordNewHelp": "Stored encrypted at rest and never displayed again after saving.",
+    "passwordWillBeCleared": "The saved password will be removed when you save.",
+    "clearSavedPassword": "Remove saved password",
+    "keepSavedPassword": "Keep saved password",
+    "saved": "Email settings saved successfully",
+    "testTitle": "Test email delivery",
+    "testDescription": "Send a test email using the currently saved SMTP settings to verify connectivity and authentication.",
+    "testRecipient": "Recipient email",
+    "sendTestEmail": "Send test email",
+    "testSent": "Test email sent to {{email}}",
+    "saveBeforeTest": "Save your SMTP settings before sending a test email."
+  },
   "notFound": {
     "pageNotFound": "Page not found",
     "backToHome": "Back to calendar"
@@ -571,6 +605,16 @@
     "invalid_two_factor_code": "Invalid verification code",
     "invalid_recovery_code": "Invalid recovery code",
     "invalid_or_expired_challenge": "The verification session expired. Please log in again.",
-    "cannot_self_reset_2fa": "Disable your own two-factor authentication from My details."
+    "cannot_self_reset_2fa": "Disable your own two-factor authentication from My details.",
+    "invalid_smtp_host": "Invalid SMTP server hostname",
+    "invalid_smtp_port": "Invalid SMTP port (must be between 1 and 65535)",
+    "invalid_smtp_tls_mode": "Invalid SMTP encryption mode",
+    "invalid_smtp_from": "Invalid sender address",
+    "invalid_smtp_username": "Invalid SMTP username",
+    "invalid_smtp_password": "Invalid SMTP password",
+    "encryption_key_not_configured": "Server encryption key (LTS_BOOKING_ENCRYPTION_KEY) is not configured",
+    "smtp_decrypt_failed": "Stored SMTP password could not be decrypted. Re-enter and save the SMTP password.",
+    "smtp_not_configured": "SMTP host is not configured",
+    "smtp_test_failed": "Failed to send test email. Check your SMTP host, port, TLS mode, and credentials."
   }
 }

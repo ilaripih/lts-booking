@@ -5,7 +5,14 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { SaveCourtPayload, SessionUser, Settings } from "../../types/api";
+import type {
+  SaveCourtPayload,
+  SessionUser,
+  Settings,
+  SmtpSettings,
+  TestSmtpSettingsPayload,
+  UpdateSmtpSettingsPayload,
+} from "../../types/api";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 
@@ -41,6 +48,14 @@ export function settingsQueryOptions() {
   });
 }
 
+export function smtpSettingsQueryOptions(enabled = true) {
+  return queryOptions({
+    queryKey: queryKeys.smtpSettings,
+    queryFn: ({ signal }) => api.getSmtpSettings(signal),
+    enabled,
+  });
+}
+
 export function courtsQueryOptions(enabled = true) {
   return queryOptions({
     queryKey: queryKeys.courts,
@@ -55,6 +70,10 @@ export function useSessionQuery() {
 
 export function useSettingsQuery() {
   return useQuery(settingsQueryOptions());
+}
+
+export function useSmtpSettingsQuery(enabled = true) {
+  return useQuery(smtpSettingsQueryOptions(enabled));
 }
 
 export function useCourtsQuery(enabled = true) {
@@ -148,6 +167,22 @@ export function useUpdateSettingsMutation() {
     onSuccess: (_data, payload) => {
       patchSettingsCache(queryClient, payload);
     },
+  });
+}
+
+export function useUpdateSmtpSettingsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateSmtpSettingsPayload) => api.updateSmtpSettings(payload),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<SmtpSettings>(queryKeys.smtpSettings, updated);
+    },
+  });
+}
+
+export function useTestSmtpSettingsMutation() {
+  return useMutation({
+    mutationFn: (payload?: TestSmtpSettingsPayload) => api.testSmtpSettings(payload),
   });
 }
 

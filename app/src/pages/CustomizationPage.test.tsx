@@ -124,6 +124,15 @@ describe("CustomizationPage", () => {
 
   it("shows public calendar toggle as disabled for non-owner admins and lets owners toggle it", async () => {
     vi.spyOn(api, "getSettings").mockResolvedValue(makeSettings({ public_calendar: false }));
+    const getSmtpSpy = vi.spyOn(api, "getSmtpSettings").mockResolvedValue({
+      host: "",
+      port: "",
+      username: "",
+      has_password: false,
+      from: "",
+      tls_mode: "",
+      encryption_key_configured: true,
+    });
     const updateSpy = vi.spyOn(api, "updateSettings").mockResolvedValue(undefined);
 
     const { unmount } = renderWithProviders(<CustomizationPage />, {
@@ -138,6 +147,10 @@ describe("CustomizationPage", () => {
     expect(
       screen.getByText("Vain omistaja voi muuttaa kalenterin näkyvyyttä."),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Sähköpostiasetukset (SMTP)" }),
+    ).not.toBeInTheDocument();
+    expect(getSmtpSpy).not.toHaveBeenCalled();
 
     unmount();
 
@@ -154,6 +167,10 @@ describe("CustomizationPage", () => {
     expect(
       screen.queryByText("Vain omistaja voi muuttaa kalenterin näkyvyyttä."),
     ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Sähköpostiasetukset (SMTP)" }),
+    ).toBeInTheDocument();
+    expect(getSmtpSpy).toHaveBeenCalledTimes(1);
 
     await user.click(ownerSwitch);
 
